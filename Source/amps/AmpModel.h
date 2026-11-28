@@ -1,0 +1,69 @@
+#pragma once
+// Base interface every amp model implements. JUCE-free, so models can be
+// unit-tested and rendered offline (see tests/render_test.cpp).
+//
+// To add an amp:
+//   1. Create Source/amps/YourAmp.h/.cpp deriving from AmpModel.
+//   2. Register it in AmpRegistry.cpp (append to the end of the list!).
+//   3. Add the .cpp to AMP_SOURCES in CMakeLists.txt.
+// Parameters, host automation and the editor UI are generated automatically
+// from params().
+#include <string>
+#include <vector>
+#include <memory>
+
+namespace amp {
+
+struct ParamSpec
+{
+    std::string id;                    // stable, never rename once released
+    std::string name;                  // shown on the panel
+    float minValue = 0.0f, maxValue = 10.0f, defaultValue = 5.0f;
+    std::vector<std::string> choices;  // non-empty => switch / selector
+
+    bool isChoice() const { return ! choices.empty(); }
+
+    static ParamSpec knob (std::string id, std::string name, float def, float mn = 0.0f, float mx = 10.0f)
+    {
+        ParamSpec p; p.id = std::move (id); p.name = std::move (name);
+        p.minValue = mn; p.maxValue = mx; p.defaultValue = def; return p;
+    }
+    static ParamSpec choice (std::string id, std::string name, std::vector<std::string> c, int def)
+    {
+        ParamSpec p; p.id = std::move (id); p.name = std::move (name);
+        p.choices = std::move (c); p.minValue = 0.0f;
+        p.maxValue = (float) p.choices.size() - 1.0f; p.defaultValue = (float) def; return p;
+    }
+};
+
+struct AmpPreset
+{
+    std::string name;
+    std::vector<std::pair<std::string, float>> values; // param id -> value
+};
+
+class AmpModel
+{
+public:
+    virtual ~AmpModel() = default;
+
+    virtual std::string id() const = 0;           // e.g. "jubilee" (used as param prefix)
+    virtual std::string name() const = 0;         // e.g. "Silver 25/55"
+    virtual std::string description() const = 0; // one line for the UI
+    virtual std::vector<ParamSpec> params() const = 0;
+    virtual std::vector<AmpPreset> presets() const { return {}; }
+
+    // fs is the *oversampled* rate the model runs at.
+    virtual void prepare (double fs, int maxBlockSize) = 0;
+    virtual void reset() = 0;
+
+    // Called once per block before process(), index matches params().
+    virtual void setParam (int index, float value) = 0;
+
+    // In-place mono processing. Input ~ guitar DI level (peaks around 0.3-0.5).
+    virtual void process (float* samples, int numSamples) noexcept = 0;
+};
+
+using AmpFactory = std::unique_ptr<AmpModel> (*)();
+
+} // namespace amp

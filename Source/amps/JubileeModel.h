@@ -1,0 +1,49 @@
+#pragma once
+// "Silver 25/55" – a model voiced after the 1987 Silver Jubilee (2555) head.
+// Direct port of the browser prototype that was approved by ear.
+#include "AmpModel.h"
+#include "../dsp/Filters.h"
+#include "../dsp/Dynamics.h"
+
+namespace amp {
+
+class JubileeModel : public AmpModel
+{
+public:
+    enum Param { Presence, Bass, Middle, Treble, Output, LeadMaster, Gain, Mode, PowerSel, NumParams };
+    enum ModeType { Clean = 0, RhythmClip = 1, Lead = 2 };
+
+    std::string id() const override          { return "jubilee"; }
+    std::string name() const override        { return "Silver 25/55"; }
+    std::string description() const override { return "Jubilee-style 100W: diode-clipped preamp, EL34 power amp"; }
+    std::vector<ParamSpec> params() const override;
+    std::vector<AmpPreset> presets() const override;
+
+    void prepare (double fs, int maxBlockSize) override;
+    void reset() override;
+    void setParam (int index, float value) override;
+    void process (float* samples, int numSamples) noexcept override;
+
+    // Exposed for tests.
+    static void toneStackCoefs (double t, double m, double l, double fs, double ff[4], double fb[4]);
+
+private:
+    void updateTargets();
+    void updateBlockFilters (int n);
+
+    double fs = 192000.0;
+    float p[NumParams] {};
+    bool dirty = true;
+
+    Biquad hp0, c1, bright, midP, c2, lp1, c3, presence, resonance;
+    ThirdOrderIIR toneStack;
+    Compressor sag;
+
+    // per-sample smoothed gains
+    Smoother d1, d2, dWet, dDry, dDrv, master, pDrv, pOut;
+    // block-rate smoothed filter parameters
+    Smoother brightDb, midDb, hp0Hz, presDb, tsT, tsM, tsL;
+    float lastT = -1, lastM = -1, lastL = -1;
+};
+
+} // namespace amp

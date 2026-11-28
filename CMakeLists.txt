@@ -1,0 +1,91 @@
+cmake_minimum_required(VERSION 3.22)
+project(Skunk VERSION 0.1.0 LANGUAGES C CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+if(APPLE)
+    set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "")
+    set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "")
+endif()
+
+option(SKUNK_TESTS_ONLY "Only build the JUCE-free offline render test" OFF)
+set(JUCE_PATH    "" CACHE PATH "Local JUCE checkout (otherwise JUCE is downloaded)")
+set(AAX_SDK_PATH "" CACHE PATH "Avid AAX SDK folder (enables the AAX format)")
+
+# ---- DSP core (no JUCE). Add new amp .cpp files here. ----
+set(AMP_SOURCES
+    Source/amps/AmpRegistry.cpp
+    Source/amps/JubileeModel.cpp
+)
+
+add_executable(amp_render_test tests/render_test.cpp ${AMP_SOURCES})
+if(SKUNK_TESTS_ONLY)
+    return()
+endif()
+
+# ---- JUCE ----
+if(JUCE_PATH)
+    add_subdirectory(${JUCE_PATH} JUCE)
+else()
+    include(FetchContent)
+    FetchContent_Declare(JUCE
+        GIT_REPOSITORY https://github.com/juce-framework/JUCE.git
+        GIT_TAG        9.0.6
+        GIT_SHALLOW    ON)
+    FetchContent_MakeAvailable(JUCE)
+endif()
+
+set(SKUNK_FORMATS VST3 Standalone)
+if(APPLE)
+    list(APPEND SKUNK_FORMATS AU)
+endif()
+if(AAX_SDK_PATH)
+    juce_set_aax_sdk_path(${AAX_SDK_PATH})
+    list(APPEND SKUNK_FORMATS AAX)
+endif()
+
+juce_add_plugin(Skunk
+    COMPANY_NAME                  "Skunk Audio"
+    BUNDLE_ID                     "com.skunkaudio.skunk"
+    PLUGIN_MANUFACTURER_CODE      Sknk
+    PLUGIN_CODE                   Sk25
+    FORMATS                       ${SKUNK_FORMATS}
+    PRODUCT_NAME                  "SKUNK"
+    IS_SYNTH                      FALSE
+    NEEDS_MIDI_INPUT              FALSE
+    NEEDS_MIDI_OUTPUT             FALSE
+    IS_MIDI_EFFECT                FALSE
+    EDITOR_WANTS_KEYBOARD_FOCUS   FALSE
+    COPY_PLUGIN_AFTER_BUILD       FALSE
+    VST3_CATEGORIES               Fx Distortion
+    AU_MAIN_TYPE                  kAudioUnitType_Effect
+    AAX_CATEGORY                  AAX_ePlugInCategory_Harmonic
+    MICROPHONE_PERMISSION_ENABLED TRUE
+    MICROPHONE_PERMISSION_TEXT    "Skunk needs audio input to process your guitar.")
+
+target_sources(Skunk PRIVATE
+    Source/PluginProcessor.cpp
+    Source/PluginEditor.cpp
+    ${AMP_SOURCES})
+
+target_compile_definitions(Skunk PUBLIC
+    JUCE_WEB_BROWSER=0
+    JUCE_USE_CURL=0
+    JUCE_VST3_CAN_REPLACE_VST2=0)
+
+option(SKUNK_HOST_TEST "Build the headless plugin test (renders presets + editor screenshot)" OFF)
+if(SKUNK_HOST_TEST)
+    add_executable(skunk_host_test tests/plugin_host_test.cpp)
+    target_link_libraries(skunk_host_test PRIVATE Skunk)
+    target_include_directories(skunk_host_test PRIVATE $<TARGET_PROPERTY:Skunk,INCLUDE_DIRECTORIES>)
+    target_compile_definitions(skunk_host_test PRIVATE $<TARGET_PROPERTY:Skunk,COMPILE_DEFINITIONS>)
+endif()
+
+target_link_libraries(Skunk
+    PRIVATE
+        juce::juce_audio_utils
+        juce::juce_dsp
+    PUBLIC
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_lto_flags
+        juce::juce_recommended_warning_flags)
