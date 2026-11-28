@@ -58,6 +58,7 @@ def page(L):
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{e(t["title"])}</title>
 <meta name="description" content="{e(t["desc"])}">
+<meta name="google-site-verification" content="zUQcaIjj2xVfzD5mFMa1HAmQD-ziFhI6TOk2Vp5JVZs">
 <link rel="canonical" href="{BASE}{t["path"]}">
 <link rel="alternate" hreflang="en" href="{BASE}">
 <link rel="alternate" hreflang="ja" href="{BASE}ja/">
