@@ -23,7 +23,7 @@ public:
     std::string description() const override { return "Blackface-style 22W combo: sparkling clean, spring reverb, tremolo, 6V6"; }
     std::vector<ParamSpec> params() const override;
     PanelTheme theme() const override;
-    int preferredCabinet() const override { return 3; } // 1x12 open back
+    int preferredCabinet() const override { return Cab::Open1x12; } // 1x12 open back
 
     void prepare (double fs, int maxBlockSize) override;
     void reset() override;

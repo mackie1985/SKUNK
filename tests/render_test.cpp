@@ -63,7 +63,7 @@ int main (int argc, char** argv)
     auto specs = model->params();
     model->prepare (fs * OS, 512);
 
-    int cabType = 0; bool useLimiter = true; float outDb = -10.0f, inDb = 0.0f, gateDb = -90.0f;
+    int cabType = Cab::Closed4x12; bool useLimiter = true; float outDb = -10.0f, inDb = 0.0f, gateDb = -90.0f;
     for (int a = 4; a < argc; ++a)
     {
         std::string s = argv[a]; auto eq = s.find ('=');

@@ -22,7 +22,7 @@ public:
     std::string description() const override { return "Top-boost-style 30W: class A EL84 chime, no feedback, CUT control"; }
     std::vector<ParamSpec> params() const override;
     PanelTheme theme() const override;
-    int preferredCabinet() const override { return 4; } // 2x12 alnico
+    int preferredCabinet() const override { return Cab::Open2x12; } // 2x12 alnico
 
     void prepare (double fs, int maxBlockSize) override;
     void reset() override;

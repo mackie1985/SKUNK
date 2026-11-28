@@ -25,10 +25,13 @@ static void setParam (SkunkProcessor& p, const String& id, float value)
 
 static float getParam (SkunkProcessor& p, const String& id) { return p.apvts.getRawParameterValue (id)->load(); }
 
+static std::vector<float> lastRight; // right channel of the most recent render()
+
 static std::vector<float> render (SkunkProcessor& proc, const std::vector<float>& input, int bs,
                                   std::function<void (size_t)> beforeBlock = {})
 {
     std::vector<float> out;
+    lastRight.clear();
     AudioBuffer<float> buf (2, bs); MidiBuffer midi;
     for (size_t s = 0; s < input.size(); s += (size_t) bs)
     {
@@ -41,9 +44,9 @@ static std::vector<float> render (SkunkProcessor& proc, const std::vector<float>
         for (int i = 0; i < n; ++i)
         {
             const float x = buf.getSample (0, i);
-            if (! std::isfinite (x)) { std::puts ("NaN!"); std::exit (2); }
-            if (x != buf.getSample (1, i)) { std::puts ("L/R mismatch"); std::exit (3); }
+            if (! std::isfinite (x) || ! std::isfinite (buf.getSample (1, i))) { std::puts ("NaN!"); std::exit (2); }
             out.push_back (x);
+            lastRight.push_back (buf.getSample (1, i));
         }
     }
     return out;
@@ -54,29 +57,31 @@ static double rmsDb (const std::vector<float>& v) { double s = 0; for (auto x : 
 // Example settings per amp (the plugin itself ships without factory presets).
 struct Setting { int amp; const char* name; std::vector<std::pair<const char*, float>> values; };
 static const std::vector<Setting> kSettings {
-    { 0, "Clean",        { { "jubilee.mode", 0 }, { "jubilee.gain", 4 }, { "jubilee.output", 6 }, { "jubilee.middle", 6 } } },
-    { 0, "Crunch",       { { "jubilee.mode", 1 }, { "jubilee.gain", 6 }, { "jubilee.output", 5 }, { "jubilee.middle", 7 } } },
-    { 0, "Lead",         { { "jubilee.mode", 2 }, { "jubilee.gain", 8 }, { "jubilee.output", 6 }, { "jubilee.lead", 6 },
+    { 5, "Clean",        { { "jubilee.mode", 0 }, { "jubilee.gain", 4 }, { "jubilee.output", 6 }, { "jubilee.middle", 6 } } },
+    { 5, "Crunch",       { { "jubilee.mode", 1 }, { "jubilee.gain", 6 }, { "jubilee.output", 5 }, { "jubilee.middle", 7 } } },
+    { 5, "Lead",         { { "jubilee.mode", 2 }, { "jubilee.gain", 8 }, { "jubilee.output", 6 }, { "jubilee.lead", 6 },
                            { "jubilee.presence", 6 }, { "jubilee.treble", 7 }, { "jubilee.middle", 7 } } },
-    { 1, "Classic",      { { "lead2203.preamp", 5 }, { "lead2203.master", 5 } } },
-    { 1, "80s Lead",     { { "lead2203.preamp", 9 }, { "lead2203.master", 6 }, { "lead2203.bass", 4 }, { "lead2203.middle", 7 },
+    { 4, "Classic",      { { "lead2203.preamp", 5 }, { "lead2203.master", 5 } } },
+    { 4, "80s Lead",     { { "lead2203.preamp", 9 }, { "lead2203.master", 6 }, { "lead2203.bass", 4 }, { "lead2203.middle", 7 },
                            { "lead2203.treble", 7 }, { "lead2203.presence", 6 } } },
     { 2, "Jumped",       { { "super59.vol1", 6 }, { "super59.vol2", 7 }, { "super59.ch", 2 } } },
     { 2, "Dimed",        { { "super59.vol1", 10 }, { "super59.vol2", 10 }, { "super59.ch", 2 }, { "super59.bass", 4 },
                            { "super59.middle", 8 }, { "super59.treble", 5 }, { "super59.presence", 4 } } },
-    { 3, "Clean Verb",   { { "cab", 3 }, { "black65.volume", 3.5f }, { "black65.treble", 6 }, { "black65.bass", 4 }, { "black65.reverb", 4 } } },
-    { 3, "Edge Trem",    { { "cab", 3 }, { "black65.volume", 6.5f }, { "black65.reverb", 2.5f }, { "black65.speed", 5 }, { "black65.intensity", 5 } } },
-    { 4, "Chime",        { { "cab", 4 }, { "chime30.volume", 4.5f }, { "chime30.treble", 6 }, { "chime30.bass", 5 }, { "chime30.cut", 3 }, { "chime30.ch", 1 } } },
-    { 4, "Cranked",      { { "cab", 4 }, { "chime30.volume", 8.5f }, { "chime30.treble", 5 }, { "chime30.bass", 6 }, { "chime30.cut", 5 }, { "chime30.ch", 1 } } },
-    { 5, "Clean",        { { "cab", 0 }, { "hot100.preamp", 4 }, { "hot100.ch", 0 }, { "hot100.master", 5 } } },
-    { 5, "Crunch",       { { "cab", 0 }, { "hot100.preamp", 5 }, { "hot100.ch", 1 }, { "hot100.master", 5 } } },
-    { 5, "Lead",         { { "cab", 0 }, { "hot100.preamp", 7 }, { "hot100.ch", 2 }, { "hot100.master", 5 }, { "hot100.middle", 7 }, { "hot100.presence", 6 } } },
+    { 0, "Clean Verb",   { { "cab", 0 }, { "black65.volume", 3.5f }, { "black65.treble", 6 }, { "black65.bass", 4 }, { "black65.reverb", 4 } } },
+    { 0, "Edge Trem",    { { "cab", 0 }, { "black65.volume", 6.5f }, { "black65.reverb", 2.5f }, { "black65.speed", 5 }, { "black65.intensity", 5 } } },
+    { 1, "Chime",        { { "cab", 1 }, { "chime30.volume", 4.5f }, { "chime30.treble", 6 }, { "chime30.bass", 5 }, { "chime30.cut", 3 }, { "chime30.ch", 1 } } },
+    { 1, "Cranked",      { { "cab", 1 }, { "chime30.volume", 8.5f }, { "chime30.treble", 5 }, { "chime30.bass", 6 }, { "chime30.cut", 5 }, { "chime30.ch", 1 } } },
+    { 6, "Clean",        { { "cab", 3 }, { "hot100.preamp", 4 }, { "hot100.ch", 0 }, { "hot100.master", 5 } } },
+    { 6, "Crunch",       { { "cab", 3 }, { "hot100.preamp", 5 }, { "hot100.ch", 1 }, { "hot100.master", 5 } } },
+    { 6, "Lead",         { { "cab", 3 }, { "hot100.preamp", 7 }, { "hot100.ch", 2 }, { "hot100.master", 5 }, { "hot100.middle", 7 }, { "hot100.presence", 6 } } },
+    { 3, "Clean Chorus", { { "cab", 2 }, { "crystal120.volume", 4.5f }, { "crystal120.effect", 1 }, { "crystal120.reverb", 3 }, { "crystal120.bright", 1 } } },
+    { 3, "Vibrato",      { { "cab", 2 }, { "crystal120.volume", 4.5f }, { "crystal120.effect", 2 }, { "crystal120.speed", 5 }, { "crystal120.depth", 6 } } },
 };
 
 static void apply (SkunkProcessor& p, const Setting& s)
 {
     setParam (p, "amp", (float) s.amp);
-    setParam (p, "cab", 0.0f);
+    setParam (p, "cab", (float) amp::Cab::Closed4x12);
     for (auto& [id, v] : s.values) setParam (p, id, v);
 }
 
@@ -110,15 +115,18 @@ int main (int argc, char** argv)
     std::printf ("latency: %d samples\n", proc->getLatencySamples());
 
     // ---- every amp ----
+    float maxNormalJump = 0;
     for (auto& s : kSettings)
     {
         apply (*proc, s);
         proc->prepareToPlay (fs, bs);
         auto out = render (*proc, input, bs);
+        for (size_t i = 1; i < out.size(); ++i) maxNormalJump = jmax (maxNormalJump, std::abs (out[i] - out[i - 1]));
         float peak = 0; for (auto x : out) peak = jmax (peak, std::abs (x));
         const auto& info = proc->getAmpInfo()[(size_t) s.amp];
-        cwd.getChildFile (String (argv[2]) + info.id + "_" + String (s.name).removeCharacters (" ").toLowerCase() + ".f32")
-            .replaceWithData (out.data(), out.size() * sizeof (float));
+        const auto base = String (argv[2]) + info.id + "_" + String (s.name).removeCharacters (" ").toLowerCase();
+        cwd.getChildFile (base + ".f32").replaceWithData (out.data(), out.size() * sizeof (float));
+        cwd.getChildFile (base + "_R.f32").replaceWithData (lastRight.data(), lastRight.size() * sizeof (float));
         std::printf ("%-12s %-10s rms %6.1f dB  peak %.3f\n", info.name.toRawUTF8(), s.name, rmsDb (out), peak);
     }
 
@@ -132,8 +140,66 @@ int main (int argc, char** argv)
         });
         float maxJump = 0;
         for (size_t i = 1; i < out.size(); ++i) maxJump = jmax (maxJump, std::abs (out[i] - out[i - 1]));
-        std::printf ("switching: %d switches, max sample jump %.3f\n", next, maxJump);
-        check (maxJump < 0.2f, "amp switching is click-free");
+        std::printf ("switching: %d switches, max sample jump %.3f (normal playing: up to %.3f)\n", next, maxJump, maxNormalJump);
+        check (maxJump <= maxNormalJump * 1.1f, "amp switching is click-free (no jump bigger than normal playing)");
+    }
+
+    // ---- stereo: mono amps give identical L/R, the Crystal 120 chorus is stereo ----
+    {
+        auto lrDiff = [] (const std::vector<float>& l, const std::vector<float>& r)
+        { double d = 0; for (size_t i = 0; i < l.size(); ++i) d = jmax (d, (double) std::abs (l[i] - r[i])); return d; };
+        auto corr = [] (const std::vector<float>& l, const std::vector<float>& r)
+        { double a = 0, b = 0, c = 0; for (size_t i = 0; i < l.size(); ++i) { a += l[i] * r[i]; b += l[i] * l[i]; c += r[i] * r[i]; } return a / std::sqrt (b * c + 1e-20); };
+        apply (*proc, kSettings[1]); proc->prepareToPlay (fs, bs);
+        auto monoL = render (*proc, input, bs);
+        check (lrDiff (monoL, lastRight) == 0.0, "mono amps output identical left and right");
+        apply (*proc, kSettings[14]); proc->prepareToPlay (fs, bs);
+        auto chL = render (*proc, input, bs);
+        auto chR = lastRight;
+        double el = 0, er = 0; for (size_t i = 0; i < chL.size(); ++i) { el += chL[i] * chL[i]; er += chR[i] * chR[i]; }
+        // The right side should be the left side delayed by about 5 ms (+/- the chorus
+        // sweep). The delay moves, so measure it in short 25 ms windows.
+        double corrSum = 0, lagSum = 0; int windows = 0;
+        for (size_t w0 = 24000; w0 + 1200 + 400 < chL.size(); w0 += 4800)
+        {
+            double best = -1; int bestLag = 0;
+            for (int lag = 100; lag < 400; ++lag)
+            {
+                double a = 0, b = 0, c = 0;
+                for (size_t i = w0; i < w0 + 1200; ++i) { a += chL[i] * chR[i + (size_t) lag]; b += chL[i] * chL[i]; c += chR[i + (size_t) lag] * chR[i + (size_t) lag]; }
+                const double cc = a / std::sqrt (b * c + 1e-20);
+                if (cc > best) { best = cc; bestLag = lag; }
+            }
+            if (best > -1) { corrSum += best; lagSum += bestLag; ++windows; }
+        }
+        const double best = corrSum / windows, bestLagMs = lagSum / windows / fs * 1000.0;
+        std::printf ("Crystal 120 chorus: L/R level difference %.2f dB, R follows L by %.1f ms on average (window correlation %.2f), max L/R difference %.3f\n",
+                     10.0 * std::log10 (er / el), bestLagMs, best, lrDiff (chL, chR));
+        check (lrDiff (chL, chR) > 0.05 && std::abs (10.0 * std::log10 (er / el)) < 1.5 && best > 0.7 && bestLagMs > 3.0 && bestLagMs < 7.0,
+               "Crystal 120 chorus: dry left, delayed/modulated right, equal level");
+        setParam (*proc, "crystal120.effect", 0.0f); proc->prepareToPlay (fs, bs);
+        auto offL = render (*proc, input, bs);
+        check (lrDiff (std::vector<float> (offL.begin() + 24000, offL.end()),
+                       std::vector<float> (lastRight.begin() + 24000, lastRight.end())) < 1e-6,
+               "Crystal 120 with the effect off is mono");
+    }
+
+    // ---- clip indicators ----
+    {
+        apply (*proc, kSettings[2]);
+        proc->clipIn.store (false); proc->clipOut.store (false);
+        render (*proc, input, bs);
+        const bool quietIn = ! proc->clipIn.exchange (false), quietOut = ! proc->clipOut.exchange (false);
+        std::vector<float> hot (input.size());
+        for (size_t i = 0; i < hot.size(); ++i) hot[i] = jlimit (-1.0f, 1.0f, input[i] * 4.0f);  // interface clipping
+        setParam (*proc, "limiter", 0.0f);
+        setParam (*proc, "output", 6.0f);
+        render (*proc, hot, bs);
+        const bool hitIn = proc->clipIn.exchange (false), hitOut = proc->clipOut.exchange (false);
+        setParam (*proc, "limiter", 1.0f);
+        setParam (*proc, "output", -10.0f);
+        check (quietIn && quietOut, "clip LEDs stay off at normal levels");
+        check (hitIn && hitOut, "clip LEDs light when the input or output reaches full scale");
     }
 
     // ---- bypass: output must equal the input, delayed by the reported latency ----
@@ -155,7 +221,7 @@ int main (int argc, char** argv)
     {
         File irWav = cwd.getChildFile ("test_4x12_ir.wav");
         {
-            amp::Cabinet c; c.prepare (fs); c.setType (0);
+            amp::Cabinet c; c.prepare (fs); c.setType (amp::Cab::Closed4x12);
             AudioBuffer<float> ir (1, 4096);
             for (int i = 0; i < 4096; ++i) ir.setSample (0, i, c.process (i == 0 ? 1.0f : 0.0f));
             irWav.deleteFile();
@@ -165,7 +231,7 @@ int main (int argc, char** argv)
             w->writeFromAudioSampleBuffer (ir, 0, ir.getNumSamples());
         }
         apply (*proc, kSettings[1]);
-        setParam (*proc, "cab", 0.0f);
+        setParam (*proc, "cab", (float) amp::Cab::Closed4x12);
         proc->prepareToPlay (fs, bs);
         auto builtIn = render (*proc, input, bs);
         proc->loadImpulseResponse (irWav);
@@ -175,7 +241,7 @@ int main (int argc, char** argv)
         auto withIR = render (*proc, input, bs);
         std::printf ("IR: built-in %.2f dB vs loaded IR %.2f dB\n", rmsDb (builtIn), rmsDb (withIR));
         check (std::abs (rmsDb (builtIn) - rmsDb (withIR)) < 0.5, "loaded IR is level-matched");
-        setParam (*proc, "cab", 0.0f);
+        setParam (*proc, "cab", (float) amp::Cab::Closed4x12);
     }
 
     // ---- tuner + mute ----
@@ -222,9 +288,18 @@ int main (int argc, char** argv)
         setParam (*proc, "lead2203.preamp", 2.0f);
         check (proc->getPresetNames().contains ("My 80s Lead"), "preset appears in the list");
         check (proc->loadPreset ("My 80s Lead"), "load preset");
-        check ((int) getParam (*proc, "amp") == 1 && std::abs (getParam (*proc, "lead2203.preamp") - 9.0f) < 0.01f,
+        check ((int) getParam (*proc, "amp") == 4 && std::abs (getParam (*proc, "lead2203.preamp") - 9.0f) < 0.01f,
                "preset restores amp choice and knob values");
         check (proc->getCurrentPresetName() == "My 80s Lead", "current preset name is shown");
+        // a preset saved before the menus were re-sorted (no "layout" attribute):
+        // amp 1 was Lead 22/03 and cab 3 was the 1x12 in the old order
+        SkunkProcessor::getPresetFolder().getChildFile ("Old Order.skunkpreset").replaceWithText (
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Skunk><PARAM id=\"amp\" value=\"1.0\"/><PARAM id=\"cab\" value=\"3.0\"/>"
+            "<PARAM id=\"lead2203.preamp\" value=\"7.0\"/></Skunk>");
+        check (proc->loadPreset ("Old Order") && (int) getParam (*proc, "amp") == 4 && (int) getParam (*proc, "cab") == amp::Cab::Open1x12
+                   && std::abs (getParam (*proc, "lead2203.preamp") - 7.0f) < 0.01f,
+               "presets saved in the old menu order load the same amp and cab");
+        proc->deletePreset ("Old Order");
         proc->savePreset ("Temp");
         check (proc->deletePreset ("Temp") && ! proc->getPresetNames().contains ("Temp"), "delete preset");
     }
@@ -238,15 +313,16 @@ int main (int argc, char** argv)
         proc->releaseResources();
         proc.reset();
         proc = std::make_unique<SkunkProcessor>();
-        check ((int) getParam (*proc, "amp") == 1 && std::abs (getParam (*proc, "lead2203.preamp") - 9.0f) < 0.01f
+        check ((int) getParam (*proc, "amp") == 4 && std::abs (getParam (*proc, "lead2203.preamp") - 9.0f) < 0.01f
                    && std::abs (getParam (*proc, "output") + 10.0f) < 0.05f && proc->getCurrentPresetName() == "My 80s Lead",
                "reopening loads the last preset (unsaved tweaks are not carried over)");
 
         SkunkProcessor::getDataFolder().getChildFile ("LastPreset.txt").deleteFile();
         proc.reset();
         proc = std::make_unique<SkunkProcessor>();
-        check ((int) getParam (*proc, "amp") == 0 && proc->getCurrentPresetName().isEmpty(),
-               "with no last preset, SKUNK opens with default settings");
+        check ((int) getParam (*proc, "amp") == 5 && (int) getParam (*proc, "cab") == amp::Cab::Closed4x12
+                   && proc->getCurrentPresetName().isEmpty(),
+               "with no last preset, SKUNK opens with default settings (Silver 25/55, 4x12)");
         proc->setPlayConfigDetails (1, 2, fs, bs);
         proc->prepareToPlay (fs, bs);
     }
@@ -254,12 +330,12 @@ int main (int argc, char** argv)
     // ---- screenshots ----
     if (argc > 3)
     {
-        const int shotSetting[] = { 1, 3, 5, 7, 9, 13 };
+        const int shotSetting[] = { 7, 9, 5, 14, 3, 1, 13 }; // per amp, in menu order
         for (int a = 0; a < (int) proc->getAmpInfo().size(); ++a)
         {
             apply (*proc, kSettings[(size_t) shotSetting[a]]);
             setParam (*proc, "gate", -60.0f);
-            if (a == 1) proc->loadPreset ("My 80s Lead");
+            if (a == 4) proc->loadPreset ("My 80s Lead");
             std::unique_ptr<AudioProcessorEditor> ed (proc->createEditor());
             ed->setVisible (true);
             snapshot (*ed, cwd.getChildFile (String (argv[3]) + proc->getAmpInfo()[(size_t) a].id + ".png"));

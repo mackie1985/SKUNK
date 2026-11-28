@@ -1,7 +1,7 @@
 #pragma once
 // Speaker cabinet stage, shared by every amp model.
 // Add new cabinet voicings to cabinetNames() and Cabinet::configure().
-// Index 2 ("Custom IR") is a pass-through; the plugin applies the loaded IR.
+// Cab::CustomIR is a pass-through; the plugin applies the loaded IR.
 #include "Filters.h"
 #include <vector>
 #include <string>
@@ -9,10 +9,17 @@
 
 namespace amp {
 
+// Cabinet choices, in menu order: speakers small to large, then a loaded IR,
+// then no cabinet. The index is what the "cab" parameter stores.
+namespace Cab
+{
+    constexpr int Open1x12 = 0, Open2x12 = 1, Open2x12Clean = 2, Closed4x12 = 3, CustomIR = 4, LineOut = 5;
+}
+
 inline const std::vector<std::string>& cabinetNames()
 {
-    static const std::vector<std::string> names { "4x12 Closed Back", "Line Out (No Cab)", "Custom IR",
-                                                   "1x12 Open Back", "2x12 Open Back (Alnico)" };
+    static const std::vector<std::string> names { "1x12 Open Back", "2x12 Open Back (Alnico)", "2x12 Open Back (Clean)",
+                                                   "4x12 Closed Back", "Custom IR", "Line Out (No Cab)" };
     return names;
 }
 
@@ -32,7 +39,7 @@ public:
     // (used to level-match loaded IRs).
     static float referenceEnergy (double fs)
     {
-        Cabinet c; c.prepare (fs); c.setType (0);
+        Cabinet c; c.prepare (fs); c.setType (Cab::Closed4x12);
         double e = 0;
         for (int i = 0; i < (int) fs; ++i) { const float y = c.process (i == 0 ? 1.0f : 0.0f); e += (double) y * y; }
         return (float) std::sqrt (e);
@@ -56,7 +63,7 @@ private:
 
         switch (type)
         {
-            case 0: // 4x12 closed back (same voicing as the browser prototype)
+            case Cab::Closed4x12: // same voicing as the browser prototype
                 add (T::HighPass, 78, 0.8);
                 add (T::Peaking, 115, 1.4, 3.0);
                 add (T::Peaking, 480, 1.0, -3.0);
@@ -65,7 +72,7 @@ private:
                 add (T::LowPass, 6200, 0.5);
                 outGain = 1.0f;
                 break;
-            case 3: // 1x12 open back (blackface combo, ceramic 12")
+            case Cab::Open1x12: // blackface combo, ceramic 12"
                 add (T::HighPass, 70, 0.7);
                 add (T::Peaking, 125, 1.2, 2.0);
                 add (T::Peaking, 600, 0.9, -2.5);
@@ -75,7 +82,7 @@ private:
                 add (T::LowPass, 7500, 0.5);
                 outGain = 0.965f; // level-matched to the 4x12
                 break;
-            case 4: // 2x12 open back, alnico "blue" speakers (chime)
+            case Cab::Open2x12: // alnico "blue" speakers (chime)
                 add (T::HighPass, 85, 0.8);
                 add (T::Peaking, 110, 1.3, 1.5);
                 add (T::Peaking, 420, 1.0, -2.5);
@@ -84,18 +91,28 @@ private:
                 add (T::LowPass, 6800, 0.5);
                 outGain = 0.933f; // level-matched to the 4x12
                 break;
-            case 1: // line out
+            case Cab::Open2x12Clean: // wide, flat, hi-fi 12"s for solid-state clean combos
+                add (T::HighPass, 65, 0.7);
+                add (T::Peaking, 100, 1.0, 1.0);
+                add (T::Peaking, 500, 0.9, -1.5);
+                add (T::Peaking, 3000, 1.0, 2.0);
+                add (T::Peaking, 5200, 1.4, 2.0);
+                add (T::LowPass, 7200, 0.7);
+                add (T::LowPass, 9500, 0.5);
+                outGain = 1.0f;
+                break;
+            case Cab::LineOut:
                 add (T::LowPass, 9000, 0.7);
                 outGain = 0.5f;
                 break;
-            default: // pass-through: the processor convolves with a loaded IR
+            default: // Cab::CustomIR - pass-through: the processor convolves with the loaded IR
                 outGain = 1.0f;
                 break;
         }
     }
 
     double sampleRate = 48000;
-    int type = 0;
+    int type = Cab::Closed4x12;
     float outGain = 1.0f;
     std::vector<Biquad> bands;
 };

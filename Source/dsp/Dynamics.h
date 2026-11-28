@@ -31,6 +31,18 @@ public:
         return x * dbToLin (envDb + makeupDb);
     }
 
+    // Stereo-linked: one gain computed from the louder channel, applied to both.
+    inline void processLinked (float& l, float& r) noexcept
+    {
+        const float lev = std::max (std::abs (l), std::abs (r));
+        const float inDb = lev > 1.0e-6f ? 20.0f * std::log10 (lev) : -120.0f;
+        const float grTarget = curve (inDb) - inDb;
+        const float c = grTarget < envDb ? aCoef : rCoef;
+        envDb = grTarget + (envDb - grTarget) * c;
+        const float g = dbToLin (envDb + makeupDb);
+        l *= g; r *= g;
+    }
+
 private:
     static float dbToLin (float d) { return std::pow (10.0f, d * 0.05f); }
 

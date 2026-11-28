@@ -119,5 +119,7 @@ private:
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> limAtt;
 
     float mIn = 0, mOut = 0;
+    juce::uint32 clipInUntil = 0, clipOutUntil = 0; // clip LEDs stay lit until this time (ms)
+    void mouseDown (const juce::MouseEvent&) override; // click the meters to clear the clip LEDs
     juce::Rectangle<int> rack, meterArea;
 };

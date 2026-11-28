@@ -22,6 +22,7 @@ set(AMP_SOURCES
     Source/amps/Black65Model.cpp
     Source/amps/Chime30Model.cpp
     Source/amps/Hot100Model.cpp
+    Source/amps/Crystal120Model.cpp
 )
 
 add_executable(amp_render_test tests/render_test.cpp ${AMP_SOURCES})

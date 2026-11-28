@@ -12,6 +12,7 @@
 #include <vector>
 #include <memory>
 #include <cstdint>
+#include "../dsp/Cabinet.h"
 
 namespace amp {
 
@@ -59,7 +60,7 @@ public:
     virtual std::vector<ParamSpec> params() const = 0;
     virtual PanelTheme theme() const { return {}; }
     // Cabinet (index into cabinetNames()) selected when the user picks this amp.
-    virtual int preferredCabinet() const { return 0; }
+    virtual int preferredCabinet() const { return Cab::Closed4x12; }
 
     // fs is the *oversampled* rate the model runs at.
     virtual void prepare (double fs, int maxBlockSize) = 0;
@@ -70,6 +71,16 @@ public:
 
     // In-place mono processing. Input ~ guitar DI level (peaks around 0.3-0.5).
     virtual void process (float* samples, int numSamples) noexcept = 0;
+
+    // Stereo amps (e.g. a stereo chorus combo) return true and implement
+    // processStereo(): both buffers arrive holding the same mono input and
+    // leave as the left / right outputs. Mono amps ignore this.
+    virtual bool isStereo() const { return false; }
+    virtual void processStereo (float* left, float* right, int numSamples) noexcept
+    {
+        process (left, numSamples);
+        for (int i = 0; i < numSamples; ++i) right[i] = left[i];
+    }
 };
 
 using AmpFactory = std::unique_ptr<AmpModel> (*)();

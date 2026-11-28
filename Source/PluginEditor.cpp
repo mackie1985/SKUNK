@@ -628,7 +628,7 @@ void SkunkEditor::timerCallback()
         rebuildAmp();
         if (userChange)
             if (auto* cabP = proc.apvts.getParameter ("cab"))
-                if ((int) proc.apvts.getRawParameterValue ("cab")->load() != 2)
+                if ((int) proc.apvts.getRawParameterValue ("cab")->load() != amp::Cab::CustomIR)
                 {
                     cabP->beginChangeGesture();
                     cabP->setValueNotifyingHost (cabP->convertTo0to1 ((float) proc.getAmpInfo()[(size_t) shownAmp].preferredCabinet));
@@ -638,6 +638,9 @@ void SkunkEditor::timerCallback()
     seenStateLoads = proc.stateLoads.load();
     mIn  = proc.meterIn.load();
     mOut = proc.meterOut.load();
+    const auto now = Time::getMillisecondCounter();
+    if (proc.clipIn.exchange (false))  clipInUntil  = now + 2000;  // hold for 2 s after the last clip
+    if (proc.clipOut.exchange (false)) clipOutUntil = now + 2000;
     if (presetBox.getText() != proc.getCurrentPresetName() && ! presetBox.isPopupActive())
         refreshPresetList(); // e.g. host restored a session
     repaint (meterArea);
@@ -690,24 +693,44 @@ void SkunkEditor::paint (Graphics& g)
 
     // meters (always visible, also on the tuner page)
     auto m = meterArea.toFloat();
-    auto drawMeter = [&g] (Rectangle<float> r, float v, const String& name)
+    const auto now = Time::getMillisecondCounter();
+    auto drawMeter = [&g] (Rectangle<float> r, float v, const String& name, bool clipped)
     {
         g.setColour (col::mute); g.setFont (uiFont (12.0f, false));
         g.drawText (name, r.removeFromLeft (30), Justification::centredLeft);
+        // clip LED at the right end: red when the signal hit full scale
+        auto led = r.removeFromRight (r.getHeight()).reduced (1.0f);
+        r.removeFromRight (6.0f);
+        if (clipped)
+        {
+            g.setColour (col::lamp.withAlpha (0.35f));
+            g.fillEllipse (led.expanded (3.0f));
+        }
+        g.setColour (clipped ? col::lamp : Colour (0xff3a2a2a));
+        g.fillEllipse (led);
+        g.setColour (Colours::black.withAlpha (0.5f));
+        g.drawEllipse (led, 1.0f);
+
         g.setColour (Colour (0xff242327)); g.fillRoundedRectangle (r, 4.0f);
         const float db = Decibels::gainToDecibels (v, -60.0f);
         const float w = jlimit (0.0f, 1.0f, (db + 48.0f) / 48.0f);
         g.setGradientFill (ColourGradient (Colour (0xff6fd36f), r.getX(), 0, col::lamp, r.getRight(), 0, false));
         g.fillRoundedRectangle (r.withWidth (r.getWidth() * w), 4.0f);
     };
-    drawMeter (m.removeFromTop (m.getHeight() * 0.5f).reduced (0, 3), mIn, "IN");
+    drawMeter (m.removeFromTop (m.getHeight() * 0.5f).reduced (0, 3), mIn, "IN", now < clipInUntil);
     auto outBar = m.reduced (0, 3);
-    drawMeter (outBar, mOut, "OUT");
+    drawMeter (outBar, mOut, "OUT", now < clipOutUntil);
+    outBar.removeFromRight (outBar.getHeight() + 6.0f);
     if (proc.tunerMute.load())
     {
         g.setColour (Colours::white); g.setFont (uiFont (11.0f));
         g.drawText ("MUTED", outBar.withTrimmedLeft (30), Justification::centred);
     }
+}
+
+void SkunkEditor::mouseDown (const MouseEvent& e)
+{
+    if (meterArea.contains (e.getPosition())) { clipInUntil = clipOutUntil = 0; repaint (meterArea); }
 }
 
 void SkunkEditor::resized()

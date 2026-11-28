@@ -78,6 +78,9 @@ public:
     std::atomic<float> meterIn { 0.0f }, meterOut { 0.0f };
     // Noise gate state for the LED: -1 = gate off, otherwise gain 0 (closed) .. 1 (open).
     std::atomic<float> gateState { -1.0f };
+    // Set by the audio thread when a sample reaches full scale; the UI clears them.
+    std::atomic<bool> clipIn { false }, clipOut { false };
+    static constexpr float kClipLevel = 0.989f; // about -0.1 dBFS
     // Incremented whenever a preset / session is applied (lets the UI tell those
     // apart from the user picking another amp).
     std::atomic<int> stateLoads { 0 };
@@ -85,10 +88,11 @@ public:
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
     void applyStateXml (const juce::XmlElement&, bool keepBypass);
+    static constexpr int kStateLayout = 3; // bump (with a migration) if menu orders change
     void rememberLastPreset (const juce::String& name);
     static juce::File lastPresetFile() { return getDataFolder().getChildFile ("LastPreset.txt"); }
     juce::uint32 createdAt = 0;
-    void processChunk (float* mono, int n);
+    void processChunk (float* left, float* right, int n);
 
     struct Slot
     {
@@ -100,7 +104,7 @@ private:
 
     std::unique_ptr<juce::dsp::Oversampling<float>> oversampler;
     static constexpr int osFactorLog2 = 2; // 4x
-    juce::AudioBuffer<float> monoBuf, fadeBuf;
+    juce::AudioBuffer<float> workBuf, fadeBuf;
     int maxChunk = 512;
     double osRate = 192000.0;
 
@@ -118,7 +122,7 @@ private:
     float tunerAcc = 0.0f;
 
     amp::NoiseGate gate;
-    amp::Cabinet cab;
+    amp::Cabinet cabL, cabR;
     amp::Compressor limiter;
     juce::SmoothedValue<float> inGain, outGain;
 
