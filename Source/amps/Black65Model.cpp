@@ -30,6 +30,7 @@ PanelTheme Black65Model::theme() const
     t.plateInk = 0xfff2f0ea;
     t.knobCap  = 0xffd0d3d8;                              // chrome caps
     t.piping   = 0x60e8e8e8;
+    t.knob     = KnobStyle::Skirted;
     return t;
 }
 

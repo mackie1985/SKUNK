@@ -39,6 +39,16 @@ struct ParamSpec
 };
 
 // Colours for the amp's panel in the editor (0xAARRGGBB).
+// Knob family drawn on the panel (follows the hardware the amp is modelled on).
+enum class KnobStyle
+{
+    GoldCap,      // black knurled skirt with spun-metal cap (Marshall style; cap colour from knobCap)
+    Skirted,      // black skirt printed 1-10, silver centre disc, read at 12 o'clock (blackface style)
+    ChickenHead,  // pointer knob (colour from knobCap)
+    Fluted,       // black fluted knob with a flat coloured insert (knobCap)
+    RibbedSilver  // black ribbed cylinder with a brushed silver top
+};
+
 struct PanelTheme
 {
     uint32_t tolexTop = 0xffc9cbcf, tolexBottom = 0xffa4a7ab; // covering
@@ -47,6 +57,7 @@ struct PanelTheme
     uint32_t plateInk = 0xff1a1a1c;                           // name on the covering
     uint32_t knobCap  = 0xffd9dadd;                           // knob cap colour
     uint32_t piping   = 0x80ffffff;                           // edge highlight
+    KnobStyle knob    = KnobStyle::GoldCap;
 };
 
 class AmpModel

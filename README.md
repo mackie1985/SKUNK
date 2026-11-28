@@ -3,7 +3,9 @@
   <img src="docs/logo-light.png" alt="SKUNK" width="320">
 </picture>
 
-SKUNK is a guitar amp simulator. It runs as a VST3, AU, or AAX plugin, or as a standalone app.
+SKUNK is a free, open-source guitar amp simulator. It runs as a VST3, AU, or AAX plugin, or as a standalone app, on macOS, Windows and Linux.
+
+**[⬇ Download the latest release](https://github.com/mackie1985/SKUNK/releases/latest)** · [Install](#install) · [Support SKUNK](#support-skunk)
 
 ![SKUNK with the Lead 22/03 amp](docs/lead2203.png)
 
@@ -12,7 +14,7 @@ You can swap amp models in and out. It currently has seven, listed by era (which
 | Amp | Modelled after | Controls |
 |---|---|---|
 | **Black 65** | 1965 blackface Deluxe Reverb (AB763), 22W | Volume, Treble, Bass, Reverb, Speed, Intensity |
-| **Chime 30** | AC30 with Top Boost, class A EL84 | Volume, Treble, Bass, Cut; Normal / Top Boost |
+| **Chime 30** | AC30 with Top Boost, class A EL84 | Volume, Treble, Bass, Cut; Normal / Boost |
 | **Super 59** | 1959 Super Lead "plexi" 100W, no master volume | Presence, Bass, Middle, Treble, Volume I, Volume II; Normal / High Treble / Jumped |
 | **Crystal 120** | 2x60W solid-state stereo chorus combo (JC-120 style) | Volume, Treble, Middle, Bass, Distortion, Reverb, Speed, Depth; Bright; Effect Off / Chorus / Vibrato |
 | **Lead 22/03** | 2203 (JCM800 era) 100W master volume | Presence, Bass, Middle, Treble, Master, Pre-Amp; High / Low input |
@@ -20,7 +22,7 @@ You can swap amp models in and out. It currently has seven, listed by era (which
 | **Hot 100** | SLO-100 Super Lead Overdrive | Presence, Bass, Middle, Treble, Master, Preamp; Clean / Crunch / Overdrive |
 
 - **Black 65:** tone stack ahead of the volume control, 6V6 power amp with tube-rectifier sag, three-spring reverb tank and bias-style tremolo
-- **Chime 30:** Top Boost gain stage and treble/bass stack, four EL84s in class A with no negative feedback, CUT high-cut
+- **Chime 30:** Boost channel modelled on the Top Boost gain stage and treble/bass stack, four EL84s in class A with no negative feedback, CUT high-cut
 - **Super 59:** separate Normal and High Treble channel triodes, the 5000pF bright cap on Volume II, and channel jumping. Most of the drive comes from the power amp.
 - **Crystal 120:** solid-state clean with bass/middle/treble EQ and bright switch, a distortion circuit, spring reverb and a true **stereo** chorus: dry on the left, a BBD-style modulated delay on the right. Vibrato modulates both sides. All other amps output mono to both channels.
 - **Lead 22/03:** cold-clipper preamp stage and the 820R / 0.68uF cathode that gives the tight low end
@@ -34,6 +36,7 @@ You can swap amp models in and out. It currently has seven, listed by era (which
 - **Opens your last preset:** a new SKUNK window or plugin instance loads the preset you last loaded or saved (a DAW project still restores its own saved settings)
 - Noise gate with an LED (green = open, red = muting) and output limiter; IN/OUT level meters with clip LEDs (light red when the input or output hits full scale, hold for 2 seconds; click the meters to clear)
 - Runs 4x oversampled to reduce aliasing
+- Knobs follow each amp's hardware: gold-cap knurled knobs on the British stacks, a black skirt printed 1–10 with a silver disc on Black 65 (the number at the top is the setting), cream pointer knobs on Chime 30, black fluted knobs with grey inserts on Hot 100, silver-top ribbed knobs on Crystal 120
 - Amp switching with a 30 ms crossfade. The panel, its colours and host automation are generated from each amp's model class.
 
 <table>
@@ -53,7 +56,36 @@ You can swap amp models in and out. It currently has seven, listed by era (which
   <tr><td align="center">Lead 22/03</td><td align="center">Silver 25/55</td><td align="center">Hot 100</td><td align="center">Tuner</td></tr>
 </table>
 
-> SKUNK is an independent project. It is not affiliated with or endorsed by Marshall, Fender, Vox, Roland, Soldano or any other amplifier maker. Original amp names and model numbers are used only to describe the sound being modelled.
+> SKUNK is an independent project. It is not affiliated with, sponsored or endorsed by Marshall, Fender, Vox, Roland, Soldano or any other amplifier maker. All product names are trademarks of their respective owners and are used only to describe the sound each model is designed to resemble (see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)).
+
+## Install
+
+Download the file for your system from [Releases](https://github.com/mackie1985/SKUNK/releases/latest) and unzip it.
+
+| Format | Copy to |
+|---|---|
+| VST3 | macOS `~/Library/Audio/Plug-Ins/VST3/` · Windows `C:\Program Files\Common Files\VST3\` · Linux `~/.vst3/` |
+| AU (macOS) | `~/Library/Audio/Plug-Ins/Components/` |
+| Standalone | Anywhere (macOS: drag `SKUNK.app` to Applications) |
+
+**macOS (11 Big Sur or later, Apple Silicon and Intel).** SKUNK is not notarized by Apple, so on first launch macOS may say it can't be opened or is damaged. After copying the files, run this in Terminal:
+```sh
+xattr -dr com.apple.quarantine /Applications/SKUNK.app \
+  ~/Library/Audio/Plug-Ins/VST3/SKUNK.vst3 ~/Library/Audio/Plug-Ins/Components/SKUNK.component
+```
+
+**Microphone permission (macOS standalone).** The standalone app needs microphone access to hear your guitar: System Settings → Privacy & Security → Microphone → turn on SKUNK. If the input meter stays still after updating SKUNK, the permission was reset by the new build. Reset it and allow it again when asked:
+```sh
+tccutil reset Microphone com.skunkaudio.skunk
+```
+
+**Windows.** SmartScreen may warn about an unknown publisher. Click **More info → Run anyway**.
+
+Click the SKUNK logo in the app to see the version, licence and a link to the source code.
+
+## Support SKUNK
+
+SKUNK is free and always will be. If it's useful to you, a donation helps keep it going. Use the **Sponsor** button at the top of this page. Bug reports and sound feedback in [Issues](https://github.com/mackie1985/SKUNK/issues) help just as much.
 
 ## How SKUNK was made
 
@@ -167,9 +199,13 @@ Source/
   PluginProcessor.*  Signal chain, parameters, amp switching
   PluginEditor.*     UI; the panel is built from the selected amp's parameters
 docs/                Screenshots used in this README
+licenses/            Licence texts of third-party components (see THIRD_PARTY_NOTICES.md)
+.github/workflows/   build.yml (every push), release.yml (tags: publishes a GitHub Release)
+.github/FUNDING.yml  Sponsor button settings
 Resources/
   icon.png             App/plugin icon (1024x1024). Replace it to change the icon.
   logo.png             Logo shown at the top left of the window
+  INSTALL.txt          Install notes included in release packages
   logo_sources.html    SVG sources of the logo (white / black versions)
   icon_sources.html    SVG sources of the icon designs
 tests/
@@ -211,7 +247,7 @@ private:
 2. Add it to the list in `AmpRegistry.cpp`. The list order is the menu order, and saved presets store the amp by its position, so the safe choice is to append. To insert it elsewhere, bump `kStateLayout` and add a migration in `SkunkProcessor::applyStateXml` (as was done once for the pre-release re-sort).
 3. Add the `.cpp` file to `AMP_SOURCES` in `CMakeLists.txt`.
 
-The amp selector, control panel, host automation and panel colours (`theme()`) are created automatically. Shared tube curves are in `dsp/TubeMath.h`, and the tone stack (with component values per amp) is in `dsp/ToneStack.h`. Cabinet voicings live in `dsp/Cabinet.h`.
+The amp selector, control panel, host automation and panel colours (`theme()`) are created automatically. Pick the knob family with `theme().knob` (`amp::KnobStyle`). Shared tube curves are in `dsp/TubeMath.h`, and the tone stack (with component values per amp) is in `dsp/ToneStack.h`. Cabinet voicings live in `dsp/Cabinet.h`.
 
 Once SKUNK is released, only add parameters. Don't rename or remove existing parameter IDs, or saved DAW sessions will break.
 
@@ -233,7 +269,22 @@ cmake -B build -DSKUNK_HOST_TEST=ON && cmake --build build --target skunk_host_t
 
 `in.f32` and `out.f32` are raw mono 32-bit float audio at 48 kHz.
 
-## Licensing notes
+## Releasing
 
-- JUCE is available under AGPLv3 or a commercial licence. If you distribute SKUNK as closed source, check JUCE's current licence terms.
-- The VST3 and AAX SDKs have their own licence terms.
+GitHub Actions builds every platform and publishes a release with the packages attached. From the browser: **Actions → Release → Run workflow**, enter the version (e.g. `v1.0.0`). Or push a tag:
+```sh
+git tag v1.0.0
+git push origin v1.0.0
+```
+Keep the tag in step with `project(Skunk VERSION ...)` in `CMakeLists.txt`, which is the version shown in the About box and to plugin hosts.
+
+## Licence
+
+Copyright (C) 2026 mackie1985
+
+SKUNK is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public License as published by the Free Software Foundation, version 3. It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See [LICENSE.md](LICENSE.md).
+
+SKUNK is built with [JUCE](https://juce.com), used under the AGPLv3. Third-party components and their licences are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md); the licence texts are in `licenses/`.
+
+- If you share a modified version of SKUNK, you must share its source code under the same licence.
+- The official releases do not include AAX: loading AAX in the regular Pro Tools requires PACE signing under a separate agreement with Avid.

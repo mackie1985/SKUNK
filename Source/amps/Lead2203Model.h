@@ -17,7 +17,7 @@ public:
 
     std::string id() const override          { return "lead2203"; }
     std::string name() const override        { return "Lead 22/03"; }
-    std::string description() const override { return "2203-style 100W master volume: cold-clipper preamp, EL34"; }
+    std::string description() const override { return "Early-80s British 100W master volume: cold-clipper preamp, EL34"; }
     std::vector<ParamSpec> params() const override;
     PanelTheme theme() const override;
 

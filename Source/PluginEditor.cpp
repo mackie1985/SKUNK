@@ -37,6 +37,195 @@ AmpLookAndFeel::AmpLookAndFeel()
     setColour (ComboBox::outlineColourId, Colour (0xff47454b));
 }
 
+namespace
+{
+// Scale dots 0..10 printed on the panel around a knob.
+void drawPanelScale (Graphics& g, Point<float> c, float d, float start, float end, Colour ink)
+{
+    for (int i = 0; i <= 10; ++i)
+    {
+        const float a = start + (float) i / 10.0f * (end - start);
+        const float rr = d * 0.5f - 3.0f;
+        const float dot = (i % 5 == 0) ? 2.6f : 1.7f;
+        g.setColour (ink.withAlpha (0.85f));
+        g.fillEllipse (c.x + std::sin (a) * rr - dot, c.y - std::cos (a) * rr - dot, dot * 2, dot * 2);
+    }
+}
+
+Path ribbedCircle (Point<float> c, float R, int ribs, float depth)
+{
+    Path p;
+    constexpr int steps = 480;
+    for (int i = 0; i <= steps; ++i)
+    {
+        const float t = (float) i / steps * MathConstants<float>::twoPi;
+        const float r = R * (1.0f - depth * 0.5f + depth * 0.5f * std::cos (t * (float) ribs));
+        const float x = c.x + std::sin (t) * r, y = c.y - std::cos (t) * r;
+        if (i == 0) p.startNewSubPath (x, y); else p.lineTo (x, y);
+    }
+    p.closeSubPath();
+    return p;
+}
+
+void brushedDisc (Graphics& g, Rectangle<float> r, Colour base)
+{
+    const auto c = r.getCentre();
+    const float rad = r.getWidth() * 0.5f;
+    g.setGradientFill (ColourGradient (base.brighter (0.5f), r.getX(), r.getY(), base.darker (0.45f), r.getRight(), r.getBottom(), false));
+    g.fillEllipse (r);
+    for (int i = 1; i < 14; ++i)
+    {
+        const float rr = rad * (float) i / 14.0f;
+        g.setColour ((i % 2 ? Colours::white : Colours::black).withAlpha (0.05f));
+        g.drawEllipse (c.x - rr, c.y - rr, rr * 2, rr * 2, rad / 14.0f);
+    }
+    // radial sheen of brushed metal
+    ColourGradient sh (Colours::white.withAlpha (0.45f), c.x - rad * 0.3f, c.y - rad * 0.4f,
+                       Colours::white.withAlpha (0.0f), c.x + rad * 0.2f, c.y + rad * 0.2f, true);
+    g.setGradientFill (sh); g.fillEllipse (r.reduced (rad * 0.05f));
+    g.setColour (Colours::black.withAlpha (0.45f)); g.drawEllipse (r.expanded (0.5f), 1.0f);
+}
+
+void shadowFor (Graphics& g, const Path& p, float R)
+{
+    DropShadow (Colours::black.withAlpha (0.55f), (int) (R * 0.22f), { (int) (R * 0.05f), (int) (R * 0.12f) }).drawForPath (g, p);
+}
+
+// Black skirt stamped 1-10 that turns with the knob; the number at 12 o'clock is the value.
+void drawSkirted (Graphics& g, Point<float> c, float d, float pos, float start, float end, Colour ink)
+{
+    const float R = d * 0.5f * 0.94f;
+    const float sweep = end - start;
+    const float rot = pos * sweep;
+
+    // small reference mark on the panel at 12 o'clock
+    {
+        Path tri; tri.addTriangle (c.x - 3.2f, c.y - d * 0.5f - 0.5f, c.x + 3.2f, c.y - d * 0.5f - 0.5f, c.x, c.y - R - 1.0f);
+        g.setColour (ink.withAlpha (0.85f)); g.fillPath (tri);
+    }
+
+    Path skirt; skirt.addEllipse (Rectangle<float> (R * 2, R * 2).withCentre (c));
+    shadowFor (g, skirt, R);
+    g.setGradientFill (ColourGradient (Colour (0xff35353a), c.x - R * 0.5f, c.y - R, Colour (0xff050506), c.x + R * 0.4f, c.y + R, false));
+    g.fillPath (skirt);
+    g.setColour (Colours::white.withAlpha (0.18f)); g.strokePath (skirt, PathStrokeType (1.0f));
+
+    // stamped numbers
+    g.setFont (FontOptions (R * 0.25f, Font::bold));
+    for (int n = 1; n <= 10; ++n)
+    {
+        const float a = rot - (float) n / 10.0f * sweep; // number n sits at 12 o'clock when the value is n
+        const float rr = R * 0.82f;
+        Graphics::ScopedSaveState ss (g);
+        g.addTransform (AffineTransform::rotation (a).translated (c.x, c.y));
+        g.setColour (Colour (0xfff2efe6));
+        g.drawText (String (n), Rectangle<float> (-R * 0.3f, -rr - R * 0.13f, R * 0.6f, R * 0.26f), Justification::centred, false);
+        juce::ignoreUnused (rr);
+    }
+
+    // raised body with ribbed grip
+    const float br = R * 0.62f;
+    Path body = ribbedCircle (c, br, 24, 0.03f);
+    g.setColour (Colours::black.withAlpha (0.5f)); g.fillPath (body, AffineTransform::translation (0, br * 0.06f));
+    g.setGradientFill (ColourGradient (Colour (0xff2e2e33), c.x - br, c.y - br, Colour (0xff070708), c.x + br, c.y + br, false));
+    g.fillPath (body);
+    g.setColour (Colours::white.withAlpha (0.12f)); g.strokePath (body, PathStrokeType (1.0f));
+
+    // silver centre disc
+    brushedDisc (g, Rectangle<float> (br * 1.3f, br * 1.3f).withCentre (c), Colour (0xffc4c7cc));
+}
+
+// Pointer ("chicken head") knob.
+void drawChickenHead (Graphics& g, Point<float> c, float d, float ang, float start, float end, Colour ink, Colour body)
+{
+    drawPanelScale (g, c, d, start, end, ink);
+    const float R = d * 0.5f * 0.80f;
+
+    // round base
+    const float baseR = R * 0.50f;
+    Path base; base.addEllipse (Rectangle<float> (baseR * 2, baseR * 2).withCentre (c));
+    shadowFor (g, base, R);
+    g.setGradientFill (ColourGradient (body.darker (0.15f), c.x - baseR, c.y - baseR, body.darker (0.65f), c.x + baseR, c.y + baseR, false));
+    g.fillPath (base);
+    g.setColour (Colours::black.withAlpha (0.35f)); g.strokePath (base, PathStrokeType (1.0f));
+
+    // the "head": long tapered pointer with a short rounded tail
+    Path head;
+    const float w = R * 0.30f;
+    head.startNewSubPath (0, -R * 1.02f);
+    head.cubicTo (w * 0.35f, -R * 0.95f, w, -R * 0.35f, w * 1.05f, 0);
+    head.cubicTo (w * 1.1f, R * 0.32f, w * 0.7f, R * 0.62f, 0, R * 0.64f);
+    head.cubicTo (-w * 0.7f, R * 0.62f, -w * 1.1f, R * 0.32f, -w * 1.05f, 0);
+    head.cubicTo (-w, -R * 0.35f, -w * 0.35f, -R * 0.95f, 0, -R * 1.02f);
+    head.closeSubPath();
+    const auto xf = AffineTransform::rotation (ang).translated (c);
+    Path h = head; h.applyTransform (xf);
+    shadowFor (g, h, R * 0.8f);
+    g.setGradientFill (ColourGradient (body.brighter (0.25f), c.x - R * 0.6f, c.y - R * 0.8f, body.darker (0.35f), c.x + R * 0.5f, c.y + R * 0.7f, false));
+    g.fillPath (h);
+    // ridge highlight along the spine
+    {
+        Path ridge; ridge.startNewSubPath (0, -R * 0.92f); ridge.lineTo (0, R * 0.5f);
+        ridge.applyTransform (xf);
+        g.setColour (Colours::white.withAlpha (0.35f)); g.strokePath (ridge, PathStrokeType (R * 0.05f, PathStrokeType::curved, PathStrokeType::rounded));
+    }
+    g.setColour (Colours::black.withAlpha (0.35f)); g.strokePath (h, PathStrokeType (1.0f));
+    // engraved index line toward the tip
+    Path line; line.addRoundedRectangle (-1.0f, -R * 0.95f, 2.0f, R * 0.40f, 1.0f);
+    g.setColour (Colours::black.withAlpha (0.55f)); g.fillPath (line, xf);
+}
+
+// Black fluted knob with a flat coloured insert and a white index line on the flutes.
+void drawFluted (Graphics& g, Point<float> c, float d, float ang, float start, float end, Colour ink, Colour insert)
+{
+    drawPanelScale (g, c, d, start, end, ink);
+    const float R = d * 0.5f * 0.74f;
+    const float light = -MathConstants<float>::pi * 0.75f;
+
+    Path body = ribbedCircle (c, R, 30, 0.045f);
+    shadowFor (g, body, R);
+    g.setGradientFill (ColourGradient (Colour (0xff3a3a3f), c.x - R * 0.5f, c.y - R, Colour (0xff060607), c.x + R * 0.4f, c.y + R, false));
+    g.fillPath (body);
+    g.setColour (Colours::white.withAlpha (0.20f)); g.strokePath (body, PathStrokeType (1.0f));
+    for (int i = 0; i < 30; ++i)
+    {
+        const float a = (float) i / 30.0f * MathConstants<float>::twoPi + ang;
+        const float lit = std::cos (a - light);
+        g.setColour (lit > 0 ? Colours::white.withAlpha (0.04f + 0.12f * lit) : Colours::black.withAlpha (0.3f * -lit));
+        g.drawLine (c.x + std::sin (a) * R * 0.72f, c.y - std::cos (a) * R * 0.72f,
+                    c.x + std::sin (a) * R * 0.92f, c.y - std::cos (a) * R * 0.92f, R * 0.05f);
+    }
+    // white line down the side
+    Path pl; pl.addRoundedRectangle (-R * 0.04f, -R * 0.98f, R * 0.08f, R * 0.32f, R * 0.04f);
+    g.setColour (Colour (0xfff4f2ec)); g.fillPath (pl, AffineTransform::rotation (ang).translated (c));
+
+    // flat phenolic insert
+    const float ir = R * 0.62f;
+    const auto ins = Rectangle<float> (ir * 2, ir * 2).withCentre (c);
+    g.setColour (Colours::black.withAlpha (0.5f)); g.fillEllipse (ins.expanded (1.5f));
+    g.setGradientFill (ColourGradient (insert.brighter (0.25f), ins.getX(), ins.getY(), insert.darker (0.35f), ins.getRight(), ins.getBottom(), false));
+    g.fillEllipse (ins);
+    g.setColour (Colours::white.withAlpha (0.25f)); g.drawEllipse (ins.reduced (0.8f), 1.0f);
+}
+
+// Black ribbed cylinder with a brushed silver top and a black index line.
+void drawRibbedSilver (Graphics& g, Point<float> c, float d, float ang, float start, float end, Colour ink)
+{
+    drawPanelScale (g, c, d, start, end, ink);
+    const float R = d * 0.5f * 0.76f;
+    Path body = ribbedCircle (c, R, 48, 0.035f);
+    shadowFor (g, body, R);
+    g.setGradientFill (ColourGradient (Colour (0xff3a3a3e), c.x - R * 0.5f, c.y - R, Colour (0xff070708), c.x + R * 0.4f, c.y + R, false));
+    g.fillPath (body);
+    g.setColour (Colours::white.withAlpha (0.22f)); g.strokePath (body, PathStrokeType (1.0f));
+
+    const float tr = R * 0.80f;
+    brushedDisc (g, Rectangle<float> (tr * 2, tr * 2).withCentre (c), Colour (0xffbfc3c9));
+    Path el; el.addRoundedRectangle (-R * 0.035f, -tr * 0.95f, R * 0.07f, tr * 0.55f, R * 0.035f);
+    g.setColour (Colour (0xff111113)); g.fillPath (el, AffineTransform::rotation (ang).translated (c));
+}
+} // namespace
+
 void AmpLookAndFeel::drawRotarySlider (Graphics& g, int x, int y, int w, int h, float pos,
                                        float start, float end, Slider& s)
 {
@@ -51,6 +240,15 @@ void AmpLookAndFeel::drawRotarySlider (Graphics& g, int x, int y, int w, int h, 
         // Knurled black skirt + spun-metal cap, lit from the top left.
         const Colour ink ((uint32) (int64) s.getProperties().getWithDefault ("ink", (int64) 0xff151515));
         const Colour capCol ((uint32) (int64) s.getProperties().getWithDefault ("cap", (int64) 0xffd9dadd));
+        switch ((int) s.getProperties().getWithDefault ("kstyle", 0))
+        {
+            case (int) amp::KnobStyle::Skirted:      drawSkirted (g, c, d, pos, start, end, ink); return;
+            case (int) amp::KnobStyle::ChickenHead:  drawChickenHead (g, c, d, ang, start, end, ink, capCol); return;
+            case (int) amp::KnobStyle::Fluted:       drawFluted (g, c, d, ang, start, end, ink, capCol); return;
+            case (int) amp::KnobStyle::RibbedSilver: drawRibbedSilver (g, c, d, ang, start, end, ink); return;
+            default: break;
+        }
+
         const float R = d * 0.5f * 0.80f;          // leave room for the scale dots
         const float light = -MathConstants<float>::pi * 0.75f;
 
@@ -260,6 +458,7 @@ AmpPanel::AmpPanel (SkunkProcessor& p, int ampIndex)
             k.slider->setColour (Slider::textBoxTextColourId, ink.withAlpha (0.85f));
             k.slider->getProperties().set ("cap", (int64) theme.knobCap);
             k.slider->getProperties().set ("ink", (int64) theme.faceInk);
+            k.slider->getProperties().set ("kstyle", (int) theme.knob);
             k.slider->setColour (Slider::textBoxOutlineColourId, Colours::transparentBlack);
             k.slider->setNumDecimalPlacesToDisplay (1);
             addAndMakeVisible (*k.slider);
@@ -662,6 +861,7 @@ void SkunkEditor::paint (Graphics& g)
     {
         const float h = 36.0f, w = h * (float) logo.getWidth() / (float) logo.getHeight();
         g.drawImage (logo, { 18.0f, 11.0f, w, h }, RectanglePlacement::xLeft | RectanglePlacement::yMid);
+        logoArea = Rectangle<float> (18.0f, 11.0f, w, h).getSmallestIntegerContainer();
     }
 
     {
@@ -731,6 +931,34 @@ void SkunkEditor::paint (Graphics& g)
 void SkunkEditor::mouseDown (const MouseEvent& e)
 {
     if (meterArea.contains (e.getPosition())) { clipInUntil = clipOutUntil = 0; repaint (meterArea); }
+    else if (logoArea.contains (e.getPosition())) showAbout();
+}
+
+void SkunkEditor::mouseMove (const MouseEvent& e)
+{
+    setMouseCursor (logoArea.contains (e.getPosition()) ? MouseCursor::PointingHandCursor : MouseCursor::NormalCursor);
+}
+
+// About box: licence notice required by the AGPL for programs with an interactive UI.
+void SkunkEditor::showAbout()
+{
+    const String url ("https://github.com/mackie1985/SKUNK");
+    AlertWindow::showAsync (MessageBoxOptions()
+                                .withIconType (MessageBoxIconType::NoIcon)
+                                .withTitle (String ("SKUNK ") + JucePlugin_VersionString)
+                                .withMessage ("Guitar amp simulator\n"
+                                              "Copyright (C) 2026 mackie1985\n\n"
+                                              "SKUNK is free software under the GNU Affero General Public License v3. "
+                                              "It comes with ABSOLUTELY NO WARRANTY. You may redistribute and modify it "
+                                              "under the terms of that licence.\n\n"
+                                              "Source code: " + url + "\n\n"
+                                              "Built with JUCE. VST is a registered trademark of Steinberg Media Technologies GmbH. "
+                                              "Amp makers' names are trademarks of their owners and are used only to describe "
+                                              "the sound being modelled; SKUNK is not affiliated with or endorsed by them.")
+                                .withButton ("Source code", 1)
+                                .withButton ("OK", 0)
+                                .withAssociatedComponent (this),
+                            [url] (int result) { if (result == 1) URL (url).launchInDefaultBrowser(); });
 }
 
 void SkunkEditor::resized()

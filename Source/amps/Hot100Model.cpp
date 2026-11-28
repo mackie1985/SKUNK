@@ -28,8 +28,9 @@ PanelTheme Hot100Model::theme() const
     t.faceTop  = 0xfffbfcfd; t.faceBottom  = 0xffaeb3b9;  // polished chrome
     t.faceInk  = 0xff0f0f10;
     t.plateInk = 0xffeef0f2;
-    t.knobCap  = 0xff3a3b3e;                              // black caps
+    t.knobCap  = 0xff9a9da2;                              // black caps
     t.piping   = 0x90d0d4d9;
+    t.knob     = KnobStyle::Fluted;
     return t;
 }
 

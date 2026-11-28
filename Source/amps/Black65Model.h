@@ -20,7 +20,7 @@ public:
 
     std::string id() const override          { return "black65"; }
     std::string name() const override        { return "Black 65"; }
-    std::string description() const override { return "Blackface-style 22W combo: sparkling clean, spring reverb, tremolo, 6V6"; }
+    std::string description() const override { return "Mid-60s American 22W combo: sparkling clean, spring reverb, tremolo, 6V6"; }
     std::vector<ParamSpec> params() const override;
     PanelTheme theme() const override;
     int preferredCabinet() const override { return Cab::Open1x12; } // 1x12 open back

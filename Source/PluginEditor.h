@@ -93,6 +93,8 @@ private:
     SkunkProcessor& proc;
     AmpLookAndFeel lnf;
     juce::Image logo;
+    juce::Rectangle<int> logoArea;
+    void showAbout();
     int shownAmp = -1;
     int seenStateLoads = 0;
 
@@ -121,5 +123,6 @@ private:
     float mIn = 0, mOut = 0;
     juce::uint32 clipInUntil = 0, clipOutUntil = 0; // clip LEDs stay lit until this time (ms)
     void mouseDown (const juce::MouseEvent&) override; // click the meters to clear the clip LEDs
+    void mouseMove (const juce::MouseEvent&) override; // hand cursor over the logo (About)
     juce::Rectangle<int> rack, meterArea;
 };

@@ -18,7 +18,7 @@ public:
 
     std::string id() const override          { return "hot100"; }
     std::string name() const override        { return "Hot 100"; }
-    std::string description() const override { return "Super-lead-overdrive-style 100W: cascaded high gain, 6L6"; }
+    std::string description() const override { return "Hot-rodded American 100W: cascaded high gain, clean/crunch/overdrive, 6L6"; }
     std::vector<ParamSpec> params() const override;
     PanelTheme theme() const override;
 

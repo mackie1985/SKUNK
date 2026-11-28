@@ -19,7 +19,7 @@ public:
 
     std::string id() const override          { return "super59"; }
     std::string name() const override        { return "Super 59"; }
-    std::string description() const override { return "1959-style 100W plexi: no master, jumpable channels, EL34"; }
+    std::string description() const override { return "Late-60s British 100W: no master volume, jumpable channels, EL34"; }
     std::vector<ParamSpec> params() const override;
     PanelTheme theme() const override;
 

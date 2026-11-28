@@ -15,7 +15,7 @@ public:
 
     std::string id() const override          { return "jubilee"; }
     std::string name() const override        { return "Silver 25/55"; }
-    std::string description() const override { return "Jubilee-style 100W: diode-clipped preamp, EL34 power amp"; }
+    std::string description() const override { return "Late-80s British 100W: diode-clipped preamp, EL34 power amp"; }
     std::vector<ParamSpec> params() const override;
 
     void prepare (double fs, int maxBlockSize) override;

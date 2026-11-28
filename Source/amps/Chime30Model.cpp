@@ -23,7 +23,7 @@ std::vector<ParamSpec> Chime30Model::params() const
         ParamSpec::knob ("treble", "TREBLE", 6.0f),
         ParamSpec::knob ("bass",   "BASS",   5.0f),
         ParamSpec::knob ("cut",    "CUT",    3.0f),
-        ParamSpec::choice ("ch",   "CHANNEL", { "NORMAL", "TOP BOOST" }, 1),
+        ParamSpec::choice ("ch",   "CHANNEL", { "NORMAL", "BOOST" }, 1),
     };
 }
 
@@ -34,8 +34,9 @@ PanelTheme Chime30Model::theme() const
     t.faceTop  = 0xffd49a62; t.faceBottom  = 0xff94603a;  // copper control panel
     t.faceInk  = 0xff1d120a;
     t.plateInk = 0xfff1e6d6;
-    t.knobCap  = 0xfff0e8d8;                              // cream caps
+    t.knobCap  = 0xffeee4cf;                              // cream caps
     t.piping   = 0x90e6c9a4;
+    t.knob     = KnobStyle::ChickenHead;
     return t;
 }
 

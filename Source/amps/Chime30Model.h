@@ -19,7 +19,7 @@ public:
 
     std::string id() const override          { return "chime30"; }
     std::string name() const override        { return "Chime 30"; }
-    std::string description() const override { return "Top-boost-style 30W: class A EL84 chime, no feedback, CUT control"; }
+    std::string description() const override { return "British class A 30W: EL84 chime, treble boost channel, no feedback, CUT control"; }
     std::vector<ParamSpec> params() const override;
     PanelTheme theme() const override;
     int preferredCabinet() const override { return Cab::Open2x12; } // 2x12 alnico

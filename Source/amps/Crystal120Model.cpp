@@ -40,6 +40,7 @@ PanelTheme Crystal120Model::theme() const
     t.plateInk = 0xfff1f2f3;
     t.knobCap  = 0xffc9ccd1;
     t.piping   = 0xa0c8ccd2;                              // silver edge
+    t.knob     = KnobStyle::RibbedSilver;
     return t;
 }
 
