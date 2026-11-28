@@ -1,4 +1,7 @@
-# SKUNK
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/logo-dark.png">
+  <img src="docs/logo-light.png" alt="SKUNK" width="320">
+</picture>
 
 SKUNK is a guitar amp simulator. It runs as a VST3, AU, or AAX plugin, or as a standalone app.
 
@@ -21,7 +24,7 @@ You can swap amp models in and out. It currently has three:
 - **Bypass:** sends your untouched input to the output (latency-aligned, click-free). DAWs use it as the plugin's own bypass switch
 - **Your own presets:** save, load and delete your settings by name
 - **Picks up where you left off:** a new SKUNK window or plugin instance opens with your last settings (a DAW project still restores its own saved settings)
-- Noise gate and output limiter
+- Noise gate with an LED (green = open, red = muting) and output limiter; IN/OUT level meters
 - Runs 4x oversampled to reduce aliasing
 - Amp switching with a 30 ms crossfade. The panel, its colours and host automation are generated from each amp's model class.
 
@@ -128,6 +131,8 @@ Source/
 docs/                Screenshots used in this README
 Resources/
   icon.png             App/plugin icon (1024x1024). Replace it to change the icon.
+  logo.png             Logo shown at the top left of the window
+  logo_sources.html    SVG sources of the logo (white / black versions)
   icon_sources.html    SVG sources of the icon designs
 tests/
   render_test.cpp       Offline DSP render (no JUCE needed)

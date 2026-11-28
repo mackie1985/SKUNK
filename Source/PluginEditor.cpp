@@ -1,4 +1,5 @@
 #include "PluginEditor.h"
+#include "BinaryData.h"
 
 using namespace juce;
 
@@ -445,6 +446,7 @@ void TunerView::resized()
 SkunkEditor::SkunkEditor (SkunkProcessor& p) : AudioProcessorEditor (p), proc (p)
 {
     setLookAndFeel (&lnf);
+    logo = ImageCache::getFromMemory (BinaryData::logo_png, BinaryData::logo_pngSize);
 
     for (auto& a : proc.getAmpInfo()) ampBox.addItem (a.name, ampBox.getNumItems() + 1);
     addAndMakeVisible (ampBox);
@@ -600,8 +602,7 @@ void SkunkEditor::setRackVisible (bool v)
 void SkunkEditor::showTuner (bool on)
 {
     tuner->setVisible (on);
-    if (panel) panel->setVisible (! on);
-    setRackVisible (! on);
+    if (panel) panel->setVisible (! on);   // the rack (input, gate, cab, meters) stays
     if (on) tuner->toFront (false);
     proc.tunerMute.store (on && tuner->muteWanted());
     resized();
@@ -618,6 +619,10 @@ void SkunkEditor::timerCallback()
         refreshPresetList(); // e.g. host restored a session    repaint (meterArea);
     if (tuner->isVisible() && (++tick % 2) == 0) tuner->update();
     repaint (irNameArea);
+    const float gs = proc.gateState.load();
+    // fast attack, slower release so short closes stay visible
+    gateShown = gs < 0.0f ? -1.0f : (gateShown < 0.0f ? gs : (gs < gateShown ? gs : gateShown + 0.25f * (gs - gateShown)));
+    repaint (gateLed.expanded (8));
 }
 
 void SkunkEditor::paint (Graphics& g)
@@ -626,11 +631,12 @@ void SkunkEditor::paint (Graphics& g)
     g.setGradientFill (ColourGradient (Colour (0xff2a2830), (float) getWidth() * 0.5f, 0, col::bg, (float) getWidth() * 0.5f, (float) getHeight() * 0.7f, true));
     g.fillRect (getLocalBounds());
 
-    g.setColour (col::ink); g.setFont (uiFont (24.0f));
-    g.drawText ("SKUNK", 20, 14, 160, 30, Justification::centredLeft);
+    if (logo.isValid())
+    {
+        const float h = 36.0f, w = h * (float) logo.getWidth() / (float) logo.getHeight();
+        g.drawImage (logo, { 18.0f, 11.0f, w, h }, RectanglePlacement::xLeft | RectanglePlacement::yMid);
+    }
 
-    if (tuner->isVisible()) { /* tuner page */ }
-    else
     {
     g.setColour (col::panel); g.fillRoundedRectangle (rack.toFloat(), 12.0f);
     g.setColour (col::line);  g.drawRoundedRectangle (rack.toFloat().reduced (0.5f), 12.0f, 1.0f);
@@ -639,9 +645,26 @@ void SkunkEditor::paint (Graphics& g)
     g.setFont (uiFont (12.5f, false));
     g.setColour (proc.hasIR() ? col::ink.withAlpha (0.8f) : col::mute.withAlpha (0.6f));
     g.drawFittedText (proc.hasIR() ? proc.getIRName() : String ("no IR loaded"), irNameArea, Justification::centredRight, 1);
+
+    // Noise gate LED: dark = gate off, green = open (signal passing), red = closed (muting)
+    {
+        auto L = gateLed.toFloat();
+        Colour c (0xff2b2a2e);
+        if (gateShown >= 0.0f)
+            c = Colour (0xffff3b2f).interpolatedWith (Colour (0xff5bd66b), jlimit (0.0f, 1.0f, gateShown));
+        if (gateShown >= 0.0f)
+        {
+            g.setColour (c.withAlpha (0.35f));
+            g.fillEllipse (L.expanded (4.0f));
+        }
+        g.setColour (c);
+        g.fillEllipse (L);
+        g.setColour (Colours::black.withAlpha (0.5f));
+        g.drawEllipse (L, 1.0f);
+    }
     }
 
-    // meters
+    // meters (always visible, also on the tuner page)
     auto m = meterArea.toFloat();
     auto drawMeter = [&g] (Rectangle<float> r, float v, const String& name)
     {
@@ -654,7 +677,13 @@ void SkunkEditor::paint (Graphics& g)
         g.fillRoundedRectangle (r.withWidth (r.getWidth() * w), 4.0f);
     };
     drawMeter (m.removeFromTop (m.getHeight() * 0.5f).reduced (0, 3), mIn, "IN");
-    drawMeter (m.reduced (0, 3), mOut, "OUT");
+    auto outBar = m.reduced (0, 3);
+    drawMeter (outBar, mOut, "OUT");
+    if (proc.tunerMute.load())
+    {
+        g.setColour (Colours::white); g.setFont (uiFont (11.0f));
+        g.drawText ("MUTED", outBar.withTrimmedLeft (30), Justification::centred);
+    }
 }
 
 void SkunkEditor::resized()
@@ -671,13 +700,11 @@ void SkunkEditor::resized()
     deleteBtn.setBounds (top.removeFromLeft (70));
     tunerTab.setBounds (top.removeFromRight (84));
     ampTab.setBounds (top.removeFromRight (70));
-    top.removeFromRight (20);
-    meterArea = top.removeFromRight (jmin (220, top.getWidth() - 20));
 
-    if (tuner) tuner->setBounds (b.withTrimmedBottom (12));
     rack = b.removeFromBottom (120).reduced (0, 12);
     b.removeFromBottom (4);
     if (panel) panel->setBounds (b);
+    if (tuner) tuner->setBounds (b);
 
     auto r = rack.reduced (16, 10);
     auto place = [&r] (Label& l, Component& c, int w)
@@ -700,4 +727,10 @@ void SkunkEditor::resized()
     cabBox.setBounds (cabRow);
     r.removeFromLeft (16);
     limBtn.setBounds (r.removeFromLeft (96).withSizeKeepingCentre (96, 36).translated (0, 11));
+    r.removeFromLeft (24);
+    meterArea = r.withTrimmedTop (16);
+
+    // LED right after the "Noise Gate" label text
+    const int tw = (int) GlyphArrangement::getStringWidth (gateLbl.getFont(), gateLbl.getText());
+    gateLed = { gateLbl.getX() + tw + 12, gateLbl.getY() + 6, 11, 11 };
 }

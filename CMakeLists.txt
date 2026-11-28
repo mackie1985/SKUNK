@@ -68,6 +68,8 @@ juce_add_plugin(Skunk
     MICROPHONE_PERMISSION_ENABLED TRUE
     MICROPHONE_PERMISSION_TEXT    "Skunk needs audio input to process your guitar.")
 
+juce_add_binary_data(SkunkAssets SOURCES Resources/logo.png)
+
 target_sources(Skunk PRIVATE
     Source/PluginProcessor.cpp
     Source/PluginEditor.cpp
@@ -88,6 +90,7 @@ endif()
 
 target_link_libraries(Skunk
     PRIVATE
+        SkunkAssets
         juce::juce_audio_utils
         juce::juce_dsp
     PUBLIC

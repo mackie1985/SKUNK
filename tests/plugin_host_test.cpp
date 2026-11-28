@@ -191,6 +191,20 @@ int main (int argc, char** argv)
         check (mx == 0.0f, "tuner mute silences the output");
     }
 
+    // ---- noise gate LED state ----
+    {
+        setParam (*proc, "gate", -50.0f);
+        render (*proc, tone, bs);                       // playing -> open
+        const float open = proc->gateState.load();
+        render (*proc, std::vector<float> ((size_t) fs / 2, 0.0f), bs); // silence -> closed
+        const float closed = proc->gateState.load();
+        setParam (*proc, "gate", -90.0f);
+        render (*proc, tone, bs);
+        const float off = proc->gateState.load();
+        std::printf ("gate LED: playing %.2f, silent %.2f, gate off %.0f\n", open, closed, off);
+        check (open > 0.9f && closed < 0.05f && off < 0.0f, "noise gate LED: green when open, red when closed, dark when off");
+    }
+
     // ---- user presets ----
     {
         apply (*proc, kSettings[4]); // Lead 22/03, 80s lead

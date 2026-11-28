@@ -71,6 +71,8 @@ public:
     }
     void reset() { env = 0.0f; gain = 1.0f; hold = 0; }
     void setThresholdDb (float db) { enabled = db > -89.5f; thr = std::pow (10.0f, db / 20.0f); }
+    bool isEnabled() const { return enabled; }
+    float getGain() const  { return gain; }   // 1 = open, 0 = fully closed
 
     inline float process (float x) noexcept
     {

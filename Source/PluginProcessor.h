@@ -73,6 +73,8 @@ public:
 
     // Level meters for the UI (peak, linear).
     std::atomic<float> meterIn { 0.0f }, meterOut { 0.0f };
+    // Noise gate state for the LED: -1 = gate off, otherwise gain 0 (closed) .. 1 (open).
+    std::atomic<float> gateState { -1.0f };
 
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();

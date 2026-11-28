@@ -311,8 +311,13 @@ void SkunkProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&)
 
 void SkunkProcessor::processChunk (float* m, int len)
 {
+    float gMin = 1.0f;
     for (int i = 0; i < len; ++i)
+    {
         m[i] = gate.process (m[i] * inGain.getNextValue());
+        gMin = jmin (gMin, gate.getGain());
+    }
+    gateState.store (gate.isEnabled() ? gMin : -1.0f);
 
     // Amp selection with a 30 ms crossfade between models.
     const int sel = jlimit (0, (int) slots.size() - 1, (int) pAmp->load());

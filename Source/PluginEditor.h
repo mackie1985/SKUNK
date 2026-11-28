@@ -92,6 +92,7 @@ private:
 
     SkunkProcessor& proc;
     AmpLookAndFeel lnf;
+    juce::Image logo;
     int shownAmp = -1;
 
     juce::ComboBox ampBox, presetBox, cabBox;
@@ -104,7 +105,8 @@ private:
     std::unique_ptr<juce::FileChooser> chooser;
     std::unique_ptr<TunerView> tuner;
     int tick = 0;
-    juce::Rectangle<int> irNameArea;
+    juce::Rectangle<int> irNameArea, gateLed;
+    float gateShown = -1.0f;
     void showTuner (bool);
     std::unique_ptr<AmpPanel> panel;
 

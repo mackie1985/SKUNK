@@ -1,0 +1,54 @@
+<!DOCTYPE html><html><head><style>
+body{margin:0}
+.row{display:flex;align-items:center;gap:30px;padding:20px 30px}
+.dark{background:#000}.light{background:#fff}
+.tag{font:700 20px 'DejaVu Sans';width:34px}
+.dark .tag{color:#fff}.light .tag{color:#000}
+</style></head><body><div id="s"></div><script>
+let uid=0;
+// Two-colour skunk face. fg = ink colour, bg = paper colour.
+function face(fg,bg,eyes='round',line=fg){
+ const id='m'+(uid++);
+ const head='M60 24 C 96 24, 112 48, 110 73 C 108 98, 88 112, 60 112 C 32 112, 12 98, 10 73 C 8 48, 24 24, 60 24Z';
+ const sw=5;
+ let e='';
+ if(eyes==='round') e=`
+   <ellipse cx="42" cy="68" rx="12.5" ry="13.5" fill="${fg}"/><ellipse cx="78" cy="68" rx="12.5" ry="13.5" fill="${fg}"/>
+   <circle cx="44" cy="70" r="7.5" fill="${bg}"/><circle cx="76" cy="70" r="7.5" fill="${bg}"/>
+   <circle cx="47" cy="66.5" r="2.8" fill="${fg}"/><circle cx="79" cy="66.5" r="2.8" fill="${fg}"/>`;
+ if(eyes==='shades') e=`
+   <path d="M24 62 H56 Q55 80 41 80 Q26 79 24 62Z" fill="${fg}"/><path d="M64 62 H96 Q94 79 79 80 Q65 80 64 62Z" fill="${fg}"/>
+   <rect x="20" y="57" width="80" height="8" rx="4" fill="${fg}"/>
+   <path d="M31 69 L37 63" stroke="${bg}" stroke-width="3.5" stroke-linecap="round"/><path d="M71 69 L77 63" stroke="${bg}" stroke-width="3.5" stroke-linecap="round"/>`;
+ if(eyes==='wink') e=`
+   <ellipse cx="42" cy="68" rx="12.5" ry="13.5" fill="${fg}"/><circle cx="44" cy="70" r="7.5" fill="${bg}"/><circle cx="47" cy="66.5" r="2.8" fill="${fg}"/>
+   <path d="M67 70 Q78 60 89 70" fill="none" stroke="${fg}" stroke-width="5.5" stroke-linecap="round"/>`;
+ return `<defs><clipPath id="${id}"><path d="${head}"/></clipPath></defs>
+  <path d="M18 48 Q12 12 42 26 Z" fill="${bg}" stroke="${line}" stroke-width="${sw}" stroke-linejoin="round"/>
+  <path d="M102 48 Q108 12 78 26 Z" fill="${bg}" stroke="${line}" stroke-width="${sw}" stroke-linejoin="round"/>
+  <path d="M25 39 Q23 25 35 30 Z" fill="${fg}"/><path d="M95 39 Q97 25 85 30 Z" fill="${fg}"/>
+  <path d="M14 80 L3 86 L15 88 L7 97 L22 94" fill="${bg}" stroke="${line}" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M106 80 L117 86 L105 88 L113 97 L98 94" fill="${bg}" stroke="${line}" stroke-width="4" stroke-linejoin="round"/>
+  <path d="${head}" fill="${bg}" stroke="${line}" stroke-width="${sw}"/>
+  <g clip-path="url(#${id})"><path d="M60 84 C 56 72, 53 56, 49 40 C 46 28, 44 18, 44 10 L 76 10 C 76 18, 74 28, 71 40 C 67 56, 64 72, 60 84Z" fill="${fg}"/></g>
+  ${e}
+  <path d="M51 88 Q60 82.5 69 88 Q67 96 60 97.5 Q53 96 51 88Z" fill="${fg}"/>
+  <path d="M60 97 Q60 103 53 104 M60 97 Q60 103 67 104" fill="none" stroke="${fg}" stroke-width="3.2" stroke-linecap="round"/>
+  ${eyes==='shades'?`<path d="M56 104.5 Q60 113 64 104.5Z" fill="${fg}"/>`:''}`;
+}
+const word=(x,y,size,fill)=>`<text x="${x}" y="${y}" font-family="Anton" font-size="${size}" letter-spacing="4" fill="${fill}">SKUNK</text>`;
+const V={
+ 1:(fg,bg,h)=>`<svg viewBox="0 0 330 120" height="${h}">${face('#fff','#000','round',fg)}${word(126,92,76,fg)}</svg>`,
+ 2:(fg,bg,h)=>`<svg viewBox="0 0 340 120" height="${h}"><rect x="62" y="26" width="272" height="80" rx="14" fill="${bg}" stroke="${fg}" stroke-width="4"/>
+     <rect x="70" y="34" width="256" height="64" rx="9" fill="none" stroke="${fg}" stroke-width="2"/>${word(132,88,58,fg)}${face('#fff','#000','shades',fg)}</svg>`,
+ 3:(fg,bg,h)=>`<svg viewBox="0 0 340 120" height="${h}"><path d="M60 3 C 105 3, 121 20, 117 46 C 113 77, 83 109, 60 119 C 37 109, 7 77, 3 46 C -1 20, 15 3, 60 3Z" fill="${fg}" stroke="${bg==='#fff'?'#000':'#fff'}" stroke-width="0"/>
+     <g transform="translate(9 8) scale(.85)">${face('#fff','#000','wink',bg==='#fff'?'#fff':'#000')}</g>${word(132,92,76,fg)}</svg>`,
+};
+let html='';
+for(const [cls,fg,bg] of [['dark','#fff','#000'],['light','#000','#fff']]){
+ html+=`<div class="${cls}">`;
+ for(const k of [1,2,3]) html+=`<div class="row"><div class="tag">${k}</div><div style="width:560px">${V[k](fg,bg,140)}</div><div>${V[k](fg,bg,40)}</div></div>`;
+ html+=`</div>`;
+}
+document.getElementById('s').innerHTML=html;
+</script></body></html>
