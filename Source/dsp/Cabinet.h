@@ -11,7 +11,8 @@ namespace amp {
 
 inline const std::vector<std::string>& cabinetNames()
 {
-    static const std::vector<std::string> names { "4x12 Closed Back", "Line Out (No Cab)", "Custom IR" };
+    static const std::vector<std::string> names { "4x12 Closed Back", "Line Out (No Cab)", "Custom IR",
+                                                   "1x12 Open Back", "2x12 Open Back (Alnico)" };
     return names;
 }
 
@@ -63,6 +64,25 @@ private:
                 add (T::LowPass, 4800, 0.7);
                 add (T::LowPass, 6200, 0.5);
                 outGain = 1.0f;
+                break;
+            case 3: // 1x12 open back (blackface combo, ceramic 12")
+                add (T::HighPass, 70, 0.7);
+                add (T::Peaking, 125, 1.2, 2.0);
+                add (T::Peaking, 600, 0.9, -2.5);
+                add (T::Peaking, 2400, 1.1, 3.5);
+                add (T::Peaking, 4300, 1.6, 2.0);
+                add (T::LowPass, 5600, 0.7);
+                add (T::LowPass, 7500, 0.5);
+                outGain = 0.965f; // level-matched to the 4x12
+                break;
+            case 4: // 2x12 open back, alnico "blue" speakers (chime)
+                add (T::HighPass, 85, 0.8);
+                add (T::Peaking, 110, 1.3, 1.5);
+                add (T::Peaking, 420, 1.0, -2.5);
+                add (T::Peaking, 2900, 1.2, 5.0);
+                add (T::LowPass, 5200, 0.7);
+                add (T::LowPass, 6800, 0.5);
+                outGain = 0.933f; // level-matched to the 4x12
                 break;
             case 1: // line out
                 add (T::LowPass, 9000, 0.7);

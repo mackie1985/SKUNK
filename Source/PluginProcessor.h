@@ -9,7 +9,7 @@ class SkunkProcessor : public juce::AudioProcessor
 {
 public:
     SkunkProcessor();
-    ~SkunkProcessor() override; // saves the last session
+    ~SkunkProcessor() override = default;
 
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
@@ -41,6 +41,7 @@ public:
         juce::String id, name, description;
         std::vector<amp::ParamSpec> specs;
         amp::PanelTheme theme;
+        int preferredCabinet = 0;
     };
     const std::vector<AmpInfo>& getAmpInfo() const { return ampInfo; }
     static juce::String paramId (const juce::String& ampId, const std::string& p) { return ampId + "." + juce::String (p); }
@@ -50,7 +51,9 @@ public:
     juce::AudioProcessorValueTreeState apvts;
 
     // ---- User presets (message thread) ----
-    // Stored as XML in <user data>/SKUNK/Presets/<name>.skunkpreset
+    // Stored as XML in <user data>/SKUNK/Presets/<name>.skunkpreset.
+    // A new SKUNK window / plugin instance opens the preset that was loaded or
+    // saved last (or the defaults if there is none).
     static juce::File getDataFolder();
     static juce::File getPresetFolder() { return getDataFolder().getChildFile ("Presets"); }
     juce::StringArray getPresetNames() const;
@@ -75,12 +78,15 @@ public:
     std::atomic<float> meterIn { 0.0f }, meterOut { 0.0f };
     // Noise gate state for the LED: -1 = gate off, otherwise gain 0 (closed) .. 1 (open).
     std::atomic<float> gateState { -1.0f };
+    // Incremented whenever a preset / session is applied (lets the UI tell those
+    // apart from the user picking another amp).
+    std::atomic<int> stateLoads { 0 };
 
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
     void applyStateXml (const juce::XmlElement&, bool keepBypass);
-    void saveLastSession();
-    bool restoredLastSession = false;
+    void rememberLastPreset (const juce::String& name);
+    static juce::File lastPresetFile() { return getDataFolder().getChildFile ("LastPreset.txt"); }
     juce::uint32 createdAt = 0;
     void processChunk (float* mono, int n);
 

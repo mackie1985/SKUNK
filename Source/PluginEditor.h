@@ -94,6 +94,7 @@ private:
     AmpLookAndFeel lnf;
     juce::Image logo;
     int shownAmp = -1;
+    int seenStateLoads = 0;
 
     juce::ComboBox ampBox, presetBox, cabBox;
     juce::TextButton ampTab { "AMP" }, tunerTab { "TUNER" }, irBtn { "Load IR..." };

@@ -58,6 +58,8 @@ public:
     virtual std::string description() const = 0; // one line for the UI
     virtual std::vector<ParamSpec> params() const = 0;
     virtual PanelTheme theme() const { return {}; }
+    // Cabinet (index into cabinetNames()) selected when the user picks this amp.
+    virtual int preferredCabinet() const { return 0; }
 
     // fs is the *oversampled* rate the model runs at.
     virtual void prepare (double fs, int maxBlockSize) = 0;

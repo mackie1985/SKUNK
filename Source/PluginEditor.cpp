@@ -78,6 +78,11 @@ void AmpLookAndFeel::drawRotarySlider (Graphics& g, int x, int y, int w, int h, 
         DropShadow (Colours::black.withAlpha (0.55f), (int) (R * 0.22f), { (int) (R * 0.05f), (int) (R * 0.12f) }).drawForPath (g, skirt);
         g.setGradientFill (ColourGradient (Colour (0xff3d3d41), c.x - R * 0.5f, c.y - R, Colour (0xff09090a), c.x + R * 0.4f, c.y + R, false));
         g.fillPath (skirt);
+        if (ink.getPerceivedBrightness() > 0.5f) // dark panel: a faint rim keeps the knob readable
+        {
+            g.setColour (Colours::white.withAlpha (0.22f));
+            g.strokePath (skirt, PathStrokeType (1.2f));
+        }
 
         // rib shading: faces toward the light catch it
         for (int i = 0; i < ribs; ++i)
@@ -323,7 +328,8 @@ void AmpPanel::resized()
         {
             auto cell = inner.withX (inner.getX() + i * w).withWidth (w);
             knobs[(size_t) i].label->setBounds (cell.removeFromTop (30));
-            knobs[(size_t) i].slider->setBounds (cell.withSizeKeepingCentre (jmin (w, 112), jmin (cell.getHeight(), 128)));
+            const int kw = switches.empty() ? 140 : 112, kh = switches.empty() ? 160 : 128;
+            knobs[(size_t) i].slider->setBounds (cell.withSizeKeepingCentre (jmin (w, kw), jmin (cell.getHeight(), kh)));
         }
     }
     int x = swRow.getX();
@@ -612,11 +618,29 @@ void SkunkEditor::showTuner (bool on)
 void SkunkEditor::timerCallback()
 {
     const int a = (int) proc.apvts.getRawParameterValue ("amp")->load();
-    if (a != shownAmp) rebuildAmp();
+    if (a != shownAmp)
+    {
+        // The user (or automation) picked another amp: switch to that amp's own
+        // cabinet, unless a custom IR is in use. Preset/session loads keep theirs.
+        const int loads = proc.stateLoads.load();
+        const bool userChange = shownAmp >= 0 && loads == seenStateLoads;
+        seenStateLoads = loads;
+        rebuildAmp();
+        if (userChange)
+            if (auto* cabP = proc.apvts.getParameter ("cab"))
+                if ((int) proc.apvts.getRawParameterValue ("cab")->load() != 2)
+                {
+                    cabP->beginChangeGesture();
+                    cabP->setValueNotifyingHost (cabP->convertTo0to1 ((float) proc.getAmpInfo()[(size_t) shownAmp].preferredCabinet));
+                    cabP->endChangeGesture();
+                }
+    }
+    seenStateLoads = proc.stateLoads.load();
     mIn  = proc.meterIn.load();
     mOut = proc.meterOut.load();
     if (presetBox.getText() != proc.getCurrentPresetName() && ! presetBox.isPopupActive())
-        refreshPresetList(); // e.g. host restored a session    repaint (meterArea);
+        refreshPresetList(); // e.g. host restored a session
+    repaint (meterArea);
     if (tuner->isVisible() && (++tick % 2) == 0) tuner->update();
     repaint (irNameArea);
     const float gs = proc.gateState.load();

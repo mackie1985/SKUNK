@@ -7,23 +7,29 @@ SKUNK is a guitar amp simulator. It runs as a VST3, AU, or AAX plugin, or as a s
 
 ![SKUNK with the Lead 22/03 amp](docs/lead2203.png)
 
-You can swap amp models in and out. It currently has three:
+You can swap amp models in and out. It currently has six:
 
 | Amp | Modelled after | Controls |
 |---|---|---|
 | **Silver 25/55** | 1987 Silver Jubilee (2555) 100W | Presence, Bass, Middle, Treble, Output Master, Lead Master, Input Gain; Clean / Rhythm Clip / Lead; 100W / 50W |
 | **Lead 22/03** | 2203 (JCM800 era) 100W master volume | Presence, Bass, Middle, Treble, Master, Pre-Amp; High / Low input |
 | **Super 59** | 1959 Super Lead "plexi" 100W, no master volume | Presence, Bass, Middle, Treble, Volume I, Volume II; Normal / High Treble / Jumped |
+| **Black 65** | 1965 blackface Deluxe Reverb (AB763), 22W | Volume, Treble, Bass, Reverb, Speed, Intensity |
+| **Chime 30** | AC30 with Top Boost, class A EL84 | Volume, Treble, Bass, Cut; Normal / Top Boost |
+| **Hot 100** | SLO-100 Super Lead Overdrive | Presence, Bass, Middle, Treble, Master, Preamp; Clean / Crunch / Overdrive |
 
 - **Silver 25/55:** diode clipping in Rhythm Clip and Lead, the core of the Jubilee sound
 - **Lead 22/03:** cold-clipper preamp stage and the 820R / 0.68uF cathode that gives the tight low end
 - **Super 59:** separate Normal and High Treble channel triodes, the 5000pF bright cap on Volume II, and channel jumping. Most of the drive comes from the power amp.
+- **Black 65:** tone stack ahead of the volume control, 6V6 power amp with tube-rectifier sag, three-spring reverb tank and bias-style tremolo
+- **Chime 30:** Top Boost gain stage and treble/bass stack, four EL84s in class A with no negative feedback, CUT high-cut
+- **Hot 100:** cascaded gain stages with a cold clipper; the channel switch changes how many stages are in the path
 - **All amps:** passive TMB tone stack calculated from each amp's real component values, EL34 power amp with supply sag
-- **Cabinet:** built-in 4x12 voicing, a line-out setting, or **your own impulse response** (WAV / AIFF / FLAC). IRs are level-matched to the built-in cab, and the file location is saved with your session.
+- **Cabinet:** built-in 4x12 closed back, 1x12 open back and 2x12 alnico voicings (each amp selects its natural cab when you pick it), a line-out setting, or **your own impulse response** (WAV / AIFF / FLAC). IRs are level-matched to the built-in cab, and the file location is saved with your session.
 - **Tuner page:** switch between AMP and TUNER at the top right. Chromatic, accurate to about 1 cent (drop tunings included), A4 = 420–460 Hz, optional output mute while tuning
 - **Bypass:** sends your untouched input to the output (latency-aligned, click-free). DAWs use it as the plugin's own bypass switch
 - **Your own presets:** save, load and delete your settings by name
-- **Picks up where you left off:** a new SKUNK window or plugin instance opens with your last settings (a DAW project still restores its own saved settings)
+- **Opens your last preset:** a new SKUNK window or plugin instance loads the preset you last loaded or saved (a DAW project still restores its own saved settings)
 - Noise gate with an LED (green = open, red = muting) and output limiter; IN/OUT level meters
 - Runs 4x oversampled to reduce aliasing
 - Amp switching with a 30 ms crossfade. The panel, its colours and host automation are generated from each amp's model class.
@@ -32,16 +38,18 @@ You can swap amp models in and out. It currently has three:
   <tr>
     <td><img src="docs/silver2555.png" alt="Silver 25/55"></td>
     <td><img src="docs/super59.png" alt="Super 59"></td>
+    <td><img src="docs/black65.png" alt="Black 65"></td>
+  </tr>
+  <tr><td align="center">Silver 25/55</td><td align="center">Super 59</td><td align="center">Black 65</td></tr>
+  <tr>
+    <td><img src="docs/chime30.png" alt="Chime 30"></td>
+    <td><img src="docs/hot100.png" alt="Hot 100"></td>
     <td><img src="docs/tuner.png" alt="Tuner"></td>
   </tr>
-  <tr>
-    <td align="center">Silver 25/55</td>
-    <td align="center">Super 59</td>
-    <td align="center">Tuner</td>
-  </tr>
+  <tr><td align="center">Chime 30</td><td align="center">Hot 100</td><td align="center">Tuner</td></tr>
 </table>
 
-> SKUNK is an independent project. It is not affiliated with or endorsed by Marshall Amplification. Original amp names and model numbers are used only to describe the sound being modelled.
+> SKUNK is an independent project. It is not affiliated with or endorsed by Marshall, Fender, Vox, Soldano or any other amplifier maker. Original amp names and model numbers are used only to describe the sound being modelled.
 
 ## Building
 
@@ -94,7 +102,7 @@ Use **Save** next to the preset menu to store the current settings (amp, every k
 | Windows | `%APPDATA%\SKUNK\Presets\` |
 | Linux | `~/.config/SKUNK/Presets/` |
 
-When you close SKUNK, the current settings are saved as `LastSession.xml` in the same `SKUNK` folder, and the next launch starts from them.
+SKUNK remembers the preset you loaded or saved last (`LastPreset.txt` in the same `SKUNK` folder) and opens it on the next launch. Changes you did not save are not carried over; with no saved presets, SKUNK starts from its default settings.
 
 ## Using a custom IR
 
@@ -124,8 +132,11 @@ Source/
     JubileeModel.*     Silver 25/55
     Lead2203Model.*    Lead 22/03
     Super59Model.*     Super 59
+    Black65Model.*     Black 65
+    Chime30Model.*     Chime 30
+    Hot100Model.*      Hot 100
   dsp/               Shared building blocks: filters (matched to the Web Audio API), dynamics,
-                     tube transfer curves, tone stack, cabinet
+                     tube transfer curves, tone stack, cabinets, spring reverb, tremolo
   PluginProcessor.*  Signal chain, parameters, amp switching
   PluginEditor.*     UI; the panel is built from the selected amp's parameters
 docs/                Screenshots used in this README

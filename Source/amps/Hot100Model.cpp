@@ -1,0 +1,144 @@
+#include "Hot100Model.h"
+#include "../dsp/TubeMath.h"
+#include <cmath>
+#include <algorithm>
+
+namespace amp {
+
+// Hot-rod lead stack: 250k treble, 1M bass, 25k mid, 47k slope, 470p / 22n / 22n.
+static constexpr ToneStackParts kStackSLO { 250e3, 1e6, 25e3, 47e3, 470e-12, 22e-9, 22e-9 };
+
+std::vector<ParamSpec> Hot100Model::params() const
+{
+    return {
+        ParamSpec::knob ("presence", "PRESENCE", 5.0f),
+        ParamSpec::knob ("bass",     "BASS",     5.0f),
+        ParamSpec::knob ("middle",   "MIDDLE",   6.0f),
+        ParamSpec::knob ("treble",   "TREBLE",   6.0f),
+        ParamSpec::knob ("master",   "MASTER",   5.0f),
+        ParamSpec::knob ("preamp",   "PREAMP",   6.0f),
+        ParamSpec::choice ("ch",     "CHANNEL", { "CLEAN", "CRUNCH", "OVERDRIVE" }, 2),
+    };
+}
+
+PanelTheme Hot100Model::theme() const
+{
+    PanelTheme t;
+    t.tolexTop = 0xff222224; t.tolexBottom = 0xff0a0a0b;  // black tolex
+    t.faceTop  = 0xfffbfcfd; t.faceBottom  = 0xffaeb3b9;  // polished chrome
+    t.faceInk  = 0xff0f0f10;
+    t.plateInk = 0xffeef0f2;
+    t.knobCap  = 0xff3a3b3e;                              // black caps
+    t.piping   = 0x90d0d4d9;
+    return t;
+}
+
+void Hot100Model::prepare (double sampleRate, int)
+{
+    fs = sampleRate;
+    using T = Biquad::Type;
+    hpIn.setup      (T::HighPass,  fs, 35,   0.0);
+    c1.setup        (T::HighPass,  fs, 20,   0.0);
+    bright.setup    (T::HighShelf, fs, 1800, 0.0, 0.0);
+    v2Shelf.setup   (T::LowShelf,  fs, 250,  0.0, -7.0);  // small cathode cap: tight lows
+    c2.setup        (T::HighPass,  fs, 30,   0.0);
+    c3.setup        (T::HighPass,  fs, 60,   0.0);
+    lp3.setup       (T::LowPass,   fs, 7500, 0.0);
+    c4.setup        (T::HighPass,  fs, 45,   0.0);
+    lp4.setup       (T::LowPass,   fs, 6500, 0.0);
+    c5.setup        (T::HighPass,  fs, 30,   0.0);
+    presence.setup  (T::HighShelf, fs, 3300, 0.0, 0.0);
+    resonance.setup (T::Peaking,   fs, 90,   1.0, 2.0);
+
+    for (auto* s : { &preGain, &s3Wet, &s4Wet, &chGain, &master, &brightDb, &presDb }) s->prepare (fs, 0.02);
+    stack.prepare (fs, kStackSLO);
+    sag.prepare (fs);
+    sag.set (-13.0f, 14.0f, 2.5f, 0.010f, 0.20f); // stiff, solid-state rectified supply
+
+    const auto specs = params();
+    for (int i = 0; i < NumParams; ++i) p[i] = specs[(size_t) i].defaultValue;
+    dirty = true;
+    reset();
+}
+
+void Hot100Model::reset()
+{
+    for (auto* b : { &hpIn, &c1, &bright, &v2Shelf, &c2, &c3, &lp3, &c4, &lp4, &c5, &presence, &resonance }) b->reset();
+    stack.reset();
+    sag.reset();
+    dirty = true;
+    updateTargets();
+    for (auto* s : { &preGain, &s3Wet, &s4Wet, &chGain, &master, &brightDb, &presDb }) s->advance (1 << 30);
+    stack.snap();
+    bright.setGainDb (brightDb.get());
+    presence.setGainDb (presDb.get());
+}
+
+void Hot100Model::setParam (int index, float value)
+{
+    if (index < 0 || index >= NumParams) return;
+    if (p[index] != value) { p[index] = value; dirty = true; }
+}
+
+void Hot100Model::updateTargets()
+{
+    if (! dirty) return;
+    dirty = false;
+    const int ch = (int) std::lround (p[Channel]);
+    const float k = p[PreAmp] / 10.0f;
+    // Clean: V1a/V1b only. Crunch: + cold-clipped V2a. Overdrive: + V2b as well.
+    const float range = ch == Clean ? 34.0f : (ch == Crunch ? 44.0f : 52.0f);
+    preGain.setTarget (dbToGain (-30.0f + range * k));
+    s3Wet.setTarget (ch >= Crunch ? 1.0f : 0.0f);
+    s4Wet.setTarget (ch == Overdrive ? 1.0f : 0.0f);
+    chGain.setTarget (ch == Clean ? 2.5f : 1.0f);
+    brightDb.setTarget (ch == Clean ? (1.0f - k) * 6.0f + 2.0f : 2.0f);
+    master.setTarget (std::pow (p[Master] / 10.0f, 2.0f));
+    presDb.setTarget ((p[Presence] - 5.0f) * 1.7f);
+    stack.setKnobs (p[Treble], p[Middle], p[Bass]);
+}
+
+void Hot100Model::process (float* s, int numSamples) noexcept
+{
+    updateTargets();
+    constexpr int sub = 64;
+    for (int start = 0; start < numSamples; start += sub)
+    {
+        const int n = std::min (sub, numSamples - start);
+        bright.setGainDb (brightDb.advance (n));
+        presence.setGainDb (presDb.advance (n));
+        stack.update (n);
+        for (int i = start; i < start + n; ++i)
+        {
+            float x = hpIn.process (s[i]);
+            x = tube (x * 2.8184f);                               // V1a, +9 dB
+            x = c1.process (x);
+            x = bright.process (x) * preGain.next();              // PREAMP pot
+            x = tube (v2Shelf.process (x) * 2.2387f);             // V1b, +7 dB
+            x = c2.process (x);
+
+            // V2a cold clipper (crunch + overdrive)
+            const float w3 = s3Wet.next();
+            float y = coldClip (x * 3.5481f);                     // +11 dB
+            y = lp3.process (c3.process (y));
+            x = y * w3 + x * (1.0f - w3);
+
+            // V2b extra stage (overdrive)
+            const float w4 = s4Wet.next();
+            float z = tube (x * 2.8184f);                         // +9 dB
+            z = lp4.process (c4.process (z));
+            x = z * w4 + x * (1.0f - w4);
+
+            x = std::tanh (x * 1.1f) / 1.1f;                      // cathode follower
+            x = stack.process (x) * 3.0f * chGain.next() * master.next();
+            x = c5.process (x);
+            x = sag.process (x);
+            x = powerStage (x * 1.2f);                            // 6L6-family pair-of-pairs
+            x = presence.process (x);
+            x = resonance.process (x);
+            s[i] = x * 0.5f;
+        }
+    }
+}
+
+} // namespace amp

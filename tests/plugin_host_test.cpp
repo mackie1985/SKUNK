@@ -64,11 +64,19 @@ static const std::vector<Setting> kSettings {
     { 2, "Jumped",       { { "super59.vol1", 6 }, { "super59.vol2", 7 }, { "super59.ch", 2 } } },
     { 2, "Dimed",        { { "super59.vol1", 10 }, { "super59.vol2", 10 }, { "super59.ch", 2 }, { "super59.bass", 4 },
                            { "super59.middle", 8 }, { "super59.treble", 5 }, { "super59.presence", 4 } } },
+    { 3, "Clean Verb",   { { "cab", 3 }, { "black65.volume", 3.5f }, { "black65.treble", 6 }, { "black65.bass", 4 }, { "black65.reverb", 4 } } },
+    { 3, "Edge Trem",    { { "cab", 3 }, { "black65.volume", 6.5f }, { "black65.reverb", 2.5f }, { "black65.speed", 5 }, { "black65.intensity", 5 } } },
+    { 4, "Chime",        { { "cab", 4 }, { "chime30.volume", 4.5f }, { "chime30.treble", 6 }, { "chime30.bass", 5 }, { "chime30.cut", 3 }, { "chime30.ch", 1 } } },
+    { 4, "Cranked",      { { "cab", 4 }, { "chime30.volume", 8.5f }, { "chime30.treble", 5 }, { "chime30.bass", 6 }, { "chime30.cut", 5 }, { "chime30.ch", 1 } } },
+    { 5, "Clean",        { { "cab", 0 }, { "hot100.preamp", 4 }, { "hot100.ch", 0 }, { "hot100.master", 5 } } },
+    { 5, "Crunch",       { { "cab", 0 }, { "hot100.preamp", 5 }, { "hot100.ch", 1 }, { "hot100.master", 5 } } },
+    { 5, "Lead",         { { "cab", 0 }, { "hot100.preamp", 7 }, { "hot100.ch", 2 }, { "hot100.master", 5 }, { "hot100.middle", 7 }, { "hot100.presence", 6 } } },
 };
 
 static void apply (SkunkProcessor& p, const Setting& s)
 {
     setParam (p, "amp", (float) s.amp);
+    setParam (p, "cab", 0.0f);
     for (auto& [id, v] : s.values) setParam (p, id, v);
 }
 
@@ -93,6 +101,7 @@ int main (int argc, char** argv)
 
     // Start from a clean data folder so the test doesn't depend on earlier runs.
     SkunkProcessor::getDataFolder().getChildFile ("LastSession.xml").deleteFile();
+    SkunkProcessor::getDataFolder().getChildFile ("LastPreset.txt").deleteFile();
     SkunkProcessor::getPresetFolder().deleteRecursively();
 
     auto proc = std::make_unique<SkunkProcessor>();
@@ -119,7 +128,7 @@ int main (int argc, char** argv)
         int next = 0;
         auto out = render (*proc, input, bs, [&] (size_t s)
         {
-            if (s % (size_t) (fs * 0.25) < (size_t) bs) setParam (*proc, "amp", (float) (next++ % 3));
+            if (s % (size_t) (fs * 0.25) < (size_t) bs) setParam (*proc, "amp", (float) (next++ % (int) proc->getAmpInfo().size()));
         });
         float maxJump = 0;
         for (size_t i = 1; i < out.size(); ++i) maxJump = jmax (maxJump, std::abs (out[i] - out[i - 1]));
@@ -220,17 +229,24 @@ int main (int argc, char** argv)
         check (proc->deletePreset ("Temp") && ! proc->getPresetNames().contains ("Temp"), "delete preset");
     }
 
-    // ---- last session: settings survive closing and reopening ----
+    // ---- startup: opens the last loaded/saved preset, not the last tweaks ----
     {
-        apply (*proc, kSettings[6]); // Super 59 dimed
+        check (proc->loadPreset ("My 80s Lead"), "load preset before closing");
+        setParam (*proc, "lead2203.preamp", 2.0f);   // unsaved tweaks...
         setParam (*proc, "output", -7.5f);
-        setParam (*proc, "gate", -55.0f);
+        setParam (*proc, "amp", 2.0f);
         proc->releaseResources();
-        proc.reset(); // closing the plugin / app saves the session
+        proc.reset();
         proc = std::make_unique<SkunkProcessor>();
-        check ((int) getParam (*proc, "amp") == 2 && std::abs (getParam (*proc, "super59.vol1") - 10.0f) < 0.01f
-                   && std::abs (getParam (*proc, "output") + 7.5f) < 0.05f && std::abs (getParam (*proc, "gate") + 55.0f) < 0.05f,
-               "reopening restores the previous settings");
+        check ((int) getParam (*proc, "amp") == 1 && std::abs (getParam (*proc, "lead2203.preamp") - 9.0f) < 0.01f
+                   && std::abs (getParam (*proc, "output") + 10.0f) < 0.05f && proc->getCurrentPresetName() == "My 80s Lead",
+               "reopening loads the last preset (unsaved tweaks are not carried over)");
+
+        SkunkProcessor::getDataFolder().getChildFile ("LastPreset.txt").deleteFile();
+        proc.reset();
+        proc = std::make_unique<SkunkProcessor>();
+        check ((int) getParam (*proc, "amp") == 0 && proc->getCurrentPresetName().isEmpty(),
+               "with no last preset, SKUNK opens with default settings");
         proc->setPlayConfigDetails (1, 2, fs, bs);
         proc->prepareToPlay (fs, bs);
     }
@@ -238,9 +254,10 @@ int main (int argc, char** argv)
     // ---- screenshots ----
     if (argc > 3)
     {
-        for (int a = 0; a < 3; ++a)
+        const int shotSetting[] = { 1, 3, 5, 7, 9, 13 };
+        for (int a = 0; a < (int) proc->getAmpInfo().size(); ++a)
         {
-            apply (*proc, kSettings[a == 0 ? 1 : (a == 1 ? 3 : 5)]);
+            apply (*proc, kSettings[(size_t) shotSetting[a]]);
             setParam (*proc, "gate", -60.0f);
             if (a == 1) proc->loadPreset ("My 80s Lead");
             std::unique_ptr<AudioProcessorEditor> ed (proc->createEditor());

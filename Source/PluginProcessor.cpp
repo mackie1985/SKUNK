@@ -64,7 +64,7 @@ SkunkProcessor::SkunkProcessor()
     for (auto& f : amp::ampFactories())
     {
         Slot s; s.model = f();
-        AmpInfo info { s.model->id(), s.model->name(), s.model->description(), s.model->params(), s.model->theme() };
+        AmpInfo info { s.model->id(), s.model->name(), s.model->description(), s.model->params(), s.model->theme(), s.model->preferredCabinet() };
         for (auto& spec : info.specs)
             s.values.push_back (apvts.getRawParameterValue (paramId (info.id, spec.id)));
         slots.push_back (std::move (s));
@@ -78,20 +78,11 @@ SkunkProcessor::SkunkProcessor()
     pLim  = apvts.getRawParameterValue ("limiter");
     pBypass = apvts.getRawParameterValue ("bypass");
 
-    // Start where the user left off (a DAW session restore overrides this).
+    // Open with the last preset the user loaded or saved (a DAW project restore overrides this).
     createdAt = Time::getMillisecondCounter();
-    if (auto xml = parseXML (getDataFolder().getChildFile ("LastSession.xml")))
-        if (xml->hasTagName (apvts.state.getType()))
-        {
-            applyStateXml (*xml, false);
-            if (auto* b = apvts.getParameter ("bypass")) b->setValueNotifyingHost (0.0f); // never start bypassed
-            restoredLastSession = true;
-        }
-}
-
-SkunkProcessor::~SkunkProcessor()
-{
-    saveLastSession();
+    const auto last = lastPresetFile().loadFileAsString().trim();
+    if (last.isNotEmpty() && ! loadPreset (last))
+        lastPresetFile().deleteFile(); // that preset no longer exists
 }
 
 File SkunkProcessor::getDataFolder()
@@ -105,10 +96,10 @@ File SkunkProcessor::getDataFolder()
     return f;
 }
 
-void SkunkProcessor::saveLastSession()
+void SkunkProcessor::rememberLastPreset (const String& name)
 {
-    if (auto xml = apvts.copyState().createXml())
-        xml->writeTo (getDataFolder().getChildFile ("LastSession.xml"));
+    if (name.isEmpty()) lastPresetFile().deleteFile();
+    else lastPresetFile().replaceWithText (name);
 }
 
 StringArray SkunkProcessor::getPresetNames() const
@@ -128,7 +119,9 @@ bool SkunkProcessor::savePreset (const String& rawName)
     auto folder = getPresetFolder();
     folder.createDirectory();
     auto xml = apvts.copyState().createXml();
-    return xml != nullptr && xml->writeTo (folder.getChildFile (name + ".skunkpreset"));
+    const bool ok = xml != nullptr && xml->writeTo (folder.getChildFile (name + ".skunkpreset"));
+    if (ok) rememberLastPreset (name);
+    return ok;
 }
 
 bool SkunkProcessor::loadPreset (const String& name)
@@ -137,6 +130,7 @@ bool SkunkProcessor::loadPreset (const String& name)
     if (xml == nullptr || ! xml->hasTagName (apvts.state.getType())) return false;
     applyStateXml (*xml, true);
     apvts.state.setProperty ("presetName", name, nullptr);
+    rememberLastPreset (name);
     return true;
 }
 
@@ -144,11 +138,13 @@ bool SkunkProcessor::deletePreset (const String& name)
 {
     const bool ok = getPresetFolder().getChildFile (name + ".skunkpreset").deleteFile();
     if (ok && getCurrentPresetName() == name) apvts.state.setProperty ("presetName", "", nullptr);
+    if (ok && lastPresetFile().loadFileAsString().trim() == name) rememberLastPreset ({});
     return ok;
 }
 
 void SkunkProcessor::applyStateXml (const XmlElement& xml, bool keepBypass)
 {
+    ++stateLoads;
     const float bypassNow = pBypass->load();
     apvts.replaceState (ValueTree::fromXml (xml));
     if (keepBypass)
@@ -388,10 +384,9 @@ void SkunkProcessor::setStateInformation (const void* data, int size)
     auto xml = getXmlFromBinary (data, size);
     if (xml == nullptr || ! xml->hasTagName (apvts.state.getType())) return;
 
-    // The standalone app restores its own copy right after launch, which can be
-    // older than ours (it only saves when the window's close button is used).
-    if (wrapperType == wrapperType_Standalone && restoredLastSession
-        && Time::getMillisecondCounter() - createdAt < 5000)
+    // The standalone app tries to restore the previous run's settings right after
+    // launch. SKUNK starts from the last preset instead, so skip that restore.
+    if (wrapperType == wrapperType_Standalone && Time::getMillisecondCounter() - createdAt < 5000)
         return;
 
     applyStateXml (*xml, false);
