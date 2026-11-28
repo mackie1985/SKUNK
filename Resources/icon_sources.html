@@ -1,0 +1,62 @@
+<!DOCTYPE html><html><head><style>body{margin:0}svg{display:block}</style></head><body>
+<svg width="0" height="0" style="position:absolute"><defs>
+ <linearGradient id="silver" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d6d8dc"/><stop offset=".55" stop-color="#8f9297"/><stop offset="1" stop-color="#abaeb2"/></linearGradient>
+ <linearGradient id="black" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b2a2e"/><stop offset="1" stop-color="#0b0b0c"/></linearGradient>
+ <pattern id="tol" width="14" height="14" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="14" fill="#000" opacity=".07"/></pattern>
+ <pattern id="tolw" width="14" height="14" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="14" fill="#fff" opacity=".05"/></pattern>
+ <linearGradient id="chrome" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fafbfc"/><stop offset=".5" stop-color="#b8bbbf"/><stop offset="1" stop-color="#e6e7e9"/></linearGradient>
+ <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f5e2a8"/><stop offset=".5" stop-color="#c9a24c"/><stop offset="1" stop-color="#e8cf86"/></linearGradient>
+ <radialGradient id="ck" cx=".5" cy=".3" r=".7"><stop offset="0" stop-color="#4a4a4d"/><stop offset="1" stop-color="#0d0d0e"/></radialGradient>
+ <radialGradient id="cap" cx=".4" cy=".3" r=".8"><stop offset="0" stop-color="#fff"/><stop offset=".6" stop-color="#b3b5b9"/><stop offset="1" stop-color="#6a6c70"/></radialGradient>
+ <clipPath id="sq"><rect x="100" y="100" width="824" height="824" rx="185"/></clipPath>
+ <g id="knob"><circle r="62" fill="url(#ck)"/><circle r="36" fill="url(#cap)"/><rect x="-4" y="-57" width="8" height="34" rx="4" fill="#fff"/></g>
+ <g id="lamp"><circle r="54" fill="#ff3b2f" opacity=".25"/><circle r="30" fill="#ff3b2f"/></g>
+</defs></svg>
+
+<!-- C1: refined, bigger wordmark, piping -->
+<svg id="c1" width="1024" height="1024" viewBox="0 0 1024 1024">
+<rect x="100" y="100" width="824" height="824" rx="185" fill="url(#silver)"/>
+<g clip-path="url(#sq)"><rect x="100" y="100" width="824" height="824" fill="url(#tol)"/>
+ <rect x="150" y="215" width="724" height="360" rx="30" fill="#141416"/>
+ <rect x="168" y="233" width="688" height="324" rx="20" fill="none" stroke="#e9e7e1" stroke-width="5" opacity=".7"/>
+ <text x="512" y="490" text-anchor="middle" font-family="Anton" font-size="245" fill="#f4f3ef" letter-spacing="2">SKUNK</text>
+ <rect x="150" y="625" width="724" height="190" rx="24" fill="url(#chrome)" stroke="#6e7176" stroke-width="6"/>
+ <use href="#knob" transform="translate(290 720) rotate(-40)"/><use href="#knob" transform="translate(460 720) rotate(15)"/><use href="#knob" transform="translate(630 720) rotate(60)"/>
+ <use href="#lamp" transform="translate(785 720)"/>
+</g></svg>
+
+<!-- C2: black tolex with white skunk stripe -->
+<svg id="c2" width="1024" height="1024" viewBox="0 0 1024 1024">
+<rect x="100" y="100" width="824" height="824" rx="185" fill="url(#black)"/>
+<g clip-path="url(#sq)"><rect x="100" y="100" width="824" height="824" fill="url(#tolw)"/>
+ <path d="M440 100 H584 V924 H440 Z" fill="#f2f0ea"/>
+ <rect x="150" y="250" width="724" height="300" rx="28" fill="url(#chrome)" stroke="#55585d" stroke-width="6"/>
+ <text x="512" y="470" text-anchor="middle" font-family="Anton" font-size="230" fill="#141416" letter-spacing="4">SKUNK</text>
+ <rect x="150" y="625" width="724" height="190" rx="24" fill="#141416" stroke="#3a3a3e" stroke-width="6"/>
+ <use href="#knob" transform="translate(290 720) rotate(-40)"/><use href="#knob" transform="translate(460 720) rotate(15)"/><use href="#knob" transform="translate(630 720) rotate(60)"/>
+ <use href="#lamp" transform="translate(785 720)"/>
+</g></svg>
+
+<!-- C3: panel close-up, big S badge -->
+<svg id="c3" width="1024" height="1024" viewBox="0 0 1024 1024">
+<rect x="100" y="100" width="824" height="824" rx="185" fill="url(#silver)"/>
+<g clip-path="url(#sq)"><rect x="100" y="100" width="824" height="824" fill="url(#tol)"/>
+ <rect x="100" y="560" width="824" height="364" fill="url(#chrome)"/>
+ <rect x="100" y="556" width="824" height="10" fill="#55585d"/>
+ <rect x="292" y="170" width="440" height="330" rx="40" fill="#141416"/>
+ <text x="512" y="452" text-anchor="middle" font-family="Anton" font-size="300" fill="#f4f3ef">S</text>
+ <g transform="translate(390 730) scale(2.1)"><use href="#knob" transform="rotate(-30)"/></g>
+ <use href="#lamp" transform="translate(700 730) scale(1.5)"/>
+</g></svg>
+
+<!-- C4: dark head, gold plate -->
+<svg id="c4" width="1024" height="1024" viewBox="0 0 1024 1024">
+<rect x="100" y="100" width="824" height="824" rx="185" fill="url(#black)"/>
+<g clip-path="url(#sq)"><rect x="100" y="100" width="824" height="824" fill="url(#tolw)"/>
+ <rect x="150" y="215" width="724" height="360" rx="30" fill="url(#gold)" stroke="#8a6c24" stroke-width="6"/>
+ <text x="512" y="490" text-anchor="middle" font-family="Anton" font-size="245" fill="#1a1612" letter-spacing="2">SKUNK</text>
+ <rect x="150" y="625" width="724" height="190" rx="24" fill="url(#chrome)" stroke="#6e7176" stroke-width="6"/>
+ <use href="#knob" transform="translate(290 720) rotate(-40)"/><use href="#knob" transform="translate(460 720) rotate(15)"/><use href="#knob" transform="translate(630 720) rotate(60)"/>
+ <use href="#lamp" transform="translate(785 720)"/>
+</g></svg>
+</body></html>

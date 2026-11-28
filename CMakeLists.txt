@@ -51,6 +51,8 @@ juce_add_plugin(Skunk
     PLUGIN_CODE                   Sk25
     FORMATS                       ${SKUNK_FORMATS}
     PRODUCT_NAME                  "SKUNK"
+    ICON_BIG                      "${CMAKE_CURRENT_SOURCE_DIR}/Resources/icon.png"
+    ICON_SMALL                    "${CMAKE_CURRENT_SOURCE_DIR}/Resources/icon.png"
     IS_SYNTH                      FALSE
     NEEDS_MIDI_INPUT              FALSE
     NEEDS_MIDI_OUTPUT             FALSE
