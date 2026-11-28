@@ -1,0 +1,41 @@
+name: Build
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libx11-dev libxrandr-dev libxinerama-dev \
+            libxcursor-dev libxext-dev libxi-dev libfreetype-dev libfontconfig1-dev ninja-build
+
+      - name: Configure
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build plugin + standalone
+        run: cmake --build build --config Release --target Skunk_All --parallel 4
+
+      - name: Offline DSP test
+        shell: bash
+        run: |
+          cmake --build build --config Release --target amp_render_test --parallel 4
+          python3 -c "import struct,math;open('in.f32','wb').write(b''.join(struct.pack('f',0.3*math.sin(2*math.pi*110*i/48000)) for i in range(48000)))"
+          exe=$(find build -type f \( -name amp_render_test -o -name amp_render_test.exe \) | head -1)
+          "$exe" in.f32 out.f32 0 mode=2 gain=8
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Skunk-${{ runner.os }}
+          path: build/Skunk_artefacts/Release
