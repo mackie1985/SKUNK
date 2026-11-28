@@ -5,7 +5,7 @@
 
 SKUNK is a free, open-source guitar amp simulator. It runs as a VST3, AU, or AAX plugin, or as a standalone app, on macOS, Windows and Linux.
 
-**[⬇ Download the installer](https://github.com/mackie1985/SKUNK/releases/latest)** · [Install](#install) · [Support SKUNK](#support-skunk)
+**[⬇ Download the installer](https://github.com/mackie1985/SKUNK/releases/latest)** · [Install](#install) · [Support SKUNK](#support-skunk) · [𝕏 @SKUNKAUDIO](https://x.com/SKUNKAUDIO)
 
 ![SKUNK with the Lead 22/03 amp](docs/lead2203.png)
 
