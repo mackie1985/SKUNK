@@ -2,8 +2,8 @@ SKUNK - guitar amp simulator
 https://github.com/mackie1985/SKUNK
 
 INSTALLERS
-  macOS    SKUNK-*-macOS.pkg           right-click > Open the first time (it isn't signed by Apple)
-  Windows  SKUNK-*-Windows-Setup.exe   uninstall from Settings > Apps
+  macOS    SKUNK-macOS.pkg             right-click > Open the first time (it isn't signed by Apple)
+  Windows  SKUNK-Windows-Setup.exe     uninstall from Settings > Apps
   Linux    ./install.sh                 (sudo for system-wide), ./uninstall.sh to remove
 
 MANUAL INSTALL (zip packages)

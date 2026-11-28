@@ -3,9 +3,11 @@
   <img src="docs/logo-light.png" alt="SKUNK" width="320">
 </picture>
 
-SKUNK is a free, open-source guitar amp simulator. It runs as a VST3, AU, or AAX plugin, or as a standalone app, on macOS, Windows and Linux.
+SKUNK is a free, open-source guitar amp simulator. It runs as a VST3 or AU plugin (AAX for Pro Tools is on the way), or as a standalone app, on macOS, Windows and Linux.
 
-**[⬇ Download the installer](https://github.com/mackie1985/SKUNK/releases/latest)** · [Install](#install) · [Support SKUNK](#support-skunk) · [𝕏 @SKUNKAUDIO](https://x.com/SKUNKAUDIO)
+**Download:** [⬇ macOS (.pkg)](https://github.com/mackie1985/SKUNK/releases/latest/download/SKUNK-macOS.pkg) · [⬇ Windows (Setup.exe)](https://github.com/mackie1985/SKUNK/releases/latest/download/SKUNK-Windows-Setup.exe) · [⬇ Linux (.tar.gz)](https://github.com/mackie1985/SKUNK/releases/latest/download/SKUNK-Linux.tar.gz) · [All releases](https://github.com/mackie1985/SKUNK/releases)
+
+[Install](#install) · [Support SKUNK](#support-skunk) · [𝕏 @SKUNKAUDIO](https://x.com/SKUNKAUDIO)
 
 ![SKUNK with the Lead 22/03 amp](docs/lead2203.png)
 
@@ -62,13 +64,15 @@ You can swap amp models in and out. It currently has seven, listed by era (which
 
 Download the installer for your system from [Releases](https://github.com/mackie1985/SKUNK/releases/latest).
 
-| System | File | What it installs |
+| System | Download | What it installs |
 |---|---|---|
-| macOS 11+ (Apple Silicon and Intel) | `SKUNK-vX.Y.Z-macOS.pkg` | SKUNK.app → `/Applications`, VST3 → `/Library/Audio/Plug-Ins/VST3`, AU → `/Library/Audio/Plug-Ins/Components` (choose under **Customize**) |
-| Windows 10/11 (64-bit) | `SKUNK-vX.Y.Z-Windows-Setup.exe` | App → `Program Files\SKUNK` + Start menu, VST3 → `Common Files\VST3`. Uninstall from Settings → Apps |
-| Linux (x86-64) | `SKUNK-vX.Y.Z-Linux.tar.gz` | Unpack and run `./install.sh` (to `~/.vst3` and `~/.local`, or system-wide with `sudo`). `./uninstall.sh` removes it |
+| macOS 11+ (Apple Silicon and Intel) | [SKUNK-macOS.pkg](https://github.com/mackie1985/SKUNK/releases/latest/download/SKUNK-macOS.pkg) | SKUNK.app → `/Applications`, VST3 → `/Library/Audio/Plug-Ins/VST3`, AU → `/Library/Audio/Plug-Ins/Components` (choose under **Customize**) |
+| Windows 10/11 (64-bit) | [SKUNK-Windows-Setup.exe](https://github.com/mackie1985/SKUNK/releases/latest/download/SKUNK-Windows-Setup.exe) | App → `Program Files\SKUNK` + Start menu, VST3 → `Common Files\VST3`. Uninstall from Settings → Apps |
+| Linux (x86-64) | [SKUNK-Linux.tar.gz](https://github.com/mackie1985/SKUNK/releases/latest/download/SKUNK-Linux.tar.gz) | Unpack and run `./install.sh` (to `~/.vst3` and `~/.local`, or system-wide with `sudo`). `./uninstall.sh` removes it |
 
-Restart your DAW after installing so it finds the plug-ins. The `.zip` files on the release page contain the same files for manual copying.
+Manual-install zips: [macOS](https://github.com/mackie1985/SKUNK/releases/latest/download/SKUNK-macOS.zip) · [Windows](https://github.com/mackie1985/SKUNK/releases/latest/download/SKUNK-Windows.zip)
+
+Restart your DAW after installing so it finds the plug-ins.
 
 **macOS.** The installer is not signed by Apple, so double-clicking it may show "can't be opened". **Right-click (or Control-click) the .pkg → Open → Open**, or go to System Settings → Privacy & Security and click **Open Anyway**. Apps installed with the installer start normally. (If you copied files from the zip instead and macOS says they are damaged, run `xattr -dr com.apple.quarantine` on them.)
 
