@@ -1,0 +1,10 @@
+SKUNK - guitar amp simulator
+
+This installs the SKUNK standalone app and the VST3 and Audio Unit plug-ins.
+Click "Customize" to choose which ones.
+
+After installing, open SKUNK.app and allow microphone access when asked, so it can hear your guitar.
+If a DAW is open, restart it so it finds the new plug-ins.
+
+SKUNK is free software under the GNU AGPL v3.
+https://github.com/mackie1985/SKUNK

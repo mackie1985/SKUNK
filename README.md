@@ -5,7 +5,7 @@
 
 SKUNK is a free, open-source guitar amp simulator. It runs as a VST3, AU, or AAX plugin, or as a standalone app, on macOS, Windows and Linux.
 
-**[⬇ Download the latest release](https://github.com/mackie1985/SKUNK/releases/latest)** · [Install](#install) · [Support SKUNK](#support-skunk)
+**[⬇ Download the installer](https://github.com/mackie1985/SKUNK/releases/latest)** · [Install](#install) · [Support SKUNK](#support-skunk)
 
 ![SKUNK with the Lead 22/03 amp](docs/lead2203.png)
 
@@ -60,21 +60,19 @@ You can swap amp models in and out. It currently has seven, listed by era (which
 
 ## Install
 
-Download the file for your system from [Releases](https://github.com/mackie1985/SKUNK/releases/latest) and unzip it.
+Download the installer for your system from [Releases](https://github.com/mackie1985/SKUNK/releases/latest).
 
-| Format | Copy to |
-|---|---|
-| VST3 | macOS `~/Library/Audio/Plug-Ins/VST3/` · Windows `C:\Program Files\Common Files\VST3\` · Linux `~/.vst3/` |
-| AU (macOS) | `~/Library/Audio/Plug-Ins/Components/` |
-| Standalone | Anywhere (macOS: drag `SKUNK.app` to Applications) |
+| System | File | What it installs |
+|---|---|---|
+| macOS 11+ (Apple Silicon and Intel) | `SKUNK-vX.Y.Z-macOS.pkg` | SKUNK.app → `/Applications`, VST3 → `/Library/Audio/Plug-Ins/VST3`, AU → `/Library/Audio/Plug-Ins/Components` (choose under **Customize**) |
+| Windows 10/11 (64-bit) | `SKUNK-vX.Y.Z-Windows-Setup.exe` | App → `Program Files\SKUNK` + Start menu, VST3 → `Common Files\VST3`. Uninstall from Settings → Apps |
+| Linux (x86-64) | `SKUNK-vX.Y.Z-Linux.tar.gz` | Unpack and run `./install.sh` (to `~/.vst3` and `~/.local`, or system-wide with `sudo`). `./uninstall.sh` removes it |
 
-**macOS (11 Big Sur or later, Apple Silicon and Intel).** SKUNK is not notarized by Apple, so on first launch macOS may say it can't be opened or is damaged. After copying the files, run this in Terminal:
-```sh
-xattr -dr com.apple.quarantine /Applications/SKUNK.app \
-  ~/Library/Audio/Plug-Ins/VST3/SKUNK.vst3 ~/Library/Audio/Plug-Ins/Components/SKUNK.component
-```
+Restart your DAW after installing so it finds the plug-ins. The `.zip` files on the release page contain the same files for manual copying.
 
-**Microphone permission (macOS standalone).** The standalone app needs microphone access to hear your guitar: System Settings → Privacy & Security → Microphone → turn on SKUNK. If the input meter stays still after updating SKUNK, the permission was reset by the new build. Reset it and allow it again when asked:
+**macOS.** The installer is not signed by Apple, so double-clicking it may show "can't be opened". **Right-click (or Control-click) the .pkg → Open → Open**, or go to System Settings → Privacy & Security and click **Open Anyway**. Apps installed with the installer start normally. (If you copied files from the zip instead and macOS says they are damaged, run `xattr -dr com.apple.quarantine` on them.)
+
+**Microphone permission (macOS standalone).** The standalone app needs microphone access to hear your guitar: allow it when asked, or turn on SKUNK in System Settings → Privacy & Security → Microphone. If the input meter stays still after an update, reset the permission and allow it again:
 ```sh
 tccutil reset Microphone com.skunkaudio.skunk
 ```
@@ -201,7 +199,8 @@ Source/
 docs/                Screenshots used in this README
 licenses/            Licence texts of third-party components (see THIRD_PARTY_NOTICES.md)
 .github/workflows/   build.yml (every push), release.yml (tags: publishes a GitHub Release)
-.github/FUNDING.yml  Sponsor button settings
+.github/FUNDING.yml  Sponsor button settings (not active yet)
+packaging/           Installers: macOS .pkg (macos/), Windows Inno Setup (windows/), Linux install.sh (linux/)
 Resources/
   icon.png             App/plugin icon (1024x1024). Replace it to change the icon.
   logo.png             Logo shown at the top left of the window

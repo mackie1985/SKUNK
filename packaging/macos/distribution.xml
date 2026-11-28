@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<installer-gui-script minSpecVersion="2">
+    <title>SKUNK</title>
+    <welcome file="welcome.txt"/>
+    <license file="LICENSE.txt"/>
+    <options customize="allow" require-scripts="false" hostArchitectures="arm64,x86_64"/>
+    <allowed-os-versions>
+        <os-version min="11.0"/>
+    </allowed-os-versions>
+    <domains enable_anywhere="false" enable_currentUserHome="false" enable_localSystem="true"/>
+    <choices-outline>
+        <line choice="app"/>
+        <line choice="vst3"/>
+        <line choice="au"/>
+    </choices-outline>
+    <choice id="app" title="SKUNK app (standalone)" description="Installs SKUNK.app in /Applications.">
+        <pkg-ref id="com.skunkaudio.skunk.app"/>
+    </choice>
+    <choice id="vst3" title="VST3 plug-in" description="Installs SKUNK.vst3 in /Library/Audio/Plug-Ins/VST3.">
+        <pkg-ref id="com.skunkaudio.skunk.vst3"/>
+    </choice>
+    <choice id="au" title="Audio Unit plug-in" description="Installs SKUNK.component in /Library/Audio/Plug-Ins/Components (Logic Pro, GarageBand, etc.).">
+        <pkg-ref id="com.skunkaudio.skunk.au"/>
+    </choice>
+    <pkg-ref id="com.skunkaudio.skunk.app" version="__VERSION__" onConclusion="none">app.pkg</pkg-ref>
+    <pkg-ref id="com.skunkaudio.skunk.vst3" version="__VERSION__" onConclusion="none">vst3.pkg</pkg-ref>
+    <pkg-ref id="com.skunkaudio.skunk.au" version="__VERSION__" onConclusion="none">au.pkg</pkg-ref>
+</installer-gui-script>

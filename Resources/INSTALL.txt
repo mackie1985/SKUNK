@@ -1,23 +1,23 @@
 SKUNK - guitar amp simulator
 https://github.com/mackie1985/SKUNK
 
-INSTALL
+INSTALLERS
+  macOS    SKUNK-*-macOS.pkg           right-click > Open the first time (it isn't signed by Apple)
+  Windows  SKUNK-*-Windows-Setup.exe   uninstall from Settings > Apps
+  Linux    ./install.sh                 (sudo for system-wide), ./uninstall.sh to remove
+
+MANUAL INSTALL (zip packages)
   VST3       macOS:   ~/Library/Audio/Plug-Ins/VST3/
              Windows: C:\Program Files\Common Files\VST3\
              Linux:   ~/.vst3/
   AU (mac)   ~/Library/Audio/Plug-Ins/Components/
   Standalone run from anywhere (macOS: drag SKUNK.app to Applications)
-
-macOS: FIRST LAUNCH
-  SKUNK is not notarized by Apple, so macOS may say it "can't be opened" or is "damaged".
-  After copying the files into place, open Terminal and run:
-
+  macOS: files copied from a zip may be reported as "damaged". Fix with:
     xattr -dr com.apple.quarantine /Applications/SKUNK.app ~/Library/Audio/Plug-Ins/VST3/SKUNK.vst3 ~/Library/Audio/Plug-Ins/Components/SKUNK.component
 
-  The standalone app needs microphone permission to hear your guitar:
-  System Settings > Privacy & Security > Microphone > turn on SKUNK.
+MICROPHONE (macOS standalone)
+  Allow microphone access when asked (System Settings > Privacy & Security > Microphone).
   If the input stays silent after updating SKUNK, reset the permission and allow it again:
-
     tccutil reset Microphone com.skunkaudio.skunk
 
 Windows: SmartScreen may warn about an unknown publisher. Click "More info" > "Run anyway".
