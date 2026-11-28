@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.22)
 # macOS version of the build machine (e.g. "requires macOS 26.0").
 set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS version")
 set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "Universal binary")
-project(Skunk VERSION 1.0.0 LANGUAGES C CXX)
+project(Skunk VERSION 1.0.1 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -100,6 +100,12 @@ if(SKUNK_HOST_TEST)
     target_link_libraries(skunk_host_test PRIVATE Skunk)
     target_include_directories(skunk_host_test PRIVATE $<TARGET_PROPERTY:Skunk,INCLUDE_DIRECTORIES>)
     target_compile_definitions(skunk_host_test PRIVATE $<TARGET_PROPERTY:Skunk,COMPILE_DEFINITIONS>)
+
+    # Demo renderer: settings from a text file -> L/R audio + screenshot (used for promo audio/video)
+    add_executable(skunk_demo_render tests/demo_render.cpp)
+    target_link_libraries(skunk_demo_render PRIVATE Skunk)
+    target_include_directories(skunk_demo_render PRIVATE $<TARGET_PROPERTY:Skunk,INCLUDE_DIRECTORIES>)
+    target_compile_definitions(skunk_demo_render PRIVATE $<TARGET_PROPERTY:Skunk,COMPILE_DEFINITIONS>)
 endif()
 
 target_link_libraries(Skunk

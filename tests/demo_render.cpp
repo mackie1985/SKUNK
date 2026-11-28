@@ -1,0 +1,65 @@
+// Renders demo audio through the real plugin and saves a screenshot per setting.
+// Usage: skunk_demo_render <spec.txt> <in.f32> <outPrefix>
+// spec.txt: one setting per line: "<name> <paramId>=<value> ..." (amp and cab are parameters too).
+// Writes <outPrefix><name>_L.f32, _R.f32 and <outPrefix><name>.png.
+#include "../Source/PluginProcessor.h"
+#include "../Source/PluginEditor.h"
+#include <juce_gui_basics/juce_gui_basics.h>
+
+using namespace juce;
+
+int main (int argc, char** argv)
+{
+    ScopedJuceInitialiser_GUI init;
+    if (argc < 4) { std::puts ("usage: skunk_demo_render spec.txt in.f32 outPrefix"); return 1; }
+    const auto cwd = File::getCurrentWorkingDirectory();
+    MemoryBlock mb; cwd.getChildFile (argv[2]).loadFileAsData (mb);
+    std::vector<float> input (mb.getSize() / sizeof (float));
+    std::memcpy (input.data(), mb.getData(), input.size() * sizeof (float));
+    const double fs = 48000; const int bs = 512;
+
+    SkunkProcessor::getDataFolder().getChildFile ("LastPreset.txt").deleteFile();
+    StringArray lines; lines.addLines (cwd.getChildFile (argv[1]).loadFileAsString());
+    for (auto line : lines)
+    {
+        auto tok = StringArray::fromTokens (line.trim(), " ", "");
+        tok.removeEmptyStrings();
+        if (tok.isEmpty() || tok[0].startsWith ("#")) continue;
+
+        auto proc = std::make_unique<SkunkProcessor>();
+        proc->setPlayConfigDetails (1, 2, fs, bs);
+        auto set = [&] (const String& id, float v)
+        {
+            if (auto* p = proc->apvts.getParameter (id)) p->setValueNotifyingHost (p->convertTo0to1 (v));
+            else std::printf ("  unknown parameter %s\n", id.toRawUTF8());
+        };
+        // amp first, so the editor/cab logic sees the right amp
+        for (int i = 1; i < tok.size(); ++i) if (tok[i].upToFirstOccurrenceOf ("=", false, false) == "amp") set ("amp", tok[i].fromFirstOccurrenceOf ("=", false, false).getFloatValue());
+        for (int i = 1; i < tok.size(); ++i)
+            set (tok[i].upToFirstOccurrenceOf ("=", false, false), tok[i].fromFirstOccurrenceOf ("=", false, false).getFloatValue());
+        proc->prepareToPlay (fs, bs);
+
+        std::vector<float> L, R;
+        AudioBuffer<float> buf (2, bs); MidiBuffer midi;
+        for (size_t s = 0; s < input.size(); s += (size_t) bs)
+        {
+            const int n = (int) std::min<size_t> ((size_t) bs, input.size() - s);
+            buf.setSize (2, n, false, false, true); buf.clear();
+            buf.copyFrom (0, 0, input.data() + s, n);
+            proc->processBlock (buf, midi);
+            for (int i = 0; i < n; ++i) { L.push_back (buf.getSample (0, i)); R.push_back (buf.getSample (1, i)); }
+        }
+        const String base = String (argv[3]) + tok[0];
+        cwd.getChildFile (base + "_L.f32").replaceWithData (L.data(), L.size() * sizeof (float));
+        cwd.getChildFile (base + "_R.f32").replaceWithData (R.data(), R.size() * sizeof (float));
+
+        std::unique_ptr<AudioProcessorEditor> ed (proc->createEditor());
+        ed->setVisible (true);
+        auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f);
+        auto png = cwd.getChildFile (base + ".png"); png.deleteFile();
+        FileOutputStream os (png); PNGImageFormat().writeImageToStream (img, os);
+        double sum = 0; float pk = 0; for (auto x : L) { sum += x * x; pk = jmax (pk, std::abs (x)); }
+        std::printf ("%-14s rms %6.1f dB peak %.3f\n", tok[0].toRawUTF8(), 10 * std::log10 (sum / (double) L.size()), pk);
+    }
+    return 0;
+}

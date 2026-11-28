@@ -56,7 +56,7 @@ void Crystal120Model::prepare (double sampleRate, int)
     fuzzLp.setup (T::LowPass,   fs, 4200, 0.0);
     c2.setup     (T::HighPass,  fs, 30,   0.0);
 
-    for (auto* s : { &vol, &fuzzMix, &fuzzDrive, &revMix, &dryL, &wetR, &wetL, &brightDb, &bassDb, &midDb, &trebleDb })
+    for (auto* s : { &vol, &fuzzMix, &fuzzDrive, &revMix, &dryG, &wetA, &wetB, &wetAR, &brightDb, &bassDb, &midDb, &trebleDb })
         s->prepare (fs, 0.02);
     spring.prepare (fs);
     bbd.prepare (fs, 0.03);
@@ -72,9 +72,10 @@ void Crystal120Model::reset()
     for (auto* b : { &hpIn, &bass, &mid, &treble, &bright, &fuzzLp, &c2 }) b->reset();
     spring.reset();
     bbd.reset();
+    lfoPhase = 0.0f;
     dirty = true;
     updateTargets();
-    for (auto* s : { &vol, &fuzzMix, &fuzzDrive, &revMix, &dryL, &wetR, &wetL, &brightDb, &bassDb, &midDb, &trebleDb })
+    for (auto* s : { &vol, &fuzzMix, &fuzzDrive, &revMix, &dryG, &wetA, &wetB, &wetAR, &brightDb, &bassDb, &midDb, &trebleDb })
         s->advance (1 << 30);
     bass.setGainDb (bassDb.get()); mid.setGainDb (midDb.get());
     treble.setGainDb (trebleDb.get()); bright.setGainDb (brightDb.get());
@@ -103,9 +104,13 @@ void Crystal120Model::updateTargets()
     revMix.setTarget (std::pow (p[Reverb] / 10.0f, 1.5f) * 1.4f);
 
     const int fx = (int) std::lround (p[Effect]);
-    dryL.setTarget (fx == Vibrato ? 0.0f : 1.0f);   // left: dry (or vibrato)
-    wetL.setTarget (fx == Vibrato ? 1.0f : 0.0f);
-    wetR.setTarget (fx == Off ? 0.0f : 1.0f);       // right: chorus / vibrato (or dry when off)
+    // Each side carries the dry signal plus its own chorus voice; the two voices sweep
+    // in opposite directions, so the image stays centred but wide (balanced headphones/DI).
+    // Vibrato is 100% wet and identical on both sides.
+    dryG.setTarget  (fx == Off ? 1.0f : (fx == Chorus ? 0.80f : 0.0f));
+    wetA.setTarget  (fx == Chorus ? 0.42f : (fx == Vibrato ? 1.0f : 0.0f)); // left voice
+    wetB.setTarget  (fx == Chorus ? 0.42f : 0.0f);                          // right voice (inverted sweep)
+    wetAR.setTarget (fx == Vibrato ? 1.0f : 0.0f);                          // vibrato on the right
     if (fx == Vibrato)
     {
         lfoRate  = 0.5f + 0.75f * p[Speed];         // 0.5 .. 8 Hz
@@ -149,11 +154,12 @@ void Crystal120Model::processStereo (float* L, float* R, int numSamples) noexcep
             lfoPhase += lfoRate / (float) fs;
             if (lfoPhase >= 1.0f) lfoPhase -= 1.0f;
             const float tri = 4.0f * std::abs (lfoPhase - 0.5f) - 1.0f;   // -1..1
-            const float wet = bbd.process (x, 0.005f + lfoDepth * tri);
+            float va, vb;
+            bbd.process2 (x, 0.005f + lfoDepth * tri, 0.005f - lfoDepth * tri, va, vb);
 
-            const float dl = dryL.next(), wl = wetL.next(), wr = wetR.next();
-            float l = x * dl + wet * wl;
-            float r = wet * wr + x * (1.0f - wr);
+            const float d = dryG.next(), a = wetA.next(), b = wetB.next(), ar = wetAR.next();
+            float l = x * d + va * a;
+            float r = x * d + vb * b + va * ar;
             l = solidState (l * 0.9f) * 0.72f;                   // 2 x 60 W solid-state power amps
             r = solidState (r * 0.9f) * 0.72f;
             L[i] = l; R[i] = r;

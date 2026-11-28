@@ -157,26 +157,21 @@ int main (int argc, char** argv)
         auto chL = render (*proc, input, bs);
         auto chR = lastRight;
         double el = 0, er = 0; for (size_t i = 0; i < chL.size(); ++i) { el += chL[i] * chL[i]; er += chR[i] * chR[i]; }
-        // The right side should be the left side delayed by about 5 ms (+/- the chorus
-        // sweep). The delay moves, so measure it in short 25 ms windows.
-        double corrSum = 0, lagSum = 0; int windows = 0;
-        for (size_t w0 = 24000; w0 + 1200 + 400 < chL.size(); w0 += 4800)
-        {
-            double best = -1; int bestLag = 0;
-            for (int lag = 100; lag < 400; ++lag)
-            {
-                double a = 0, b = 0, c = 0;
-                for (size_t i = w0; i < w0 + 1200; ++i) { a += chL[i] * chR[i + (size_t) lag]; b += chL[i] * chL[i]; c += chR[i + (size_t) lag] * chR[i + (size_t) lag]; }
-                const double cc = a / std::sqrt (b * c + 1e-20);
-                if (cc > best) { best = cc; bestLag = lag; }
-            }
-            if (best > -1) { corrSum += best; lagSum += bestLag; ++windows; }
-        }
-        const double best = corrSum / windows, bestLagMs = lagSum / windows / fs * 1000.0;
-        std::printf ("Crystal 120 chorus: L/R level difference %.2f dB, R follows L by %.1f ms on average (window correlation %.2f), max L/R difference %.3f\n",
-                     10.0 * std::log10 (er / el), bestLagMs, best, lrDiff (chL, chR));
-        check (lrDiff (chL, chR) > 0.05 && std::abs (10.0 * std::log10 (er / el)) < 1.5 && best > 0.7 && bestLagMs > 3.0 && bestLagMs < 7.0,
-               "Crystal 120 chorus: dry left, delayed/modulated right, equal level");
+        // Balanced stereo chorus: both sides carry the dry signal (strongly related to each
+        // other) but the two chorus voices sweep in opposite directions, so L and R differ.
+        const double c = corr (std::vector<float> (chL.begin() + 24000, chL.end()), std::vector<float> (chR.begin() + 24000, chR.end()));
+        std::printf ("Crystal 120 chorus: L/R level difference %.2f dB, L/R correlation %.2f, max L/R difference %.3f\n",
+                     10.0 * std::log10 (er / el), c, lrDiff (chL, chR));
+        check (lrDiff (chL, chR) > 0.02 && std::abs (10.0 * std::log10 (er / el)) < 0.5 && c > 0.6 && c < 0.995,
+               "Crystal 120 chorus: balanced, wide stereo (dry on both sides, opposite chorus sweeps)");
+        // Repeat render must be bit-identical (catches reads of uninitialised / out-of-range memory)
+        apply (*proc, kSettings[1]); proc->prepareToPlay (fs, bs);   // same starting point as the first render
+        render (*proc, input, bs);
+        apply (*proc, kSettings[14]); proc->prepareToPlay (fs, bs);
+        auto again = render (*proc, input, bs);
+        auto againR = lastRight;
+        std::printf ("Crystal 120 repeat render: max difference L %.3g, R %.3g\n", lrDiff (again, chL), lrDiff (againR, chR));
+        check (lrDiff (again, chL) == 0.0 && lrDiff (againR, chR) == 0.0, "Crystal 120 renders identically on repeat (deterministic)");
         setParam (*proc, "crystal120.effect", 0.0f); proc->prepareToPlay (fs, bs);
         auto offL = render (*proc, input, bs);
         check (lrDiff (std::vector<float> (offL.begin() + 24000, offL.end()),

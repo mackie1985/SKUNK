@@ -25,30 +25,48 @@ public:
         pos = 0;
         tone.setup (Biquad::Type::LowPass, fs, 6500, 0.0); // BBD bandwidth
         tone.reset();
+        tone2.setup (Biquad::Type::LowPass, fs, 6500, 0.0);
+        tone2.reset();
     }
-    void reset() { std::fill (buf.begin(), buf.end(), 0.0f); pos = 0; tone.reset(); }
+    void reset() { std::fill (buf.begin(), buf.end(), 0.0f); pos = 0; tone.reset(); tone2.reset(); }
+
+    // Writes x once and reads two taps (two chorus voices sharing one delay line).
+    inline void process2 (float x, float delayA, float delayB, float& outA, float& outB) noexcept
+    {
+        buf[(size_t) pos] = x;
+        outA = tone.process (tap (delayA));
+        outB = tone2.process (tap (delayB));
+        pos = (pos + 1) % (int) buf.size();
+    }
 
     // Writes x, returns the signal delayed by delaySeconds (fractional).
     inline float process (float x, float delaySeconds) noexcept
     {
-        const int n = (int) buf.size();
         buf[(size_t) pos] = x;
-        float d = (float) (delaySeconds * sampleRate);
-        d = std::min (std::max (d, 1.0f), (float) (n - 3));
-        float rp = (float) pos - d;
-        while (rp < 0) rp += (float) n;
-        const int i0 = (int) rp;
-        const float f = rp - (float) i0;
-        const float y = buf[(size_t) i0] + f * (buf[(size_t) ((i0 + 1) % n)] - buf[(size_t) i0]);
-        pos = (pos + 1) % n;
+        const float y = tap (delaySeconds);
+        pos = (pos + 1) % (int) buf.size();
         return tone.process (y);
     }
 
 private:
+    // Fractional read, delaySeconds behind the newest sample. Integer index arithmetic, so
+    // float rounding can never produce an index outside the buffer.
+    inline float tap (float delaySeconds) const noexcept
+    {
+        const int n = (int) buf.size();
+        float d = (float) (delaySeconds * sampleRate);
+        d = std::min (std::max (d, 1.0f), (float) (n - 3));
+        const int di = (int) d;                       // whole samples
+        const float frac = d - (float) di;            // 0..1
+        int a = pos - di;      if (a < 0) a += n;     // sample di behind
+        int b = a - 1;         if (b < 0) b += n;     // one more behind
+        return buf[(size_t) a] + frac * (buf[(size_t) b] - buf[(size_t) a]);
+    }
+
     double sampleRate = 48000;
     std::vector<float> buf;
     int pos = 0;
-    Biquad tone;
+    Biquad tone, tone2;
 };
 
 class Crystal120Model : public AmpModel
@@ -81,7 +99,7 @@ private:
     Biquad hpIn, bass, mid, treble, bright, fuzzLp, c2;
     SpringReverb spring;
     ModDelay bbd;
-    Smoother vol, fuzzMix, fuzzDrive, revMix, dryL, wetR, wetL, brightDb, bassDb, midDb, trebleDb;
+    Smoother vol, fuzzMix, fuzzDrive, revMix, dryG, wetA, wetB, wetAR, brightDb, bassDb, midDb, trebleDb;
     float lfoPhase = 0.0f, lfoRate = 0.6f, lfoDepth = 0.0018f;
 };
 

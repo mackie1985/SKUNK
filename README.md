@@ -26,7 +26,7 @@ You can swap amp models in and out. It currently has seven, listed by era (which
 - **Black 65:** tone stack ahead of the volume control, 6V6 power amp with tube-rectifier sag, three-spring reverb tank and bias-style tremolo
 - **Chime 30:** Boost channel modelled on the Top Boost gain stage and treble/bass stack, four EL84s in class A with no negative feedback, CUT high-cut
 - **Super 59:** separate Normal and High Treble channel triodes, the 5000pF bright cap on Volume II, and channel jumping. Most of the drive comes from the power amp.
-- **Crystal 120:** solid-state clean with bass/middle/treble EQ and bright switch, a distortion circuit, spring reverb and a true **stereo** chorus: dry on the left, a BBD-style modulated delay on the right. Vibrato modulates both sides. All other amps output mono to both channels.
+- **Crystal 120:** solid-state clean with bass/middle/treble EQ and bright switch, a distortion circuit, spring reverb and a true **stereo** chorus: two BBD-style chorus voices sweeping in opposite directions, mixed with the dry signal on both sides for a wide but centred image. Vibrato modulates both sides. All other amps output mono to both channels.
 - **Lead 22/03:** cold-clipper preamp stage and the 820R / 0.68uF cathode that gives the tight low end
 - **Silver 25/55:** diode clipping in Rhythm Clip and Lead, the core of the Jubilee sound
 - **Hot 100:** cascaded gain stages with a cold clipper; the channel switch changes how many stages are in the path
