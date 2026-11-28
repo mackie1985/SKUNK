@@ -166,17 +166,17 @@ Click **Load IR...** next to the Cabinet menu and choose a WAV, AIFF or FLAC fil
 
 ## Using the standalone app
 
-1. Open **Options → Audio/MIDI Settings** and choose your audio interface and the input your guitar is plugged into.
+1. Open **Options → Audio/MIDI Settings** and choose your audio interface and the input your guitar is plugged into. On Windows, choose **ASIO** as the device type for the lowest latency (your interface's ASIO driver, or ASIO4ALL); Windows Audio (WASAPI) also works.
 2. To prevent feedback, the input may start muted. Unmute it from the banner at the top of the window.
 3. For low latency, set the buffer size to 64–128 samples.
 
 ## AAX (Pro Tools)
 
-Building AAX requires the Avid AAX SDK, which you get through an Avid developer account:
-```sh
-cmake -B build -DAAX_SDK_PATH=/path/to/aax-sdk
-```
-Unsigned AAX plugins only load in **Pro Tools Developer**. To load in the regular Pro Tools, the plugin must be signed with PACE's `wraptool`, which requires a separate agreement with Avid and PACE.
+The AAX plug-in is built automatically on macOS and Windows, using the AAX SDK bundled with JUCE (under its GPLv3 option). Turn it off with `-DSKUNK_AAX=OFF`, or use another SDK with `-DAAX_SDK_PATH=...`. Builds from every push include `AAX/SKUNK.aaxplugin` in the Artifacts.
+
+These builds are **unsigned**, so they load only in **Pro Tools Developer** (free to registered AAX developers). Regular Pro Tools, including the free Pro Tools Intro, loads only AAX plug-ins signed with PACE's tools. That signing is free for AAX developers but needs an iLok. AAX will be added to the releases and installers once signing is set up.
+
+Install location: macOS `/Library/Application Support/Avid/Audio/Plug-Ins/`, Windows `C:\Program Files\Common Files\Avid\Audio\Plug-Ins\`.
 
 ## Project layout
 
@@ -286,4 +286,4 @@ SKUNK is free software: you can redistribute it and/or modify it under the terms
 SKUNK is built with [JUCE](https://juce.com), used under the AGPLv3. Third-party components and their licences are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md); the licence texts are in `licenses/`.
 
 - If you share a modified version of SKUNK, you must share its source code under the same licence.
-- The official releases do not include AAX: loading AAX in the regular Pro Tools requires PACE signing under a separate agreement with Avid.
+- The official releases do not include AAX yet: regular Pro Tools loads only PACE-signed AAX plug-ins (see [AAX](#aax-pro-tools)).

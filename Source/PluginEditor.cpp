@@ -952,7 +952,7 @@ void SkunkEditor::showAbout()
                                               "It comes with ABSOLUTELY NO WARRANTY. You may redistribute and modify it "
                                               "under the terms of that licence.\n\n"
                                               "Source code: " + url + "\n\n"
-                                              "Built with JUCE. VST is a registered trademark of Steinberg Media Technologies GmbH. "
+                                              "Built with JUCE. VST is a registered trademark and ASIO a trademark of Steinberg Media Technologies GmbH. "
                                               "Amp makers' names are trademarks of their owners and are used only to describe "
                                               "the sound being modelled; SKUNK is not affiliated with or endorsed by them.")
                                 .withButton ("Source code", 1)

@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.22)
 # macOS version of the build machine (e.g. "requires macOS 26.0").
 set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS version")
 set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "Universal binary")
-project(Skunk VERSION 1.0.0 LANGUAGES C CXX)
+project(Skunk VERSION 1.0.1 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -46,8 +46,13 @@ set(SKUNK_FORMATS VST3 Standalone)
 if(APPLE)
     list(APPEND SKUNK_FORMATS AU)
 endif()
+# AAX (Pro Tools): macOS and Windows only. Uses the AAX SDK bundled with JUCE (GPLv3 option),
+# or the SDK at AAX_SDK_PATH. Unsigned AAX builds load only in Pro Tools Developer; see README.
+option(SKUNK_AAX "Build the AAX plug-in (macOS/Windows)" ON)
 if(AAX_SDK_PATH)
     juce_set_aax_sdk_path(${AAX_SDK_PATH})
+endif()
+if((SKUNK_AAX OR AAX_SDK_PATH) AND (APPLE OR WIN32))
     list(APPEND SKUNK_FORMATS AAX)
 endif()
 
@@ -83,6 +88,11 @@ target_compile_definitions(Skunk PUBLIC
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
     JUCE_VST3_CAN_REPLACE_VST2=0)
+
+# ASIO for the Windows standalone app, using the ASIO SDK headers bundled with JUCE (GPLv3 option).
+if(WIN32)
+    target_compile_definitions(Skunk PUBLIC JUCE_ASIO=1)
+endif()
 
 option(SKUNK_HOST_TEST "Build the headless plugin test (renders presets + editor screenshot)" OFF)
 if(SKUNK_HOST_TEST)

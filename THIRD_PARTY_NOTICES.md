@@ -7,6 +7,7 @@ SKUNK binaries include the following third-party software. Their licence texts a
 |---|---|---|---|
 | JUCE framework modules | 9.0.6 | AGPLv3 (or commercial JUCE licence) | `LICENSE.md` |
 | Steinberg VST3 SDK | 3.8.0 | MIT | `licenses/vst3sdk-MIT.txt` |
+| Steinberg ASIO SDK (Windows standalone) | 2.3 | GPLv3 (or Steinberg ASIO licence) | `licenses/asiosdk.txt` |
 | Apple AudioUnitSDK (macOS AU build) | 1.1.0 | Apache-2.0 | `licenses/audiounitsdk-Apache-2.0.txt` |
 | zlib | 1.3.2 | Zlib | `licenses/zlib.txt` |
 | HarfBuzz | 15.0.0 | MIT (modern variant) | `licenses/harfbuzz.txt` |
@@ -25,6 +26,6 @@ The complete list of software vendored in JUCE is in JUCE's own SPDX file (`JUCE
 
 ## Trademarks
 
-VST is a registered trademark of Steinberg Media Technologies GmbH. Audio Units is a trademark of Apple Inc. AAX and Pro Tools are trademarks of Avid Technology, Inc.
+VST is a registered trademark of Steinberg Media Technologies GmbH. ASIO is a trademark and software of Steinberg Media Technologies GmbH. Audio Units is a trademark of Apple Inc. AAX and Pro Tools are trademarks of Avid Technology, Inc.
 
 Marshall, JCM800, Silver Jubilee, Fender, Deluxe Reverb, Vox, AC30, Top Boost, Soldano, SLO-100, Super Lead Overdrive, Roland, Jazz Chorus and JC-120 are trademarks of their respective owners. SKUNK is not affiliated with, sponsored or endorsed by any of them. These names are used only to describe the sound each SKUNK model is designed to resemble.
