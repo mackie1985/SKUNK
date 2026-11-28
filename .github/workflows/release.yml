@@ -1,0 +1,117 @@
+name: Release
+
+# Builds all platforms and publishes a GitHub Release. Two ways to start it:
+#  - Browser: Actions tab > Release > Run workflow > enter a version such as v1.0.0
+#  - Git:     git tag v1.0.0 && git push origin v1.0.0
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version tag to create, e.g. v1.0.0"
+        required: true
+        default: "v1.0.0"
+
+env:
+  TAG: ${{ github.event.inputs.version || github.ref_name }}
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - os: macos-latest
+            pkg: macOS
+          - os: windows-latest
+            pkg: Windows
+          - os: ubuntu-latest
+            pkg: Linux
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libx11-dev libxrandr-dev libxinerama-dev \
+            libxcursor-dev libxext-dev libxi-dev libfreetype-dev libfontconfig1-dev
+
+      - name: Build
+        run: |
+          cmake -B build -DCMAKE_BUILD_TYPE=Release -DSKUNK_AAX=OFF   # AAX ships once PACE signing is set up
+          cmake --build build --config Release --target Skunk_All --parallel 4
+
+      - name: Package
+        shell: bash
+        run: |
+          ver="${TAG#v}"
+          name="SKUNK-${TAG}-${{ matrix.pkg }}"
+          out="dist/$name"
+          art="build/Skunk_artefacts/Release"
+          mkdir -p "$out"
+          cp -R "$art/VST3/SKUNK.vst3" "$out/"
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            cp -R "$art/Standalone/SKUNK.app" "$out/"
+            cp -R "$art/AU/SKUNK.component" "$out/"
+          elif [ "$RUNNER_OS" = "Windows" ]; then
+            cp "$art/Standalone/SKUNK.exe" "$out/"
+          else
+            cp "$art/Standalone/SKUNK" "$out/"
+            cp packaging/linux/install.sh packaging/linux/uninstall.sh packaging/linux/skunk.png "$out/"
+            chmod 755 "$out/install.sh" "$out/uninstall.sh" "$out/SKUNK"   # browser uploads drop the executable bit
+          fi
+          cp LICENSE.md THIRD_PARTY_NOTICES.md Resources/INSTALL.txt "$out/"
+          cp -R licenses "$out/"
+
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            bash packaging/macos/build_pkg.sh "$art" "$ver" "dist/SKUNK-${TAG}-macOS.pkg" "$PWD"
+            (cd dist && ditto -c -k --sequesterRsrc --keepParent "$name" "$name.zip")
+          elif [ "$RUNNER_OS" = "Windows" ]; then
+            (cd dist && 7z a -tzip "$name.zip" "$name" > /dev/null)
+          else
+            (cd dist && tar czf "$name.tar.gz" "$name")
+          fi
+          echo "PKG_DIR=$out" >> "$GITHUB_ENV"
+
+      - name: Windows installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; }
+          $env:SKUNK_VERSION = $env:TAG.TrimStart('v')
+          $env:SKUNK_TAG = $env:TAG
+          $env:SKUNK_SRC = (Resolve-Path $env:PKG_DIR).Path
+          $env:SKUNK_OUT = (Resolve-Path dist).Path
+          & $iscc packaging\windows\skunk.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pkg-${{ matrix.pkg }}
+          path: |
+            dist/*.zip
+            dist/*.tar.gz
+            dist/*.pkg
+            dist/*.exe
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "SKUNK $TAG" --generate-notes
