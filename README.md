@@ -5,7 +5,7 @@
 
 SKUNK is a free, open-source guitar amp simulator. It runs as a VST3 or AU plugin (AAX for Pro Tools is on the way), or as a standalone app, on macOS, Windows and Linux.
 
-**Download:** [⬇ macOS (.pkg)](https://github.com/mackie1985/SKUNK/releases/latest/download/SKUNK-macOS.pkg) · [⬇ Windows (Setup.exe)](https://github.com/mackie1985/SKUNK/releases/latest/download/SKUNK-Windows-Setup.exe) · [⬇ Linux (.tar.gz)](https://github.com/mackie1985/SKUNK/releases/latest/download/SKUNK-Linux.tar.gz) · [All releases](https://github.com/mackie1985/SKUNK/releases)
+**Download:** [⬇ macOS (.pkg)](https://github.com/mackie1985/SKUNK/releases/latest/download/SKUNK-macOS.pkg) · [⬇ Windows (Setup.exe)](https://github.com/mackie1985/SKUNK/releases/latest/download/SKUNK-Windows-Setup.exe) · [⬇ Linux (.tar.gz)](https://github.com/mackie1985/SKUNK/releases/latest/download/SKUNK-Linux.tar.gz) · [All releases](https://github.com/mackie1985/SKUNK/releases) · [Code signing policy](CODE_SIGNING_POLICY.md)
 
 [Install](#install) · [Support SKUNK](#support-skunk) · [𝕏 @SKUNKAUDIO](https://x.com/SKUNKAUDIO)
 
@@ -73,6 +73,12 @@ Download the installer for your system from [Releases](https://github.com/mackie
 Manual-install zips: [macOS](https://github.com/mackie1985/SKUNK/releases/latest/download/SKUNK-macOS.zip) · [Windows](https://github.com/mackie1985/SKUNK/releases/latest/download/SKUNK-Windows.zip)
 
 Restart your DAW after installing so it finds the plug-ins.
+
+### Code signing policy
+
+Windows: free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org) (application pending; current Windows releases are unsigned). How releases are built, signed and approved, the team roles and the privacy policy are in [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md).
+
+**Privacy:** SKUNK does not send any information over the network unless you ask it to (the only such action is the About box's **Source code** button, which opens this page in your browser).
 
 **macOS.** The installer is not signed by Apple, so double-clicking it may show "can't be opened". **Right-click (or Control-click) the .pkg → Open → Open**, or go to System Settings → Privacy & Security and click **Open Anyway**. Apps installed with the installer start normally. (If you copied files from the zip instead and macOS says they are damaged, run `xattr -dr com.apple.quarantine` on them.)
 

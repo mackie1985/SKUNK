@@ -58,6 +58,8 @@ endif()
 
 juce_add_plugin(Skunk
     COMPANY_NAME                  "Skunk Audio"
+    COMPANY_COPYRIGHT             "Copyright (C) 2026 mackie1985. AGPLv3."
+    COMPANY_WEBSITE               "https://github.com/mackie1985/SKUNK"
     BUNDLE_ID                     "com.skunkaudio.skunk"
     PLUGIN_MANUFACTURER_CODE      Sknk
     PLUGIN_CODE                   Sk25
