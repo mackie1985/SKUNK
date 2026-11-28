@@ -51,7 +51,8 @@ jobs:
         shell: bash
         run: |
           ver="${TAG#v}"
-          name="SKUNK-${TAG}-${{ matrix.pkg }}"
+          name="SKUNK-${TAG}-${{ matrix.pkg }}"      # folder inside the archive keeps the version
+          asset="SKUNK-${{ matrix.pkg }}"              # file names without the version, so README links never change
           out="dist/$name"
           art="build/Skunk_artefacts/Release"
           mkdir -p "$out"
@@ -70,12 +71,12 @@ jobs:
           cp -R licenses "$out/"
 
           if [ "$RUNNER_OS" = "macOS" ]; then
-            bash packaging/macos/build_pkg.sh "$art" "$ver" "dist/SKUNK-${TAG}-macOS.pkg" "$PWD"
-            (cd dist && ditto -c -k --sequesterRsrc --keepParent "$name" "$name.zip")
+            bash packaging/macos/build_pkg.sh "$art" "$ver" "dist/SKUNK-macOS.pkg" "$PWD"
+            (cd dist && ditto -c -k --sequesterRsrc --keepParent "$name" "$asset.zip")
           elif [ "$RUNNER_OS" = "Windows" ]; then
-            (cd dist && 7z a -tzip "$name.zip" "$name" > /dev/null)
+            (cd dist && 7z a -tzip "$asset.zip" "$name" > /dev/null)
           else
-            (cd dist && tar czf "$name.tar.gz" "$name")
+            (cd dist && tar czf "$asset.tar.gz" "$name")
           fi
           echo "PKG_DIR=$out" >> "$GITHUB_ENV"
 
