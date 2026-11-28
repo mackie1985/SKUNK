@@ -7,10 +7,11 @@
 //   2. Register it in AmpRegistry.cpp (append to the end of the list!).
 //   3. Add the .cpp to AMP_SOURCES in CMakeLists.txt.
 // Parameters, host automation and the editor UI are generated automatically
-// from params().
+// from params(); panel colours from theme().
 #include <string>
 #include <vector>
 #include <memory>
+#include <cstdint>
 
 namespace amp {
 
@@ -36,10 +37,15 @@ struct ParamSpec
     }
 };
 
-struct AmpPreset
+// Colours for the amp's panel in the editor (0xAARRGGBB).
+struct PanelTheme
 {
-    std::string name;
-    std::vector<std::pair<std::string, float>> values; // param id -> value
+    uint32_t tolexTop = 0xffc9cbcf, tolexBottom = 0xffa4a7ab; // covering
+    uint32_t faceTop  = 0xfff1f2f3, faceBottom  = 0xffe3e4e6; // control panel
+    uint32_t faceInk  = 0xff151515;                           // labels on the panel
+    uint32_t plateInk = 0xff1a1a1c;                           // name on the covering
+    uint32_t knobCap  = 0xffd9dadd;                           // knob cap colour
+    uint32_t piping   = 0x80ffffff;                           // edge highlight
 };
 
 class AmpModel
@@ -51,7 +57,7 @@ public:
     virtual std::string name() const = 0;         // e.g. "Silver 25/55"
     virtual std::string description() const = 0; // one line for the UI
     virtual std::vector<ParamSpec> params() const = 0;
-    virtual std::vector<AmpPreset> presets() const { return {}; }
+    virtual PanelTheme theme() const { return {}; }
 
     // fs is the *oversampled* rate the model runs at.
     virtual void prepare (double fs, int maxBlockSize) = 0;

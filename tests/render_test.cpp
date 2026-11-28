@@ -2,7 +2,7 @@
 // Mirrors the plugin signal chain:
 //   input gain -> gate -> 4x up -> AmpModel -> 4x down -> cabinet -> output gain -> limiter
 //
-// Usage: amp_render_test <in.f32> <out.f32> <amp-index> <id=value>... [cab=N] [out=-10]
+// Usage: amp_render_test <in.f32> <out.f32> <amp-index> <id=value>... [cab=N] [out=-10] [in=0] [gate=-90] [lim=1]
 // in/out are raw mono float32 at 48 kHz.
 #include "../Source/amps/AmpRegistry.h"
 #include "../Source/dsp/Cabinet.h"
@@ -63,7 +63,7 @@ int main (int argc, char** argv)
     auto specs = model->params();
     model->prepare (fs * OS, 512);
 
-    int cabType = 0; float outDb = -10.0f, inDb = 0.0f, gateDb = -90.0f;
+    int cabType = 0; bool useLimiter = true; float outDb = -10.0f, inDb = 0.0f, gateDb = -90.0f;
     for (int a = 4; a < argc; ++a)
     {
         std::string s = argv[a]; auto eq = s.find ('=');
@@ -73,6 +73,7 @@ int main (int argc, char** argv)
         else if (k == "out") outDb = v;
         else if (k == "in") inDb = v;
         else if (k == "gate") gateDb = v;
+        else if (k == "lim") useLimiter = v > 0.5f;
         else for (size_t i = 0; i < specs.size(); ++i) if (specs[i].id == k) model->setParam ((int) i, v);
     }
     model->reset();
@@ -97,7 +98,8 @@ int main (int argc, char** argv)
     float peak = 0;
     for (auto& x : out)
     {
-        x = lim.process (cab.process (x) * og);
+        x = cab.process (x) * og;
+        if (useLimiter) x = lim.process (x);
         if (! std::isfinite (x)) { std::fprintf (stderr, "non-finite sample!\n"); return 2; }
         peak = std::max (peak, std::abs (x));
     }

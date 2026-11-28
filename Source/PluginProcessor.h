@@ -9,7 +9,7 @@ class SkunkProcessor : public juce::AudioProcessor
 {
 public:
     SkunkProcessor();
-    ~SkunkProcessor() override = default;
+    ~SkunkProcessor() override; // saves the last session
 
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
@@ -40,20 +40,46 @@ public:
     {
         juce::String id, name, description;
         std::vector<amp::ParamSpec> specs;
-        std::vector<amp::AmpPreset> presets;
+        amp::PanelTheme theme;
     };
     const std::vector<AmpInfo>& getAmpInfo() const { return ampInfo; }
     static juce::String paramId (const juce::String& ampId, const std::string& p) { return ampId + "." + juce::String (p); }
 
-    void applyPreset (int ampIndex, int presetIndex); // message thread
+    juce::AudioProcessorParameter* getBypassParameter() const override { return apvts.getParameter ("bypass"); }
 
     juce::AudioProcessorValueTreeState apvts;
+
+    // ---- User presets (message thread) ----
+    // Stored as XML in <user data>/SKUNK/Presets/<name>.skunkpreset
+    static juce::File getDataFolder();
+    static juce::File getPresetFolder() { return getDataFolder().getChildFile ("Presets"); }
+    juce::StringArray getPresetNames() const;
+    bool savePreset (const juce::String& name);
+    bool loadPreset (const juce::String& name);
+    bool deletePreset (const juce::String& name);
+    juce::String getCurrentPresetName() const { return apvts.state.getProperty ("presetName").toString(); }
+
+    // ---- Custom cabinet IR (message thread) ----
+    bool loadImpulseResponse (const juce::File& file);  // also selects "Custom IR"
+    juce::String getIRName() const { return irFile.getFileNameWithoutExtension(); }
+    bool hasIR() const { return irLoaded.load(); }
+
+    // ---- Tuner ----
+    // Copies the most recent n samples of the (decimated) input into dest.
+    void readTunerSamples (float* dest, int n) const;
+    double getTunerRate() const { return tunerRate.load(); }
+    static constexpr int tunerBufferSize = 8192;
+    std::atomic<bool> tunerMute { false };
 
     // Level meters for the UI (peak, linear).
     std::atomic<float> meterIn { 0.0f }, meterOut { 0.0f };
 
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
+    void applyStateXml (const juce::XmlElement&, bool keepBypass);
+    void saveLastSession();
+    bool restoredLastSession = false;
+    juce::uint32 createdAt = 0;
     void processChunk (float* mono, int n);
 
     struct Slot
@@ -72,6 +98,17 @@ private:
 
     int current = 0, previous = -1, fadePos = 0, fadeLen = 1;
 
+    juce::dsp::Convolution convolution { juce::dsp::Convolution::NonUniform { 256 } };
+    std::atomic<bool> irLoaded { false };
+    juce::File irFile;
+    float irGain = 1.0f;
+
+    std::unique_ptr<std::atomic<float>[]> tunerBuf { new std::atomic<float>[tunerBufferSize] };
+    std::atomic<int> tunerWrite { 0 };
+    std::atomic<double> tunerRate { 24000.0 };
+    int tunerDecim = 2, tunerCount = 0;
+    float tunerAcc = 0.0f;
+
     amp::NoiseGate gate;
     amp::Cabinet cab;
     amp::Compressor limiter;
@@ -83,6 +120,13 @@ private:
     std::atomic<float>* pOut = nullptr;
     std::atomic<float>* pCab = nullptr;
     std::atomic<float>* pLim = nullptr;
+    std::atomic<float>* pBypass = nullptr;
+
+    // bypass: latency-aligned dry signal, crossfaded
+    juce::SmoothedValue<float> bypassMix;
+    juce::AudioBuffer<float> dryBuf;
+    std::vector<float> dryDelay;
+    int dryPos = 0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SkunkProcessor)
 };

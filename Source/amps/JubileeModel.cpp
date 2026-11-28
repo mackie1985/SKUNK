@@ -1,32 +1,10 @@
 #include "JubileeModel.h"
+#include "../dsp/TubeMath.h"
+#include "../dsp/ToneStack.h"
 #include <cmath>
 #include <algorithm>
 
 namespace amp {
-
-namespace {
-    inline float clampR (float x, float r) { return x > r ? r : (x < -r ? -r : x); }
-
-    // 12AX7 stage: grid-conduction side soft-limits to 1, cutoff side to -0.714.
-    inline float tube (float x)
-    {
-        x = clampR (x, 6.0f);
-        return x >= 0.0f ? std::tanh (x) : (std::exp (1.4f * x) - 1.0f) / 1.4f;
-    }
-    // Silicon diode pair: hard knee.
-    inline float diode (float x)
-    {
-        x = clampR (x, 8.0f);
-        const float a = std::abs (x * 1.6f);
-        return x / std::pow (1.0f + a * a * a * std::sqrt (a), 1.0f / 3.5f) * 0.8f;
-    }
-    // EL34 push-pull: symmetric, slightly open top.
-    inline float powerStage (float x)
-    {
-        x = clampR (x, 5.0f);
-        return std::tanh (x) * 0.9f + 0.1f * x / (1.0f + std::abs (x));
-    }
-}
 
 std::vector<ParamSpec> JubileeModel::params() const
 {
@@ -40,21 +18,6 @@ std::vector<ParamSpec> JubileeModel::params() const
         ParamSpec::knob ("gain",     "INPUT GAIN",    6.0f),
         ParamSpec::choice ("mode",   "MODE",   { "CLEAN", "RHYTHM CLIP", "LEAD" }, 1),
         ParamSpec::choice ("power",  "OUTPUT", { "100W", "50W" }, 0),
-    };
-}
-
-std::vector<AmpPreset> JubileeModel::presets() const
-{
-    auto mk = [] (const char* n, float pr, float b, float m, float t, float o, float l, float g, float mode)
-    {
-        return AmpPreset { n, { { "presence", pr }, { "bass", b }, { "middle", m }, { "treble", t },
-                                { "output", o }, { "lead", l }, { "gain", g }, { "mode", mode } } };
-    };
-    return {
-        mk ("Clean",         5, 5, 6, 6, 6, 5, 4,  Clean),
-        mk ("Crunch",        5, 5, 7, 6, 5, 5, 6,  RhythmClip),
-        mk ("Jubilee Lead",  6, 5, 7, 7, 6, 6, 8,  Lead),
-        mk ("Tight Rock",    6, 3, 8, 6, 6, 6, 10, Lead),
     };
 }
 
@@ -134,8 +97,8 @@ void JubileeModel::updateTargets()
 
     const bool half = std::lround (p[PowerSel]) == 1;
     sag.set (half ? -22.0f : -14.0f, 14.0f, 2.5f, 0.012f, 0.22f);
-    pDrv.setTarget (half ? 2.2f : 1.3f);
-    pOut.setTarget (half ? 0.75f : 0.6f);
+    pDrv.setTarget (half ? 1.9f : 1.3f);  // less headroom
+    pOut.setTarget (half ? 0.32f : 0.6f); // 50W: earlier breakup, a little quieter (like the real switch)
 
     presDb.setTarget ((p[Presence] - 5.0f) * 1.7f);
 
@@ -194,44 +157,9 @@ void JubileeModel::process (float* s, int numSamples) noexcept
     }
 }
 
-// Marshall TMB tone stack: 220k treble, 1M bass, 22k mid, 33k slope,
-// 470p / 22n / 22n. Analog transfer function after D. Yeh & J. O. Smith,
-// discretised with the bilinear transform.
 void JubileeModel::toneStackCoefs (double t, double m, double l, double sr, double ff[4], double fb[4])
 {
-    const double C1 = 470e-12, C2 = 22e-9, C3 = 22e-9, R1 = 220e3, R2 = 1e6, R3 = 22e3, R4 = 33e3;
-
-    const double b1 = t*C1*R1 + m*C3*R3 + l*(C1*R2 + C2*R2) + (C1*R3 + C2*R3);
-    const double b2 = t*(C1*C2*R1*R4 + C1*C3*R1*R4) - m*m*(C1*C3*R3*R3 + C2*C3*R3*R3)
-                    + m*(C1*C3*R1*R3 + C1*C3*R3*R3 + C2*C3*R3*R3)
-                    + l*(C1*C2*R1*R2 + C1*C2*R2*R4 + C1*C3*R2*R4)
-                    + l*m*(C1*C3*R2*R3 + C2*C3*R2*R3)
-                    + (C1*C2*R1*R3 + C1*C2*R3*R4 + C1*C3*R3*R4);
-    const double b3 = l*m*(C1*C2*C3*R1*R2*R3 + C1*C2*C3*R2*R3*R4)
-                    - m*m*(C1*C2*C3*R1*R3*R3 + C1*C2*C3*R3*R3*R4)
-                    + m*(C1*C2*C3*R1*R3*R3 + C1*C2*C3*R3*R3*R4)
-                    + t*C1*C2*C3*R1*R3*R4 - t*m*C1*C2*C3*R1*R3*R4
-                    + t*l*C1*C2*C3*R1*R2*R4;
-    const double a1 = (C1*R1 + C1*R3 + C2*R3 + C2*R4 + C3*R4) + m*C3*R3 + l*(C1*R2 + C2*R2);
-    const double a2 = m*(C1*C3*R1*R3 - C2*C3*R3*R4 + C1*C3*R3*R3 + C2*C3*R3*R3)
-                    + l*m*(C1*C3*R2*R3 + C2*C3*R2*R3)
-                    - m*m*(C1*C3*R3*R3 + C2*C3*R3*R3)
-                    + l*(C1*C2*R2*R4 + C1*C2*R1*R2 + C1*C3*R2*R4 + C2*C3*R2*R4)
-                    + (C1*C2*R1*R4 + C1*C3*R1*R4 + C1*C2*R3*R4 + C1*C2*R1*R3 + C1*C3*R3*R4 + C2*C3*R3*R4);
-    const double a3 = l*m*(C1*C2*C3*R1*R2*R3 + C1*C2*C3*R2*R3*R4)
-                    - m*m*(C1*C2*C3*R1*R3*R3 + C1*C2*C3*R3*R3*R4)
-                    + m*(C1*C2*C3*R3*R3*R4 + C1*C2*C3*R1*R3*R3 - C1*C2*C3*R1*R3*R4)
-                    + l*C1*C2*C3*R1*R2*R4 + C1*C2*C3*R1*R3*R4;
-
-    const double c = 2.0 * sr, c2 = c * c, c3 = c2 * c;
-    ff[0] = -b1*c - b2*c2 - b3*c3;
-    ff[1] = -b1*c + b2*c2 + 3*b3*c3;
-    ff[2] =  b1*c + b2*c2 - 3*b3*c3;
-    ff[3] =  b1*c - b2*c2 + b3*c3;
-    fb[0] = -1 - a1*c - a2*c2 - a3*c3;
-    fb[1] = -3 - a1*c + a2*c2 + 3*a3*c3;
-    fb[2] = -3 + a1*c + a2*c2 - 3*a3*c3;
-    fb[3] = -1 + a1*c - a2*c2 + a3*c3;
+    amp::toneStackCoefs (kStack2555, t, m, l, sr, ff, fb);
 }
 
 } // namespace amp

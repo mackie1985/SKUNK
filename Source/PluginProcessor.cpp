@@ -25,6 +25,7 @@ AudioProcessorValueTreeState::ParameterLayout SkunkProcessor::createLayout()
     layout.add (std::make_unique<AudioParameterFloat> (ParameterID { "output", 1 }, "Output",
                     NormalisableRange<float> (-40.0f, 6.0f, 0.1f), -10.0f, db));
     layout.add (std::make_unique<AudioParameterBool> (ParameterID { "limiter", 1 }, "Limiter", true));
+    layout.add (std::make_unique<AudioParameterBool> (ParameterID { "bypass", 1 }, "Bypass", false));
 
     // One parameter group per amp, ids prefixed with the amp id ("jubilee.gain").
     for (auto& f : amp::ampFactories())
@@ -63,7 +64,7 @@ SkunkProcessor::SkunkProcessor()
     for (auto& f : amp::ampFactories())
     {
         Slot s; s.model = f();
-        AmpInfo info { s.model->id(), s.model->name(), s.model->description(), s.model->params(), s.model->presets() };
+        AmpInfo info { s.model->id(), s.model->name(), s.model->description(), s.model->params(), s.model->theme() };
         for (auto& spec : info.specs)
             s.values.push_back (apvts.getRawParameterValue (paramId (info.id, spec.id)));
         slots.push_back (std::move (s));
@@ -75,6 +76,97 @@ SkunkProcessor::SkunkProcessor()
     pOut  = apvts.getRawParameterValue ("output");
     pCab  = apvts.getRawParameterValue ("cab");
     pLim  = apvts.getRawParameterValue ("limiter");
+    pBypass = apvts.getRawParameterValue ("bypass");
+
+    // Start where the user left off (a DAW session restore overrides this).
+    createdAt = Time::getMillisecondCounter();
+    if (auto xml = parseXML (getDataFolder().getChildFile ("LastSession.xml")))
+        if (xml->hasTagName (apvts.state.getType()))
+        {
+            applyStateXml (*xml, false);
+            if (auto* b = apvts.getParameter ("bypass")) b->setValueNotifyingHost (0.0f); // never start bypassed
+            restoredLastSession = true;
+        }
+}
+
+SkunkProcessor::~SkunkProcessor()
+{
+    saveLastSession();
+}
+
+File SkunkProcessor::getDataFolder()
+{
+    auto base = File::getSpecialLocation (File::userApplicationDataDirectory);
+   #if JUCE_MAC
+    base = base.getChildFile ("Application Support");
+   #endif
+    auto f = base.getChildFile ("SKUNK");
+    f.createDirectory();
+    return f;
+}
+
+void SkunkProcessor::saveLastSession()
+{
+    if (auto xml = apvts.copyState().createXml())
+        xml->writeTo (getDataFolder().getChildFile ("LastSession.xml"));
+}
+
+StringArray SkunkProcessor::getPresetNames() const
+{
+    StringArray names;
+    for (auto& f : getPresetFolder().findChildFiles (File::findFiles, false, "*.skunkpreset"))
+        names.add (f.getFileNameWithoutExtension());
+    names.sortNatural();
+    return names;
+}
+
+bool SkunkProcessor::savePreset (const String& rawName)
+{
+    const auto name = File::createLegalFileName (rawName.trim());
+    if (name.isEmpty()) return false;
+    apvts.state.setProperty ("presetName", name, nullptr);
+    auto folder = getPresetFolder();
+    folder.createDirectory();
+    auto xml = apvts.copyState().createXml();
+    return xml != nullptr && xml->writeTo (folder.getChildFile (name + ".skunkpreset"));
+}
+
+bool SkunkProcessor::loadPreset (const String& name)
+{
+    auto xml = parseXML (getPresetFolder().getChildFile (name + ".skunkpreset"));
+    if (xml == nullptr || ! xml->hasTagName (apvts.state.getType())) return false;
+    applyStateXml (*xml, true);
+    apvts.state.setProperty ("presetName", name, nullptr);
+    return true;
+}
+
+bool SkunkProcessor::deletePreset (const String& name)
+{
+    const bool ok = getPresetFolder().getChildFile (name + ".skunkpreset").deleteFile();
+    if (ok && getCurrentPresetName() == name) apvts.state.setProperty ("presetName", "", nullptr);
+    return ok;
+}
+
+void SkunkProcessor::applyStateXml (const XmlElement& xml, bool keepBypass)
+{
+    const float bypassNow = pBypass->load();
+    apvts.replaceState (ValueTree::fromXml (xml));
+    if (keepBypass)
+        if (auto* b = apvts.getParameter ("bypass")) b->setValueNotifyingHost (bypassNow > 0.5f ? 1.0f : 0.0f);
+
+    const File ir (apvts.state.getProperty ("irPath").toString());
+    if (ir.existsAsFile())
+    {
+        const auto cabChoice = apvts.getRawParameterValue ("cab")->load();
+        loadImpulseResponse (ir);
+        if (auto* prm = apvts.getParameter ("cab")) // keep the saved cabinet choice
+            prm->setValueNotifyingHost (prm->convertTo0to1 (cabChoice));
+    }
+    else
+    {
+        irLoaded.store (false); // missing IR file: "Custom IR" falls back to the built-in 4x12
+        irFile = File();
+    }
 }
 
 bool SkunkProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -111,6 +203,44 @@ void SkunkProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     current = jlimit (0, (int) slots.size() - 1, (int) pAmp->load());
     previous = -1;
     fadeLen = (int) (0.03 * osRate);
+
+    convolution.prepare ({ sampleRate, (uint32) maxChunk, 1 });
+    irGain = amp::Cabinet::referenceEnergy (sampleRate) / 0.125f; // JUCE normalises IR energy to 0.125
+
+    bypassMix.reset (sampleRate, 0.02);
+    bypassMix.setCurrentAndTargetValue (pBypass->load() > 0.5f ? 1.0f : 0.0f);
+    dryBuf.setSize (1, maxChunk);
+    dryDelay.assign ((size_t) jmax (1, getLatencySamples()), 0.0f);
+    dryPos = 0;
+
+    tunerDecim = jmax (1, roundToInt (sampleRate / 24000.0));
+    tunerRate.store (sampleRate / tunerDecim);
+    tunerCount = 0; tunerAcc = 0.0f;
+}
+
+bool SkunkProcessor::loadImpulseResponse (const File& file)
+{
+    if (! file.existsAsFile()) return false;
+    convolution.loadImpulseResponse (file, dsp::Convolution::Stereo::no, dsp::Convolution::Trim::yes, 0,
+                                     dsp::Convolution::Normalise::yes);
+    irFile = file;
+    irLoaded.store (true);
+    apvts.state.setProperty ("irPath", file.getFullPathName(), nullptr);
+    if (auto* p = apvts.getParameter ("cab"))
+    {
+        p->beginChangeGesture();
+        p->setValueNotifyingHost (p->convertTo0to1 (2.0f)); // "Custom IR"
+        p->endChangeGesture();
+    }
+    return true;
+}
+
+void SkunkProcessor::readTunerSamples (float* dest, int n) const
+{
+    n = jmin (n, tunerBufferSize);
+    const int w = tunerWrite.load (std::memory_order_acquire);
+    for (int i = 0; i < n; ++i)
+        dest[i] = tunerBuf[(size_t) ((w - n + i + tunerBufferSize) % tunerBufferSize)].load (std::memory_order_relaxed);
 }
 
 void SkunkProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&)
@@ -122,7 +252,6 @@ void SkunkProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&)
     inGain.setTargetValue (Decibels::decibelsToGain (pIn->load()));
     outGain.setTargetValue (Decibels::decibelsToGain (pOut->load()));
     gate.setThresholdDb (pGate->load());
-    cab.setType ((int) pCab->load());
 
     float peakIn = 0.0f, peakOut = 0.0f;
     for (int start = 0; start < n; start += maxChunk)
@@ -137,14 +266,45 @@ void SkunkProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&)
             for (int c = 0; c < nIn; ++c) s += buffer.getReadPointer (c)[start + i];
             m[i] = nIn > 0 ? s / (float) nIn : 0.0f;
             peakIn = jmax (peakIn, std::abs (m[i]));
+
+            // tuner feed: raw input, decimated to ~24 kHz
+            tunerAcc += m[i];
+            if (++tunerCount >= tunerDecim)
+            {
+                const int w = tunerWrite.load (std::memory_order_relaxed);
+                tunerBuf[(size_t) w].store (tunerAcc / (float) tunerDecim, std::memory_order_relaxed);
+                tunerWrite.store ((w + 1) % tunerBufferSize, std::memory_order_release);
+                tunerAcc = 0.0f; tunerCount = 0;
+            }
         }
 
+        float* dry = dryBuf.getWritePointer (0);
+        FloatVectorOperations::copy (dry, m, len);
+
         processChunk (m, len);
+
+        // Bypass: crossfade to the dry input, delayed to line up with the wet path.
+        bypassMix.setTargetValue (pBypass->load() > 0.5f ? 1.0f : 0.0f);
+        const bool delayDry = getLatencySamples() > 0;
+        for (int i = 0; i < len; ++i)
+        {
+            float d = dry[i];
+            if (delayDry)
+            {
+                const float delayed = dryDelay[(size_t) dryPos];
+                dryDelay[(size_t) dryPos] = d;
+                dryPos = (dryPos + 1) % (int) dryDelay.size();
+                d = delayed;
+            }
+            const float b = bypassMix.getNextValue();
+            if (b > 0.0f) m[i] = m[i] * (1.0f - b) + d * b;
+        }
 
         for (int i = 0; i < len; ++i) peakOut = jmax (peakOut, std::abs (m[i]));
         for (int c = 0; c < nOut; ++c)
             FloatVectorOperations::copy (buffer.getWritePointer (c) + start, m, len);
     }
+    if (tunerMute.load()) buffer.clear();
     meterIn.store (jmax (peakIn, meterIn.load() * 0.8f));
     meterOut.store (jmax (peakOut, meterOut.load() * 0.8f));
 }
@@ -193,26 +353,24 @@ void SkunkProcessor::processChunk (float* m, int len)
 
     oversampler->processSamplesDown (block);
 
+    // Cabinet: built-in voicing, or the loaded IR when "Custom IR" is chosen.
+    const int cabSel = (int) pCab->load();
+    const bool useIR = cabSel == 2 && irLoaded.load();
+    cab.setType (useIR ? 2 : (cabSel == 2 ? 0 : cabSel)); // no IR loaded yet -> 4x12
+    for (int i = 0; i < len; ++i) m[i] = cab.process (m[i]);
+    if (useIR)
+    {
+        dsp::ProcessContextReplacing<float> ctx (block);
+        convolution.process (ctx);
+        FloatVectorOperations::multiply (m, irGain, len);
+    }
+
     const bool lim = pLim->load() > 0.5f;
     for (int i = 0; i < len; ++i)
     {
-        float x = cab.process (m[i]) * outGain.getNextValue();
+        const float x = m[i] * outGain.getNextValue();
         m[i] = lim ? limiter.process (x) : x;
     }
-}
-
-void SkunkProcessor::applyPreset (int ampIndex, int presetIndex)
-{
-    if (! isPositiveAndBelow (ampIndex, (int) ampInfo.size())) return;
-    auto& info = ampInfo[(size_t) ampIndex];
-    if (! isPositiveAndBelow (presetIndex, (int) info.presets.size())) return;
-    for (auto& [id, v] : info.presets[(size_t) presetIndex].values)
-        if (auto* p = apvts.getParameter (paramId (info.id, id)))
-        {
-            p->beginChangeGesture();
-            p->setValueNotifyingHost (p->convertTo0to1 (v));
-            p->endChangeGesture();
-        }
 }
 
 void SkunkProcessor::getStateInformation (MemoryBlock& dest)
@@ -222,9 +380,16 @@ void SkunkProcessor::getStateInformation (MemoryBlock& dest)
 
 void SkunkProcessor::setStateInformation (const void* data, int size)
 {
-    if (auto xml = getXmlFromBinary (data, size))
-        if (xml->hasTagName (apvts.state.getType()))
-            apvts.replaceState (ValueTree::fromXml (*xml));
+    auto xml = getXmlFromBinary (data, size);
+    if (xml == nullptr || ! xml->hasTagName (apvts.state.getType())) return;
+
+    // The standalone app restores its own copy right after launch, which can be
+    // older than ours (it only saves when the window's close button is used).
+    if (wrapperType == wrapperType_Standalone && restoredLastSession
+        && Time::getMillisecondCounter() - createdAt < 5000)
+        return;
+
+    applyStateXml (*xml, false);
 }
 
 AudioProcessorEditor* SkunkProcessor::createEditor() { return new SkunkEditor (*this); }

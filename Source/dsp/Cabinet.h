@@ -1,15 +1,17 @@
 #pragma once
 // Speaker cabinet stage, shared by every amp model.
-// Add new cabinet voicings to kCabinetNames and Cabinet::configure().
+// Add new cabinet voicings to cabinetNames() and Cabinet::configure().
+// Index 2 ("Custom IR") is a pass-through; the plugin applies the loaded IR.
 #include "Filters.h"
 #include <vector>
 #include <string>
+#include <cmath>
 
 namespace amp {
 
 inline const std::vector<std::string>& cabinetNames()
 {
-    static const std::vector<std::string> names { "4x12 Closed Back", "Line Out (No Cab)" };
+    static const std::vector<std::string> names { "4x12 Closed Back", "Line Out (No Cab)", "Custom IR" };
     return names;
 }
 
@@ -23,6 +25,16 @@ public:
     void setType (int t)
     {
         if (t != type) { type = t; configure(); }
+    }
+
+    // Energy of the built-in 4x12 impulse response at the current rate
+    // (used to level-match loaded IRs).
+    static float referenceEnergy (double fs)
+    {
+        Cabinet c; c.prepare (fs); c.setType (0);
+        double e = 0;
+        for (int i = 0; i < (int) fs; ++i) { const float y = c.process (i == 0 ? 1.0f : 0.0f); e += (double) y * y; }
+        return (float) std::sqrt (e);
     }
 
     inline float process (float x) noexcept
@@ -52,9 +64,12 @@ private:
                 add (T::LowPass, 6200, 0.5);
                 outGain = 1.0f;
                 break;
-            default: // line out
+            case 1: // line out
                 add (T::LowPass, 9000, 0.7);
                 outGain = 0.5f;
+                break;
+            default: // pass-through: the processor convolves with a loaded IR
+                outGain = 1.0f;
                 break;
         }
     }

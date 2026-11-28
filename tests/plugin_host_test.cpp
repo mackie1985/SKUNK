@@ -1,8 +1,11 @@
-// Headless check of the real plugin (JUCE oversampling, parameter plumbing,
-// presets, amp switching) and an editor screenshot.
-// Usage: skunk_host_test <in.f32> <outPrefix> [editor.png]
+// Headless check of the real plugin: every amp through the JUCE oversampling
+// and parameter plumbing, live amp switching, custom IR loading, tuner + mute,
+// bypass, user presets, last-session restore, and editor screenshots.
+// Usage: skunk_host_test <in.f32> <outPrefix> [screenshotPrefix]
 #include "../Source/PluginProcessor.h"
+#include "../Source/PluginEditor.h"
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <juce_audio_formats/juce_audio_formats.h>
 
 using namespace juce;
 
@@ -14,66 +17,236 @@ static std::vector<float> readF32 (const File& f)
     return v;
 }
 
+static void setParam (SkunkProcessor& p, const String& id, float value)
+{
+    if (auto* prm = p.apvts.getParameter (id))
+        prm->setValueNotifyingHost (prm->convertTo0to1 (value));
+}
+
+static float getParam (SkunkProcessor& p, const String& id) { return p.apvts.getRawParameterValue (id)->load(); }
+
+static std::vector<float> render (SkunkProcessor& proc, const std::vector<float>& input, int bs,
+                                  std::function<void (size_t)> beforeBlock = {})
+{
+    std::vector<float> out;
+    AudioBuffer<float> buf (2, bs); MidiBuffer midi;
+    for (size_t s = 0; s < input.size(); s += (size_t) bs)
+    {
+        if (beforeBlock) beforeBlock (s);
+        const int n = (int) std::min<size_t> ((size_t) bs, input.size() - s);
+        buf.setSize (2, n, false, false, true);
+        buf.clear();
+        buf.copyFrom (0, 0, input.data() + s, n);
+        proc.processBlock (buf, midi);
+        for (int i = 0; i < n; ++i)
+        {
+            const float x = buf.getSample (0, i);
+            if (! std::isfinite (x)) { std::puts ("NaN!"); std::exit (2); }
+            if (x != buf.getSample (1, i)) { std::puts ("L/R mismatch"); std::exit (3); }
+            out.push_back (x);
+        }
+    }
+    return out;
+}
+
+static double rmsDb (const std::vector<float>& v) { double s = 0; for (auto x : v) s += x * x; return 10.0 * std::log10 (s / (double) v.size()); }
+
+// Example settings per amp (the plugin itself ships without factory presets).
+struct Setting { int amp; const char* name; std::vector<std::pair<const char*, float>> values; };
+static const std::vector<Setting> kSettings {
+    { 0, "Clean",        { { "jubilee.mode", 0 }, { "jubilee.gain", 4 }, { "jubilee.output", 6 }, { "jubilee.middle", 6 } } },
+    { 0, "Crunch",       { { "jubilee.mode", 1 }, { "jubilee.gain", 6 }, { "jubilee.output", 5 }, { "jubilee.middle", 7 } } },
+    { 0, "Lead",         { { "jubilee.mode", 2 }, { "jubilee.gain", 8 }, { "jubilee.output", 6 }, { "jubilee.lead", 6 },
+                           { "jubilee.presence", 6 }, { "jubilee.treble", 7 }, { "jubilee.middle", 7 } } },
+    { 1, "Classic",      { { "lead2203.preamp", 5 }, { "lead2203.master", 5 } } },
+    { 1, "80s Lead",     { { "lead2203.preamp", 9 }, { "lead2203.master", 6 }, { "lead2203.bass", 4 }, { "lead2203.middle", 7 },
+                           { "lead2203.treble", 7 }, { "lead2203.presence", 6 } } },
+    { 2, "Jumped",       { { "super59.vol1", 6 }, { "super59.vol2", 7 }, { "super59.ch", 2 } } },
+    { 2, "Dimed",        { { "super59.vol1", 10 }, { "super59.vol2", 10 }, { "super59.ch", 2 }, { "super59.bass", 4 },
+                           { "super59.middle", 8 }, { "super59.treble", 5 }, { "super59.presence", 4 } } },
+};
+
+static void apply (SkunkProcessor& p, const Setting& s)
+{
+    setParam (p, "amp", (float) s.amp);
+    for (auto& [id, v] : s.values) setParam (p, id, v);
+}
+
+static void snapshot (Component& c, const File& png)
+{
+    auto img = c.createComponentSnapshot (c.getLocalBounds(), true, 2.0f);
+    png.deleteFile();
+    FileOutputStream os (png);
+    PNGImageFormat().writeImageToStream (img, os);
+    std::printf ("screenshot -> %s\n", png.getFileName().toRawUTF8());
+}
+
 int main (int argc, char** argv)
 {
     ScopedJuceInitialiser_GUI init;
-    if (argc < 3) { std::puts ("usage: skunk_host_test in.f32 outPrefix [editor.png]"); return 1; }
-    auto input = readF32 (File::getCurrentWorkingDirectory().getChildFile (argv[1]));
-
+    if (argc < 3) { std::puts ("usage: skunk_host_test in.f32 outPrefix [screenshotPrefix]"); return 1; }
+    const auto cwd = File::getCurrentWorkingDirectory();
+    auto input = readF32 (cwd.getChildFile (argv[1]));
     const double fs = 48000; const int bs = 512;
-    SkunkProcessor proc;
-    proc.setPlayConfigDetails (1, 2, fs, bs);
-    proc.prepareToPlay (fs, bs);
-    std::printf ("latency: %d samples\n", proc.getLatencySamples());
+    int failures = 0;
+    auto check = [&] (bool ok, const char* what) { std::printf ("  [%s] %s\n", ok ? "ok" : "FAIL", what); if (! ok) ++failures; };
 
-    const auto& presets = proc.getAmpInfo()[0].presets;
-    for (int pi = 0; pi < (int) presets.size(); ++pi)
+    // Start from a clean data folder so the test doesn't depend on earlier runs.
+    SkunkProcessor::getDataFolder().getChildFile ("LastSession.xml").deleteFile();
+    SkunkProcessor::getPresetFolder().deleteRecursively();
+
+    auto proc = std::make_unique<SkunkProcessor>();
+    proc->setPlayConfigDetails (1, 2, fs, bs);
+    proc->prepareToPlay (fs, bs);
+    std::printf ("latency: %d samples\n", proc->getLatencySamples());
+
+    // ---- every amp ----
+    for (auto& s : kSettings)
     {
-        proc.applyPreset (0, pi);
-        proc.prepareToPlay (fs, bs); // fresh state
-        std::vector<float> out;
-        AudioBuffer<float> buf (2, bs); MidiBuffer midi;
-        float peak = 0;
-        for (size_t s = 0; s < input.size(); s += bs)
-        {
-            const int n = (int) std::min<size_t> (bs, input.size() - s);
-            buf.setSize (2, n, false, false, true);
-            buf.clear();
-            buf.copyFrom (0, 0, input.data() + s, n);
-            proc.processBlock (buf, midi);
-            for (int i = 0; i < n; ++i)
-            {
-                const float x = buf.getSample (0, i);
-                if (! std::isfinite (x)) { std::puts ("NaN!"); return 2; }
-                if (x != buf.getSample (1, i)) { std::puts ("L/R mismatch"); return 3; }
-                peak = jmax (peak, std::abs (x));
-                out.push_back (x);
-            }
-        }
-        auto name = String (presets[(size_t) pi].name).removeCharacters (" ").toLowerCase();
-        File f = File::getCurrentWorkingDirectory().getChildFile (String (argv[2]) + name + ".f32");
-        f.replaceWithData (out.data(), out.size() * sizeof (float));
-        std::printf ("%-14s peak %.3f -> %s\n", presets[(size_t) pi].name.c_str(), peak, f.getFileName().toRawUTF8());
+        apply (*proc, s);
+        proc->prepareToPlay (fs, bs);
+        auto out = render (*proc, input, bs);
+        float peak = 0; for (auto x : out) peak = jmax (peak, std::abs (x));
+        const auto& info = proc->getAmpInfo()[(size_t) s.amp];
+        cwd.getChildFile (String (argv[2]) + info.id + "_" + String (s.name).removeCharacters (" ").toLowerCase() + ".f32")
+            .replaceWithData (out.data(), out.size() * sizeof (float));
+        std::printf ("%-12s %-10s rms %6.1f dB  peak %.3f\n", info.name.toRawUTF8(), s.name, rmsDb (out), peak);
     }
 
-    // State round-trip
-    MemoryBlock state; proc.getStateInformation (state);
-    proc.setStateInformation (state.getData(), (int) state.getSize());
-    std::printf ("state: %d bytes OK\n", (int) state.getSize());
+    // ---- amp switching every 0.25 s ----
+    {
+        proc->prepareToPlay (fs, bs);
+        int next = 0;
+        auto out = render (*proc, input, bs, [&] (size_t s)
+        {
+            if (s % (size_t) (fs * 0.25) < (size_t) bs) setParam (*proc, "amp", (float) (next++ % 3));
+        });
+        float maxJump = 0;
+        for (size_t i = 1; i < out.size(); ++i) maxJump = jmax (maxJump, std::abs (out[i] - out[i - 1]));
+        std::printf ("switching: %d switches, max sample jump %.3f\n", next, maxJump);
+        check (maxJump < 0.2f, "amp switching is click-free");
+    }
 
+    // ---- bypass: output must equal the input, delayed by the reported latency ----
+    {
+        apply (*proc, kSettings[2]);
+        setParam (*proc, "bypass", 1.0f);
+        proc->prepareToPlay (fs, bs);
+        auto out = render (*proc, input, bs);
+        const int lat = proc->getLatencySamples();
+        double err = 0;
+        for (size_t i = (size_t) fs; i < out.size(); ++i) err = jmax (err, (double) std::abs (out[i] - input[i - (size_t) lat]));
+        std::printf ("bypass: max difference from dry input %.2e\n", err);
+        check (err < 1e-6, "bypass outputs the untouched input (latency-aligned)");
+        check (proc->getBypassParameter() != nullptr, "bypass is exposed to the host as its bypass switch");
+        setParam (*proc, "bypass", 0.0f);
+    }
+
+    // ---- custom IR ----
+    {
+        File irWav = cwd.getChildFile ("test_4x12_ir.wav");
+        {
+            amp::Cabinet c; c.prepare (fs); c.setType (0);
+            AudioBuffer<float> ir (1, 4096);
+            for (int i = 0; i < 4096; ++i) ir.setSample (0, i, c.process (i == 0 ? 1.0f : 0.0f));
+            irWav.deleteFile();
+            WavAudioFormat wav;
+            std::unique_ptr<OutputStream> stream = std::make_unique<FileOutputStream> (irWav);
+            auto w = wav.createWriterFor (stream, AudioFormatWriterOptions().withSampleRate (fs).withNumChannels (1).withBitsPerSample (24));
+            w->writeFromAudioSampleBuffer (ir, 0, ir.getNumSamples());
+        }
+        apply (*proc, kSettings[1]);
+        setParam (*proc, "cab", 0.0f);
+        proc->prepareToPlay (fs, bs);
+        auto builtIn = render (*proc, input, bs);
+        proc->loadImpulseResponse (irWav);
+        std::vector<float> warm (input.begin(), input.begin() + 48000);
+        for (int k = 0; k < 20; ++k) { render (*proc, warm, bs); Thread::sleep (50); }
+        proc->prepareToPlay (fs, bs);
+        auto withIR = render (*proc, input, bs);
+        std::printf ("IR: built-in %.2f dB vs loaded IR %.2f dB\n", rmsDb (builtIn), rmsDb (withIR));
+        check (std::abs (rmsDb (builtIn) - rmsDb (withIR)) < 0.5, "loaded IR is level-matched");
+        setParam (*proc, "cab", 0.0f);
+    }
+
+    // ---- tuner + mute ----
+    std::vector<float> tone ((size_t) fs);
+    {
+        const double f = 110.0 * std::pow (2.0, 6.0 / 1200.0);
+        for (size_t i = 0; i < tone.size(); ++i)
+            for (int k = 1; k <= 8; ++k)
+                tone[i] += (float) (0.25 / k * std::exp (-(1.5 + k) * (double) i / fs) * std::sin (2 * MathConstants<double>::pi * k * f * (double) i / fs));
+        proc->tunerMute.store (true);
+        auto muted = render (*proc, tone, bs);
+        float mx = 0; for (auto x : muted) mx = jmax (mx, std::abs (x));
+        proc->tunerMute.store (false);
+        std::vector<float> tb (4096);
+        proc->readTunerSamples (tb.data(), 4096);
+        amp::PitchDetector det;
+        auto r = det.detect (tb.data(), 4096, proc->getTunerRate());
+        std::string n; int o; float c;
+        amp::PitchDetector::noteFor (r.hz, 440.0f, n, o, c);
+        std::printf ("tuner: played A2 +6.0c -> %s%d %+.1f cents\n", n.c_str(), o, c);
+        check (n == "A" && o == 2 && std::abs (c - 6.0f) < 1.0f, "tuner reads the note within 1 cent");
+        check (mx == 0.0f, "tuner mute silences the output");
+    }
+
+    // ---- user presets ----
+    {
+        apply (*proc, kSettings[4]); // Lead 22/03, 80s lead
+        check (proc->savePreset ("My 80s Lead"), "save preset");
+        apply (*proc, kSettings[5]); // switch to Super 59
+        setParam (*proc, "lead2203.preamp", 2.0f);
+        check (proc->getPresetNames().contains ("My 80s Lead"), "preset appears in the list");
+        check (proc->loadPreset ("My 80s Lead"), "load preset");
+        check ((int) getParam (*proc, "amp") == 1 && std::abs (getParam (*proc, "lead2203.preamp") - 9.0f) < 0.01f,
+               "preset restores amp choice and knob values");
+        check (proc->getCurrentPresetName() == "My 80s Lead", "current preset name is shown");
+        proc->savePreset ("Temp");
+        check (proc->deletePreset ("Temp") && ! proc->getPresetNames().contains ("Temp"), "delete preset");
+    }
+
+    // ---- last session: settings survive closing and reopening ----
+    {
+        apply (*proc, kSettings[6]); // Super 59 dimed
+        setParam (*proc, "output", -7.5f);
+        setParam (*proc, "gate", -55.0f);
+        proc->releaseResources();
+        proc.reset(); // closing the plugin / app saves the session
+        proc = std::make_unique<SkunkProcessor>();
+        check ((int) getParam (*proc, "amp") == 2 && std::abs (getParam (*proc, "super59.vol1") - 10.0f) < 0.01f
+                   && std::abs (getParam (*proc, "output") + 7.5f) < 0.05f && std::abs (getParam (*proc, "gate") + 55.0f) < 0.05f,
+               "reopening restores the previous settings");
+        proc->setPlayConfigDetails (1, 2, fs, bs);
+        proc->prepareToPlay (fs, bs);
+    }
+
+    // ---- screenshots ----
     if (argc > 3)
     {
-        proc.applyPreset (0, 2);
-        std::unique_ptr<AudioProcessorEditor> ed (proc.createEditor());
+        for (int a = 0; a < 3; ++a)
+        {
+            apply (*proc, kSettings[a == 0 ? 1 : (a == 1 ? 3 : 5)]);
+            setParam (*proc, "gate", -60.0f);
+            if (a == 1) proc->loadPreset ("My 80s Lead");
+            std::unique_ptr<AudioProcessorEditor> ed (proc->createEditor());
+            ed->setVisible (true);
+            snapshot (*ed, cwd.getChildFile (String (argv[3]) + proc->getAmpInfo()[(size_t) a].id + ".png"));
+        }
+        // tuner page
+        render (*proc, tone, bs);
+        std::unique_ptr<AudioProcessorEditor> ed (proc->createEditor());
         ed->setVisible (true);
-        auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f);
-        File png = File::getCurrentWorkingDirectory().getChildFile (argv[3]);
-        png.deleteFile();
-        FileOutputStream os (png);
-        PNGImageFormat().writeImageToStream (img, os);
-        std::printf ("editor %dx%d -> %s\n", ed->getWidth(), ed->getHeight(), argv[3]);
-        ed.reset();
+        for (auto* c : ed->getChildren())
+            if (auto* b = dynamic_cast<TextButton*> (c); b != nullptr && b->getButtonText() == "TUNER")
+            { b->setToggleState (true, sendNotificationSync); b->onClick(); }
+        for (auto* c : ed->getChildren())
+            if (auto* t = dynamic_cast<TunerView*> (c)) t->update();
+        snapshot (*ed, cwd.getChildFile (String (argv[3]) + "tunerpage.png"));
+        proc->tunerMute.store (false);
     }
-    proc.releaseResources();
-    return 0;
+
+    proc->releaseResources();
+    std::printf ("\n%s (%d failure%s)\n", failures == 0 ? "ALL PASSED" : "FAILURES", failures, failures == 1 ? "" : "s");
+    return failures == 0 ? 0 : 1;
 }

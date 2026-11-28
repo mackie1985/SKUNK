@@ -1,6 +1,7 @@
 #pragma once
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "PluginProcessor.h"
+#include "dsp/PitchDetector.h"
 
 // Knob / combo styling: "amp" knobs are black with a silver cap (on the amp
 // face), "rack" knobs are dark with a red value arc (global section).
@@ -36,7 +37,6 @@ public:
     ~AmpPanel() override;
     void paint (juce::Graphics&) override;
     void resized() override;
-    void setLampLevel (float v) { lamp = v; repaint (lampArea); }
 private:
     struct Knob
     {
@@ -50,10 +50,33 @@ private:
         std::unique_ptr<SegmentedChoice> seg;
     };
     juce::String title, subtitle;
+    amp::PanelTheme theme;
     std::vector<Knob> knobs;
     std::vector<Switch> switches;
-    juce::Rectangle<int> face, lampArea;
-    float lamp = 0.0f;
+    juce::Rectangle<int> face;
+    juce::TextButton bypassBtn { "BYPASS" };
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> bypassAtt;
+};
+
+// Chromatic tuner shown over the amp panel.
+class TunerView : public juce::Component
+{
+public:
+    explicit TunerView (SkunkProcessor&);
+    void update();                  // call ~15x per second while visible
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    bool muteWanted() const { return muteBtn.getToggleState(); }
+private:
+    SkunkProcessor& proc;
+    amp::PitchDetector detector;
+    std::vector<float> buf;
+    float a4 = 440.0f, cents = 0.0f, hz = 0.0f;
+    std::string note; int octave = 0;
+    int silentFrames = 100;
+    juce::TextButton minus { "-" }, plus { "+" };
+    juce::ToggleButton muteBtn { "Mute output" };
+    juce::Rectangle<int> refArea;
 };
 
 class SkunkEditor : public juce::AudioProcessorEditor, private juce::Timer
@@ -72,6 +95,17 @@ private:
     int shownAmp = -1;
 
     juce::ComboBox ampBox, presetBox, cabBox;
+    juce::TextButton ampTab { "AMP" }, tunerTab { "TUNER" }, irBtn { "Load IR..." };
+    juce::TextButton saveBtn { "Save" }, deleteBtn { "Delete" };
+    void refreshPresetList();
+    void savePresetDialog();
+    void deletePresetDialog();
+    void setRackVisible (bool);
+    std::unique_ptr<juce::FileChooser> chooser;
+    std::unique_ptr<TunerView> tuner;
+    int tick = 0;
+    juce::Rectangle<int> irNameArea;
+    void showTuner (bool);
     std::unique_ptr<AmpPanel> panel;
 
     juce::Slider inKnob, gateKnob, outKnob;

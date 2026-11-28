@@ -1,16 +1,44 @@
 # SKUNK
 
 SKUNK is a guitar amp simulator. It runs as a VST3, AU, or AAX plugin, or as a standalone app.
-You can swap amp models in and out. The first one is **Silver 25/55**, modelled after the 1987 Silver Jubilee (2555) head.
 
-- Three modes: Clean, Rhythm Clip and Lead, with the diode clipping that defines the Jubilee sound
-- Marshall-style tone stack built from the real component values (220k / 1M / 22k, 470p / 22n / 22n)
-- EL34 power amp with supply sag, presence control, and a 100W / 50W switch
-- 4x12 cabinet simulation, noise gate, output limiter
+![SKUNK with the Lead 22/03 amp](docs/lead2203.png)
+
+You can swap amp models in and out. It currently has three:
+
+| Amp | Modelled after | Controls |
+|---|---|---|
+| **Silver 25/55** | 1987 Silver Jubilee (2555) 100W | Presence, Bass, Middle, Treble, Output Master, Lead Master, Input Gain; Clean / Rhythm Clip / Lead; 100W / 50W |
+| **Lead 22/03** | 2203 (JCM800 era) 100W master volume | Presence, Bass, Middle, Treble, Master, Pre-Amp; High / Low input |
+| **Super 59** | 1959 Super Lead "plexi" 100W, no master volume | Presence, Bass, Middle, Treble, Volume I, Volume II; Normal / High Treble / Jumped |
+
+- **Silver 25/55:** diode clipping in Rhythm Clip and Lead, the core of the Jubilee sound
+- **Lead 22/03:** cold-clipper preamp stage and the 820R / 0.68uF cathode that gives the tight low end
+- **Super 59:** separate Normal and High Treble channel triodes, the 5000pF bright cap on Volume II, and channel jumping. Most of the drive comes from the power amp.
+- **All amps:** passive TMB tone stack calculated from each amp's real component values, EL34 power amp with supply sag
+- **Cabinet:** built-in 4x12 voicing, a line-out setting, or **your own impulse response** (WAV / AIFF / FLAC). IRs are level-matched to the built-in cab, and the file location is saved with your session.
+- **Tuner page:** switch between AMP and TUNER at the top right. Chromatic, accurate to about 1 cent (drop tunings included), A4 = 420–460 Hz, optional output mute while tuning
+- **Bypass:** sends your untouched input to the output (latency-aligned, click-free). DAWs use it as the plugin's own bypass switch
+- **Your own presets:** save, load and delete your settings by name
+- **Picks up where you left off:** a new SKUNK window or plugin instance opens with your last settings (a DAW project still restores its own saved settings)
+- Noise gate and output limiter
 - Runs 4x oversampled to reduce aliasing
-- Amp switching with a 30 ms crossfade. The panel, host automation and presets are generated from each amp's parameter list.
+- Amp switching with a 30 ms crossfade. The panel, its colours and host automation are generated from each amp's model class.
 
-> SKUNK is an independent project. It is not affiliated with or endorsed by Marshall Amplification. Amp names are used only to describe the sound being modelled.
+<table>
+  <tr>
+    <td><img src="docs/silver2555.png" alt="Silver 25/55"></td>
+    <td><img src="docs/super59.png" alt="Super 59"></td>
+    <td><img src="docs/tuner.png" alt="Tuner"></td>
+  </tr>
+  <tr>
+    <td align="center">Silver 25/55</td>
+    <td align="center">Super 59</td>
+    <td align="center">Tuner</td>
+  </tr>
+</table>
+
+> SKUNK is an independent project. It is not affiliated with or endorsed by Marshall Amplification. Original amp names and model numbers are used only to describe the sound being modelled.
 
 ## Building
 
@@ -53,6 +81,22 @@ for f in ~/Library/Audio/Plug-Ins/VST3/SKUNK.vst3 ~/Library/Audio/Plug-Ins/Compo
 done
 ```
 
+## Presets and saved settings
+
+Use **Save** next to the preset menu to store the current settings (amp, every knob, cabinet and IR) under a name, pick a name from the menu to load it, and **Delete** to remove the selected one. Presets are files you can back up or share:
+
+| OS | Folder |
+|---|---|
+| macOS | `~/Library/Application Support/SKUNK/Presets/` |
+| Windows | `%APPDATA%\SKUNK\Presets\` |
+| Linux | `~/.config/SKUNK/Presets/` |
+
+When you close SKUNK, the current settings are saved as `LastSession.xml` in the same `SKUNK` folder, and the next launch starts from them.
+
+## Using a custom IR
+
+Click **Load IR...** next to the Cabinet menu and choose a WAV, AIFF or FLAC file. SKUNK switches to **Custom IR**. Stereo files use the left channel, and the IR is resampled to the session rate. You can switch back to the built-in cab at any time; the loaded IR is remembered.
+
 ## Using the standalone app
 
 1. Open **Options → Audio/MIDI Settings** and choose your audio interface and the input your guitar is plugged into.
@@ -75,9 +119,13 @@ Source/
     AmpModel.h         Interface every amp implements
     AmpRegistry.cpp    List of available amps
     JubileeModel.*     Silver 25/55
-  dsp/               Shared building blocks: filters (matched to the Web Audio API), dynamics, cabinet
+    Lead2203Model.*    Lead 22/03
+    Super59Model.*     Super 59
+  dsp/               Shared building blocks: filters (matched to the Web Audio API), dynamics,
+                     tube transfer curves, tone stack, cabinet
   PluginProcessor.*  Signal chain, parameters, amp switching
   PluginEditor.*     UI; the panel is built from the selected amp's parameters
+docs/                Screenshots used in this README
 Resources/
   icon.png             App/plugin icon (1024x1024). Replace it to change the icon.
   icon_sources.html    SVG sources of the icon designs
@@ -87,7 +135,8 @@ tests/
 ```
 
 Signal chain:
-`input (summed to mono) → input gain → noise gate → 4x upsample → amp model → downsample → cabinet → output gain → limiter → L/R`
+`input (summed to mono) → input gain → noise gate → 4x upsample → amp model → downsample → cabinet or IR → output gain → limiter → L/R`
+(the tuner listens to the raw input)
 
 ## Adding an amp
 
@@ -118,7 +167,7 @@ private:
 2. Add it to the **end** of the list in `AmpRegistry.cpp`. Saved sessions store the amp by its position in this list, so don't insert new amps in the middle.
 3. Add the `.cpp` file to `AMP_SOURCES` in `CMakeLists.txt`.
 
-The amp selector, control panel, host automation and presets (if you implement `presets()`) are created automatically. Cabinet voicings live in `dsp/Cabinet.h`.
+The amp selector, control panel, host automation and panel colours (`theme()`) are created automatically. Shared tube curves are in `dsp/TubeMath.h`, and the tone stack (with component values per amp) is in `dsp/ToneStack.h`. Cabinet voicings live in `dsp/Cabinet.h`.
 
 Once SKUNK is released, only add parameters. Don't rename or remove existing parameter IDs, or saved DAW sessions will break.
 
@@ -129,7 +178,11 @@ Once SKUNK is released, only add parameters. Don't rename or remove existing par
 cmake -B build-test -DSKUNK_TESTS_ONLY=ON && cmake --build build-test
 ./build-test/amp_render_test in.f32 out.f32 0 mode=2 gain=8 cab=0
 
-# Full plugin: renders every preset and saves an editor screenshot
+# Tuner accuracy (no JUCE)
+g++ -O2 -std=c++17 tests/pitch_test.cpp -o pitch_test && ./pitch_test
+
+# Full plugin: renders every amp and checks amp switching, bypass, IR loading, the tuner,
+# user presets and last-session restore; saves screenshots
 cmake -B build -DSKUNK_HOST_TEST=ON && cmake --build build --target skunk_host_test
 ./build/skunk_host_test in.f32 out_ editor.png
 ```

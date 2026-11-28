@@ -17,6 +17,8 @@ set(AAX_SDK_PATH "" CACHE PATH "Avid AAX SDK folder (enables the AAX format)")
 set(AMP_SOURCES
     Source/amps/AmpRegistry.cpp
     Source/amps/JubileeModel.cpp
+    Source/amps/Lead2203Model.cpp
+    Source/amps/Super59Model.cpp
 )
 
 add_executable(amp_render_test tests/render_test.cpp ${AMP_SOURCES})
