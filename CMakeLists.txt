@@ -1,12 +1,13 @@
 cmake_minimum_required(VERSION 3.22)
+
+# Must be set before project(): otherwise macOS builds only run on the
+# macOS version of the build machine (e.g. "requires macOS 26.0").
+set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS version")
+set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "Universal binary")
 project(Skunk VERSION 0.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
-if(APPLE)
-    set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "")
-    set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "")
-endif()
 
 option(SKUNK_TESTS_ONLY "Only build the JUCE-free offline render test" OFF)
 set(JUCE_PATH    "" CACHE PATH "Local JUCE checkout (otherwise JUCE is downloaded)")
