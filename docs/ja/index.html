@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SKUNK – 無料のギターアンプシミュレーター（VST3 / AU / スタンドアロン）｜オープンソース</title>
+<meta name="description" content="SKUNK は Mac・Windows・Linux で使える無料・オープンソースのギターアンプシミュレーター。真空管とソリッドステートのアンプ7台、キャビネット、IR読み込み、ノイズゲート、チューナーを搭載。VST3 / AU / スタンドアロン。">
+<link rel="canonical" href="https://mackie1985.github.io/SKUNK/ja/">
+<link rel="alternate" hreflang="en" href="https://mackie1985.github.io/SKUNK/">
+<link rel="alternate" hreflang="ja" href="https://mackie1985.github.io/SKUNK/ja/">
+<link rel="alternate" hreflang="x-default" href="https://mackie1985.github.io/SKUNK/">
+<link rel="icon" href="../img/favicon.png">
+<link rel="apple-touch-icon" href="../img/icon-180.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="SKUNK">
+<meta property="og:title" content="SKUNK – 無料のギターアンプシミュレーター（VST3 / AU / スタンドアロン）｜オープンソース">
+<meta property="og:description" content="SKUNK は Mac・Windows・Linux で使える無料・オープンソースのギターアンプシミュレーター。真空管とソリッドステートのアンプ7台、キャビネット、IR読み込み、ノイズゲート、チューナーを搭載。VST3 / AU / スタンドアロン。">
+<meta property="og:url" content="https://mackie1985.github.io/SKUNK/ja/">
+<meta property="og:image" content="https://mackie1985.github.io/SKUNK/img/og.jpg">
+<meta property="og:locale" content="ja_JP">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:site" content="@SKUNKAUDIO">
+<script type="application/ld+json">[{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "SKUNK", "alternateName": "SKUNK Amp Simulator", "applicationCategory": "MultimediaApplication", "applicationSubCategory": "Guitar amp simulator (audio plug-in)", "operatingSystem": "macOS 11+, Windows 10/11, Linux", "description": "SKUNK は Mac・Windows・Linux で使える無料・オープンソースのギターアンプシミュレーター。真空管とソリッドステートのアンプ7台、キャビネット、IR読み込み、ノイズゲート、チューナーを搭載。VST3 / AU / スタンドアロン。", "url": "https://mackie1985.github.io/SKUNK/ja/", "downloadUrl": "https://github.com/mackie1985/SKUNK/releases/latest", "image": "https://mackie1985.github.io/SKUNK/img/og.jpg", "screenshot": ["https://mackie1985.github.io/SKUNK/img/black65.jpg", "https://mackie1985.github.io/SKUNK/img/chime30.jpg", "https://mackie1985.github.io/SKUNK/img/super59.jpg", "https://mackie1985.github.io/SKUNK/img/crystal120.jpg", "https://mackie1985.github.io/SKUNK/img/lead2203.jpg", "https://mackie1985.github.io/SKUNK/img/silver2555.jpg", "https://mackie1985.github.io/SKUNK/img/hot100.jpg"], "license": "https://www.gnu.org/licenses/agpl-3.0.html", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "author": {"@type": "Person", "name": "mackie1985", "url": "https://github.com/mackie1985"}, "sameAs": ["https://github.com/mackie1985/SKUNK", "https://x.com/SKUNKAUDIO"]}, {"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "本当に無料ですか？", "acceptedAnswer": {"@type": "Answer", "text": "はい。SKUNK は GNU AGPLv3 の自由なソフトウェアです。有料版、アカウント登録、ライセンスキーはありません。"}}, {"@type": "Question", "name": "どの DAW で使えますか？", "acceptedAnswer": {"@type": "Answer", "text": "VST3 プラグインが使える DAW（Cubase、Reaper、Studio One、Ableton Live、Bitwig、FL Studio など）と、Mac では Logic Pro や GarageBand などの AU 対応ソフトで使えます。Pro Tools 用の AAX 版は準備中です。"}}, {"@type": "Question", "name": "オーディオインターフェースは必要ですか？", "acceptedAnswer": {"@type": "Answer", "text": "弾きながら使うなら必要です。ギターをインターフェースの楽器用入力（Hi-Z）につないで、SKUNK のオーディオ設定で選んでください。"}}, {"@type": "Question", "name": "誰が作ったのですか？", "acceptedAnswer": {"@type": "Answer", "text": "ギタリストの mackie1985 です。ただしコードは1行も書いていません。機能の注文と、全ビルドを弾いて確かめるテストだけを繰り返し、コードはすべて Claude（Anthropic）が書きました。"}}]}]</script>
+<style>
+:root{--bg:#141317;--panel:#1d1c21;--line:#2c2a31;--ink:#efede7;--mute:#a8a6ae;--acc:#e9d9a8;--acc2:#c9a85a}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP",Meiryo,sans-serif}
+a{color:var(--acc)}img{max-width:100%;height:auto;display:block}
+.wrap{max-width:1120px;margin:0 auto;padding:0 24px}
+header.top{display:flex;justify-content:space-between;align-items:center;padding:18px 0}
+header.top img{height:40px;width:auto}header.top nav a{margin-left:20px;color:var(--mute);text-decoration:none;font-size:15px}header.top nav a:hover{color:var(--ink)}
+.hero{padding:56px 0 40px;text-align:center}
+.hero h1{font-size:clamp(30px,5vw,52px);line-height:1.15;margin:0 0 16px;letter-spacing:-.02em}
+.hero p.sub{font-size:19px;color:var(--mute);max-width:720px;margin:0 auto 32px}
+.dl{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+.btn{display:inline-block;padding:13px 22px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);text-decoration:none;font-weight:600}
+.btn.primary{background:var(--acc);color:#1a1814;border-color:var(--acc)}.btn:hover{filter:brightness(1.08)}
+.note{color:var(--mute);font-size:14px;margin-top:14px}
+.hero-shot{margin:40px auto 0;border-radius:14px;overflow:hidden;border:1px solid var(--line);box-shadow:0 30px 80px rgba(0,0,0,.5)}
+section{padding:56px 0;border-top:1px solid var(--line)}
+section h2{font-size:30px;margin:0 0 10px;letter-spacing:-.01em}section>.wrap>p.lead{color:var(--mute);max-width:720px;margin:0 0 28px}
+.amps{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:22px}
+.amp{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}.amp h3{margin:14px 16px 4px;font-size:19px}.amp p{margin:0 16px 18px;color:var(--mute);font-size:15px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:18px}
+.f{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px 20px}.f h3{margin:0 0 6px;font-size:17px;color:var(--acc)}.f p{margin:0;color:var(--mute);font-size:15px}
+code{background:#2a2830;padding:1px 6px;border-radius:5px}
+details{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 18px;margin-bottom:10px}summary{cursor:pointer;font-weight:600}details p{color:var(--mute);margin:10px 0 0}
+footer{border-top:1px solid var(--line);padding:32px 0 48px;color:var(--mute);font-size:14px}footer a{color:var(--mute);margin-right:16px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header class="top"><a href="../"><img src="../logo-dark.png" alt="SKUNK" width="200" height="40"></a>
+<nav><a href="#amps">7台のアンプ</a><a href="#install">インストール</a><a href="https://github.com/mackie1985/SKUNK">GitHub</a><a href="../" hreflang="en">English</a></nav></header>
+<div class="hero">
+<h1>SKUNK — 無料のギターアンプシミュレーター</h1>
+<p class="sub">名機をモデルにしたアンプ7台、キャビネット、IR読み込み、チューナー。VST3・AU・スタンドアロンで、Mac・Windows・Linux に対応。無料・オープンソース。</p>
+<div class="dl" id="dl">
+<a class="btn" data-os="mac" href="https://github.com/mackie1985/SKUNK/releases/latest/download/SKUNK-macOS.pkg">Mac 版をダウンロード</a>
+<a class="btn" data-os="win" href="https://github.com/mackie1985/SKUNK/releases/latest/download/SKUNK-Windows-Setup.exe">Windows 版をダウンロード</a>
+<a class="btn" data-os="linux" href="https://github.com/mackie1985/SKUNK/releases/latest/download/SKUNK-Linux.tar.gz">Linux 版をダウンロード</a>
+</div>
+<p class="note">macOS 11 以降（Apple Silicon / Intel）・Windows 10/11 64bit・Linux x86-64・アカウント登録やライセンスキーは不要<br><a href="https://github.com/mackie1985/SKUNK/releases">すべてのリリースとソースコード</a></p>
+<div class="hero-shot"><img src="../img/hot100.jpg" alt="SKUNK guitar amp simulator – Hot 100 amp" width="1400" height="687"></div>
+</div>
+</div>
+<section id="amps"><div class="wrap"><h2>7台のアンプ</h2><p class="lead">きらびやかなクリーンから現代的なハイゲインまで。それぞれ元になったアンプの回路を再現し、おなじみのつまみで操作できます。</p><div class="amps"><article class="amp"><img src="../img/black65.jpg" alt="SKUNK Black 65 amp panel" loading="lazy" width="1400" height="687"><h3>Black 65</h3><p>1965年のブラックフェイス Deluxe Reverb を元にした、きらびやかな60年代アメリカン・クリーン。スプリングリバーブとトレモロ付き。</p></article><article class="amp"><img src="../img/chime30.jpg" alt="SKUNK Chime 30 amp panel" loading="lazy" width="1400" height="687"><h3>Chime 30</h3><p>AC30（トップブースト）を元にした、EL84 のクラスAらしい鈴鳴りと、歪む寸前のザラつき。</p></article><article class="amp"><img src="../img/super59.jpg" alt="SKUNK Super 59 amp panel" loading="lazy" width="1400" height="687"><h3>Super 59</h3><p>1959年の Super Lead「プレキシ」を元にした、チャンネルをジャンパー接続できる英国100Wクランチ。</p></article><article class="amp"><img src="../img/crystal120.jpg" alt="SKUNK Crystal 120 amp panel" loading="lazy" width="1400" height="687"><h3>Crystal 120</h3><p>JC-120 スタイルの、透明感のあるソリッドステート・クリーン。ステレオコーラス、ビブラート、スプリングリバーブ付き。</p></article><article class="amp"><img src="../img/lead2203.jpg" alt="SKUNK Lead 22/03 amp panel" loading="lazy" width="1400" height="687"><h3>Lead 22/03</h3><p>JCM800 2203 を元にした80年代ロックの音。コールドクリッパーのプリアンプとマスターボリューム。</p></article><article class="amp"><img src="../img/silver2555.jpg" alt="SKUNK Silver 25/55 amp panel" loading="lazy" width="1400" height="687"><h3>Silver 25/55</h3><p>1987年の Silver Jubilee 2555 を元にした、ダイオードクリップのリードチャンネル。100W/50W 切り替え付き。</p></article><article class="amp"><img src="../img/hot100.jpg" alt="SKUNK Hot 100 amp panel" loading="lazy" width="1400" height="687"><h3>Hot 100</h3><p>SLO-100 を元にした、なめらかで濃いハイゲイン。クリーン／クランチ／オーバードライブの3チャンネル。</p></article></div></div></section>
+<section><div class="wrap"><h2>つないですぐ弾けるための機能</h2><div class="grid"><div class='f'><h3>実機の回路を再現</h3><p>実際の部品の値から作ったトーン回路、真空管らしい増幅段、4倍オーバーサンプリング。</p></div><div class='f'><h3>キャビネットと IR</h3><p>1x12・2x12・4x12 のキャビネットを内蔵。手持ちの IR（WAV）も読み込めます。</p></div><div class='f'><h3>チューナー</h3><p>専用ページの高精度クロマチックチューナー。ミュート付き。</p></div><div class='f'><h3>ノイズゲートとリミッター</h3><p>動作がわかる LED 付きのゲート、出力リミッター、入出力のクリップ表示。</p></div><div class='f'><h3>プリセット</h3><p>自分の音を保存でき、次回は最後に使ったプリセットで起動します。</p></div><div class='f'><h3>プラグインとアプリ</h3><p>DAW 用の VST3・AU プラグインと、単体で動くアプリ（Windows は ASIO 対応）。</p></div></div>
+<div class="hero-shot" style="max-width:860px"><img src="../img/tuner.jpg" alt="SKUNK チューナー" loading="lazy" width="1400" height="687"></div></div></section>
+<section id="install"><div class="wrap"><h2>インストール</h2><div class="grid"><div class='f'><h3>Mac</h3><p>ダウンロードした .pkg を開きます。初回だけ、右クリック →「開く」を選んでください（Apple の公証をまだ受けていないため）。アプリ版はマイクの使用を許可すると、ギターの音が入ります。</p></div><div class='f'><h3>Windows</h3><p>インストーラーを実行します。「Windows によって PC が保護されました」と出たら「詳細情報」→「実行」を押してください。</p></div><div class='f'><h3>Linux</h3><p>.tar.gz を展開して <code>./install.sh</code> を実行します。</p></div></div></div></section>
+<section id="faq"><div class="wrap"><h2>よくある質問</h2><details><summary>本当に無料ですか？</summary><p>はい。SKUNK は GNU AGPLv3 の自由なソフトウェアです。有料版、アカウント登録、ライセンスキーはありません。</p></details><details><summary>どの DAW で使えますか？</summary><p>VST3 プラグインが使える DAW（Cubase、Reaper、Studio One、Ableton Live、Bitwig、FL Studio など）と、Mac では Logic Pro や GarageBand などの AU 対応ソフトで使えます。Pro Tools 用の AAX 版は準備中です。</p></details><details><summary>オーディオインターフェースは必要ですか？</summary><p>弾きながら使うなら必要です。ギターをインターフェースの楽器用入力（Hi-Z）につないで、SKUNK のオーディオ設定で選んでください。</p></details><details><summary>誰が作ったのですか？</summary><p>ギタリストの mackie1985 です。ただしコードは1行も書いていません。機能の注文と、全ビルドを弾いて確かめるテストだけを繰り返し、コードはすべて Claude（Anthropic）が書きました。</p></details></div></section>
+<footer><div class="wrap">
+<p><a href="https://github.com/mackie1985/SKUNK">GitHub</a><a href="https://x.com/SKUNKAUDIO">X @SKUNKAUDIO</a><a href="https://github.com/mackie1985/SKUNK/blob/main/CODE_SIGNING_POLICY.md">コード署名ポリシー</a><a href="https://github.com/mackie1985/SKUNK/blob/main/LICENSE.md">ライセンス（AGPLv3）</a></p>
+<p>アンプメーカー名は各社の商標で、SKUNK が目指した音を説明するためだけに使っています。SKUNK はそれらのメーカーと関係がなく、承認も受けていません。</p><p>© 2026 mackie1985 · Skunk Audio</p>
+</div></footer>
+<script>
+(function(){var p=(navigator.userAgentData&&navigator.userAgentData.platform)||navigator.platform||navigator.userAgent;var os=/Mac/i.test(p)?"mac":/Win/i.test(p)?"win":/Linux/i.test(p)?"linux":"";
+if(!os)return;var b=document.querySelector('#dl [data-os="'+os+'"]');if(b){b.classList.add("primary");b.parentNode.insertBefore(b,b.parentNode.firstChild);}})();
+</script>
+</body>
+</html>

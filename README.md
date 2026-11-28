@@ -5,6 +5,8 @@
 
 SKUNK is a free, open-source guitar amp simulator. It runs as a VST3 or AU plugin (AAX for Pro Tools is on the way), or as a standalone app, on macOS, Windows and Linux.
 
+**Website:** [mackie1985.github.io/SKUNK](https://mackie1985.github.io/SKUNK/) · [日本語](https://mackie1985.github.io/SKUNK/ja/)
+
 **Download:** [⬇ macOS (.pkg)](https://github.com/mackie1985/SKUNK/releases/latest/download/SKUNK-macOS.pkg) · [⬇ Windows (Setup.exe)](https://github.com/mackie1985/SKUNK/releases/latest/download/SKUNK-Windows-Setup.exe) · [⬇ Linux (.tar.gz)](https://github.com/mackie1985/SKUNK/releases/latest/download/SKUNK-Linux.tar.gz) · [All releases](https://github.com/mackie1985/SKUNK/releases) · [Code signing policy](CODE_SIGNING_POLICY.md)
 
 [Install](#install) · [Support SKUNK](#support-skunk) · [𝕏 @SKUNKAUDIO](https://x.com/SKUNKAUDIO)
@@ -206,7 +208,7 @@ Source/
                      tube transfer curves, tone stack, cabinets, spring reverb, tremolo, chorus delay
   PluginProcessor.*  Signal chain, parameters, amp switching
   PluginEditor.*     UI; the panel is built from the selected amp's parameters
-docs/                Screenshots used in this README
+docs/                Website (GitHub Pages: index.html, ja/, img/) and README screenshots
 licenses/            Licence texts of third-party components (see THIRD_PARTY_NOTICES.md)
 .github/workflows/   build.yml (every push), release.yml (tags: publishes a GitHub Release)
 .github/FUNDING.yml  Sponsor button settings (not active yet)
