@@ -76,6 +76,12 @@ static const std::vector<Setting> kSettings {
     { 6, "Lead",         { { "cab", 3 }, { "hot100.preamp", 7 }, { "hot100.ch", 2 }, { "hot100.master", 5 }, { "hot100.middle", 7 }, { "hot100.presence", 6 } } },
     { 3, "Clean Chorus", { { "cab", 2 }, { "crystal120.volume", 4.5f }, { "crystal120.effect", 1 }, { "crystal120.reverb", 3 }, { "crystal120.bright", 1 } } },
     { 3, "Vibrato",      { { "cab", 2 }, { "crystal120.volume", 4.5f }, { "crystal120.effect", 2 }, { "crystal120.speed", 5 }, { "crystal120.depth", 6 } } },
+    { 7, "Modern",       { { "cab", 3 }, { "dual100.gain", 7 }, { "dual100.mode", 1 } } },
+    { 7, "Vintage Tube", { { "cab", 3 }, { "dual100.gain", 6 }, { "dual100.mode", 0 }, { "dual100.rect", 1 }, { "dual100.mid", 6 } } },
+    { 8, "Bass Clean",   { { "cab", 4 }, { "bass300.gain", 3.5f } } },
+    { 8, "Bass Grind",   { { "cab", 4 }, { "bass300.gain", 8 }, { "bass300.ultralo", 1 }, { "bass300.master", 4 } } },
+    { 9, "DI Clean",     { { "cab", 6 }, { "rackdi.drive", 3 } } },
+    { 9, "DI Grit",      { { "cab", 6 }, { "rackdi.drive", 8 }, { "rackdi.presence", 6 }, { "rackdi.mid", 6 } } },
 };
 
 static void apply (SkunkProcessor& p, const Setting& s)
@@ -128,6 +134,18 @@ int main (int argc, char** argv)
         cwd.getChildFile (base + ".f32").replaceWithData (out.data(), out.size() * sizeof (float));
         cwd.getChildFile (base + "_R.f32").replaceWithData (lastRight.data(), lastRight.size() * sizeof (float));
         std::printf ("%-12s %-10s rms %6.1f dB  peak %.3f\n", info.name.toRawUTF8(), s.name, rmsDb (out), peak);
+    }
+
+    // ---- the bass amp keeps the low E of a bass (41 Hz) ----
+    {
+        std::vector<float> lowE ((size_t) fs * 2);
+        for (size_t i = 0; i < lowE.size(); ++i) lowE[i] = 0.15f * (float) std::sin (2.0 * MathConstants<double>::pi * 41.2 * (double) i / fs);
+        apply (*proc, kSettings[18]); proc->prepareToPlay (fs, bs);
+        const auto bassOut = render (*proc, lowE, bs);
+        apply (*proc, kSettings[12]); proc->prepareToPlay (fs, bs);  // Hot 100 crunch on the 4x12
+        const auto gtrOut = render (*proc, lowE, bs);
+        std::printf ("41 Hz: Bass 300 %.1f dB, Hot 100 %.1f dB\n", rmsDb (bassOut), rmsDb (gtrOut));
+        check (rmsDb (bassOut) > rmsDb (gtrOut) + 6.0, "Bass 300 on the 8x10 passes a bass's low E");
     }
 
     // ---- amp switching every 0.25 s ----
@@ -358,6 +376,12 @@ int main (int argc, char** argv)
                    && std::abs (getParam (*proc, "lead2203.preamp") - 7.0f) < 0.01f,
                "presets saved in the old menu order load the same amp and cab");
         proc->deletePreset ("Old Order");
+        // a v1.2 preset (layout 3) with "Custom IR" (then cab 4) keeps Custom IR after the 8x10 was added
+        SkunkProcessor::getPresetFolder().getChildFile ("Layout3.skunkpreset").replaceWithText (
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Skunk layout=\"3\"><PARAM id=\"amp\" value=\"6.0\"/><PARAM id=\"cab\" value=\"4.0\"/></Skunk>");
+        check (proc->loadPreset ("Layout3") && (int) getParam (*proc, "amp") == 6 && (int) getParam (*proc, "cab") == amp::Cab::CustomIR,
+               "v1.2 presets keep their cabinet after the 8x10 was added");
+        proc->deletePreset ("Layout3");
         proc->savePreset ("Temp");
         check (proc->deletePreset ("Temp") && ! proc->getPresetNames().contains ("Temp"), "delete preset");
     }
@@ -388,7 +412,7 @@ int main (int argc, char** argv)
     // ---- screenshots ----
     if (argc > 3)
     {
-        const int shotSetting[] = { 7, 9, 5, 14, 3, 1, 13 }; // per amp, in menu order
+        const int shotSetting[] = { 7, 9, 5, 14, 3, 1, 13, 16, 18, 20 }; // per amp, in menu order
         for (int a = 0; a < (int) proc->getAmpInfo().size(); ++a)
         {
             apply (*proc, kSettings[(size_t) shotSetting[a]]);
@@ -441,6 +465,18 @@ int main (int argc, char** argv)
             if (auto* b = dynamic_cast<TextButton*> (c); b != nullptr && b->getButtonText() == "STOMP")
             { b->setToggleState (true, sendNotificationSync); b->onClick(); }
         snapshot (*ed4, cwd.getChildFile (String (argv[3]) + "stomppage2.png"));
+        ed4.reset();
+        setParam (*proc, "slot1.type", (float) amp::PedalType::Fet);
+        setParam (*proc, "slot1.on", 1.0f);
+        setParam (*proc, "slot1.ratio", 4.0f);
+        setParam (*proc, "slot2.type", (float) amp::PedalType::OD);
+        std::unique_ptr<AudioProcessorEditor> ed5 (proc->createEditor());
+        ed5->setVisible (true);
+        for (auto* c : ed5->getChildren())
+            if (auto* b = dynamic_cast<TextButton*> (c); b != nullptr && b->getButtonText() == "STOMP")
+            { b->setToggleState (true, sendNotificationSync); b->onClick(); }
+        snapshot (*ed5, cwd.getChildFile (String (argv[3]) + "stomppage3.png"));
+        setParam (*proc, "slot1.ratio", 0.0f);
         for (int sl = 1; sl <= 4; ++sl) { setParam (*proc, "slot" + String (sl) + ".type", 0.0f); setParam (*proc, "slot" + String (sl) + ".on", 1.0f); }
     }
 
@@ -454,7 +490,8 @@ int main (int argc, char** argv)
         auto place = [&] (int sl, int type)
         {
             const auto& d = pedalDefs()[(size_t) type - 1];
-            for (int k = 0; k < 3; ++k) setParam (*proc, "slot" + String (sl) + ".k" + String (k + 1), k < (int) d.knobs.size() ? d.knobs[(size_t) k].def : 5.0f);
+            for (int k = 0; k < SkunkProcessor::kPedalKnobs; ++k) setParam (*proc, "slot" + String (sl) + ".k" + String (k + 1), k < (int) d.knobs.size() ? d.knobs[(size_t) k].def : 5.0f);
+            setParam (*proc, "slot" + String (sl) + ".ratio", 0.0f);
             setParam (*proc, "slot" + String (sl) + ".type", (float) type);
         };
         auto boardRender = [&] (std::initializer_list<int> types)
@@ -476,6 +513,26 @@ int main (int argc, char** argv)
         check (allChange && allFinite, "each pedal changes the sound (no NaN/inf)");
         auto tsDs = boardRender ({ amp::PedalType::OD, amp::PedalType::Dist });
         auto dsTs = boardRender ({ amp::PedalType::Dist, amp::PedalType::OD });
+        // FET 76: "ALL" compresses harder than 4:1 (smaller level swings), both stay near bypass level
+        auto crest = [] (const std::vector<float>& x)
+        {
+            std::vector<double> blk; double e = 0; int c = 0;
+            for (auto v : x) { e += (double) v * v; if (++c == 2400) { blk.push_back (10.0 * std::log10 (e / c + 1e-12)); e = 0; c = 0; } }
+            // spread between loud (90th percentile) and soft (10th percentile) passages
+            std::vector<double> act; for (auto b : blk) if (b > -60) act.push_back (b);
+            if (act.size() < 10) return 0.0;
+            std::sort (act.begin(), act.end());
+            return act[act.size() * 9 / 10] - act[act.size() / 10];
+        };
+        auto fet4 = boardRender ({ amp::PedalType::Fet });
+        setParam (*proc, "slot1.ratio", 4.0f); proc->prepareToPlay (fs, bs);
+        auto fetAll = render (*proc, input, bs);
+        std::printf ("FET 76: level 4:1 %+.1f dB, ALL %+.1f dB; swing %.1f / %.1f dB (empty %.1f)\n",
+                     rmsDb (fet4) - rmsDb (empty), rmsDb (fetAll) - rmsDb (empty), crest (fet4), crest (fetAll), crest (empty));
+        check (proc->getSlotGainReduction (0) >= 0.0f && proc->getSlotOutputDb (0) > -60.0f && proc->getSlotOutputDb (0) < 0.0f,
+               "FET 76 meter readings (gain reduction, output level) are available");
+        check (crest (fetAll) < crest (fet4) && crest (fet4) < crest (empty) && finite (fetAll), "FET 76 ratio ALL compresses harder than 4:1");
+        check (std::abs (rmsDb (fet4) - rmsDb (empty)) < 3.0 && std::abs (rmsDb (fetAll) - rmsDb (empty)) < 6.0, "FET 76 at default knobs is near bypass level");
         check (lrDiff (tsDs, dsTs) > 0.01, "pedal order matters (808 -> Orange One differs from the reverse)");
         auto four = boardRender ({ amp::PedalType::Comp, amp::PedalType::OD, amp::PedalType::Boost, amp::PedalType::Dist });
         check (finite (four) && rmsDb (four) > -60.0, "four pedals in a row work");
