@@ -9,11 +9,11 @@ SKUNK is a free, open-source guitar amp simulator. It runs as a VST3 or AU plugi
 
 **Download:** [⬇ macOS (.pkg)](https://github.com/mackie1985/SKUNK/releases/latest/download/SKUNK-macOS.pkg) · [⬇ Windows (Setup.exe)](https://github.com/mackie1985/SKUNK/releases/latest/download/SKUNK-Windows-Setup.exe) · [⬇ Linux (.tar.gz)](https://github.com/mackie1985/SKUNK/releases/latest/download/SKUNK-Linux.tar.gz) · [All releases](https://github.com/mackie1985/SKUNK/releases) · [Code signing policy](CODE_SIGNING_POLICY.md)
 
-[Install](#install) · [Support SKUNK](#support-skunk) · [𝕏 @SKUNKAUDIO](https://x.com/SKUNKAUDIO)
+[Install](#install) · [Support SKUNK](#support-skunk) · [Discussions](https://github.com/mackie1985/SKUNK/discussions) · [Report a bug](https://github.com/mackie1985/SKUNK/issues/new/choose) · [Contributing](CONTRIBUTING.md) · [𝕏 @SKUNKAUDIO](https://x.com/SKUNKAUDIO)
 
 ![SKUNK with the Lead 22/03 amp](docs/lead2203.png)
 
-You can swap amp models in and out. It currently has seven, listed by era (which also runs from clean to high gain):
+You can swap amp models in and out. It currently has ten: eight guitar amps, listed by era (which also runs from clean to high gain), a bass amp and a bass preamp / DI:
 
 | Amp | Modelled after | Controls |
 |---|---|---|
@@ -24,6 +24,9 @@ You can swap amp models in and out. It currently has seven, listed by era (which
 | **Lead 22/03** | 2203 (JCM800 era) 100W master volume | Presence, Bass, Middle, Treble, Master, Pre-Amp; High / Low input |
 | **Silver 25/55** | 1987 Silver Jubilee (2555) 100W | Presence, Bass, Middle, Treble, Output Master, Lead Master, Input Gain; Clean / Rhythm Clip / Lead; 100W / 50W |
 | **Hot 100** | SLO-100 Super Lead Overdrive | Presence, Bass, Middle, Treble, Master, Preamp; Clean / Crunch / Overdrive |
+| **Dual 100** | Early-90s Dual Rectifier, 100W | Gain, Treble, Mid, Bass, Presence, Master; Vintage / Modern; Diode / Tube rectifier |
+| **Bass 300** | Ampeg SVT style 300W bass head | Gain, Bass, Midrange, Treble, Master; Ultra Hi / Ultra Lo rocker switches; Frequency selector 220 / 450 / 800 / 1.6k / 3k |
+| **Rack DI** | SansAmp RBI style rackmount bass preamp / DI | Drive, Presence, Blend, Bass, Mid, Treble, Level |
 
 - **Black 65:** tone stack ahead of the volume control, 6V6 power amp with tube-rectifier sag, three-spring reverb tank and bias-style tremolo
 - **Chime 30:** Boost channel modelled on the Top Boost gain stage and treble/bass stack, four EL84s in class A with no negative feedback, CUT high-cut
@@ -32,15 +35,18 @@ You can swap amp models in and out. It currently has seven, listed by era (which
 - **Lead 22/03:** cold-clipper preamp stage and the 820R / 0.68uF cathode that gives the tight low end
 - **Silver 25/55:** diode clipping in Rhythm Clip and Lead, the core of the Jubilee sound
 - **Hot 100:** cascaded gain stages with a cold clipper; the channel switch changes how many stages are in the path
+- **Dual 100:** four cascaded gain stages into a post-gain tone stack and four 6L6s. Modern adds a gain stage, looser lows, scooped mids and more top end; the tube rectifier adds sag and bloom, the diode rectifier is tight and immediate
+- **Bass 300:** clean, round low end that growls when you turn up the Gain; six 6550s, active bass and treble, a midrange control with a 5-way frequency selector, Ultra Lo (deep lows up, mids scooped) and Ultra Hi (top end lift). It picks the **8x10 Bass** cabinet, and the tuner reads down to a 5-string's low B
+- **Rack DI:** a tube-amp emulation with its own speaker voicing, so it goes "direct to the desk" and picks **Line Out** (no cabinet). Drive sets the gain and grit, Presence the attack and upper harmonics, Blend mixes in the clean DI (at 0 only the clean signal and the EQ remain), and the active Bass (80 Hz), Mid (1 kHz) and Treble (3.2 kHz) cut or boost ±12 dB, flat at 12 o'clock
 - **Tube amps:** passive TMB tone stack calculated from each amp's real component values, EL34 power amp with supply sag
-- **Cabinet:** built-in 1x12 open back, 2x12 alnico, 2x12 clean (for Crystal 120) and 4x12 closed back voicings, with **mic placement** on the CAB page (two mics, dynamic / ribbon / condenser, position on the speaker, distance and blend) (each amp selects its natural cab when you pick it), a line-out setting, or **your own impulse response** (WAV / AIFF / FLAC). IRs are level-matched to the built-in cab, and the file location is saved with your session.
+- **Cabinet:** built-in 1x12 open back, 2x12 alnico, 2x12 clean (for Crystal 120), 4x12 closed back and 8x10 bass voicings, with **mic placement** on the CAB page (two mics, dynamic / ribbon / condenser, position on the speaker, distance and blend) (each amp selects its natural cab when you pick it), a line-out setting, or **your own impulse response** (WAV / AIFF / FLAC). IRs are level-matched to the built-in cab, and the file location is saved with your session.
 - **Tuner page:** switch between AMP and TUNER at the top right. Chromatic, accurate to about 1 cent (drop tunings included), A4 = 420–460 Hz, optional output mute while tuning
 - **Bypass:** sends your untouched input to the output (latency-aligned, click-free). DAWs use it as the plugin's own bypass switch
 - **Your own presets:** save, load and delete your settings by name
 - **Opens your last preset:** a new SKUNK window or plugin instance loads the preset you last loaded or saved (a DAW project still restores its own saved settings)
 - Noise gate with an LED (green = open, red = muting) and output limiter; IN/OUT level meters with clip LEDs (light red when the input or output hits full scale, hold for 2 seconds; click the meters to clear)
 - Runs 4x oversampled to reduce aliasing
-- Knobs follow each amp's hardware: gold-cap knurled knobs on the British stacks, a black skirt printed 1–10 with a silver disc on Black 65 (the number at the top is the setting), cream pointer knobs on Chime 30, black fluted knobs with grey inserts on Hot 100, silver-top ribbed knobs on Crystal 120
+- Knobs follow each amp's hardware: gold-cap knurled knobs on the British stacks, a black skirt printed 1–10 with a silver disc on Black 65 (the number at the top is the setting), cream pointer knobs on Chime 30, black fluted knobs with grey inserts on Hot 100, silver-top ribbed knobs on Crystal 120, chrome-cap knobs and diamond plate on Dual 100, black knobs, chrome trim and rocker Ultra switches on Bass 300, black pointer knobs and rack ears on Rack DI
 - Amp switching with a 30 ms crossfade. The panel, its colours and host automation are generated from each amp's model class.
 
 <table>
@@ -58,9 +64,16 @@ You can swap amp models in and out. It currently has seven, listed by era (which
     <td><img src="docs/tuner.png" alt="Tuner"></td>
   </tr>
   <tr><td align="center">Lead 22/03</td><td align="center">Silver 25/55</td><td align="center">Hot 100</td><td align="center">Tuner</td></tr>
+  <tr>
+    <td><img src="docs/dual100.png" alt="Dual 100"></td>
+    <td><img src="docs/bass300.png" alt="Bass 300"></td>
+    <td><img src="docs/rackdi.png" alt="Rack DI"></td>
+    <td><img src="docs/stomppage.png" alt="STOMP page"></td>
+  </tr>
+  <tr><td align="center">Dual 100</td><td align="center">Bass 300</td><td align="center">Rack DI</td><td align="center">STOMP</td></tr>
 </table>
 
-> SKUNK is an independent project. It is not affiliated with, sponsored or endorsed by Marshall, Fender, Vox, Roland, Soldano or any other amplifier or effects maker. All product names are trademarks of their respective owners and are used only to describe the sound each model is designed to resemble (see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)).
+> SKUNK is an independent project. It is not affiliated with, sponsored or endorsed by Marshall, Fender, Vox, Roland, Soldano, Mesa/Boogie, Ampeg, Tech 21, Universal Audio or any other amplifier or effects maker. All product names are trademarks of their respective owners and are used only to describe the sound each model is designed to resemble (see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)).
 
 ## Install
 
@@ -178,7 +191,7 @@ SKUNK remembers the preset you loaded or saved last (`LastPreset.txt` in the sam
 
 Open the **STOMP** tab to build a small pedal board in front of the amp: up to **4 pedals**, wired **left to right** into the amp.
 
-- **+ ADD PEDAL** in an empty slot picks a pedal; **<** / **>** move it earlier or later in the chain; **x** removes it.
+- **+ ADD PEDAL** in an empty slot picks a pedal (grouped into compressors and drives); **<** / **>** move it earlier or later in the chain; **x** removes it.
 - The **footswitch** turns a pedal on and off (click-free); the LED shows when it is on.
 - The same pedal can be used more than once (two drives stacked, for example).
 
@@ -189,8 +202,11 @@ Open the **STOMP** tab to build a small pedal board in front of the amp: up to *
 | **Green 808** | TS-808 style overdrive | Drive, Tone, Level |
 | **Silver Boost** | Xotic EP Booster style JFET boost | Boost; Normal / Bright |
 | **Orange One** | BOSS DS-1 style distortion | Level, Tone, Dist |
+| **FET 76** | UREI 1176LN style FET compressor | Input, Output, Attack, Release; Ratio 4 / 8 / 12 / 20 / ALL |
 
-Level / Volume / Output at 12 o'clock is about as loud as the pedal switched off (the Silver Boost is unity at 0 and up to about +20 dB). The board is empty by default, so presets saved earlier sound exactly as before.
+Level / Volume / Output at 12 o'clock is about as loud as the pedal switched off (the Silver Boost is unity at 0 and up to about +20 dB).
+
+**FET 76:** as on the original, the threshold is fixed: turn **Input** up for more compression and use **Output** for level. **Attack** (20 µs – 0.8 ms) and **Release** (50 ms – 1.1 s) are fastest at 10. **ALL** is the "all buttons in" trick: harder, grittier compression that pumps on peaks. The release slows down after long, deep compression, like the hardware. The **meter** buttons choose what the VU meter shows: **GR** (gain reduction: the needle rests at 0 and swings left), **+4** or **+8** (output level; +8 reads 4 dB lower for hot signals). The board is empty by default, so presets saved earlier sound exactly as before.
 
 ## Mic placement (CAB page)
 
@@ -237,6 +253,9 @@ Source/
     Black65Model.*     Black 65
     Chime30Model.*     Chime 30
     Hot100Model.*      Hot 100
+    Dual100Model.*     Dual 100
+    Bass300Model.*     Bass 300
+    RackDiModel.*      Rack DI
     Crystal120Model.*  Crystal 120 (stereo)
   dsp/               Shared building blocks: filters (matched to the Web Audio API), dynamics,
                      tube transfer curves, tone stack, cabinets, spring reverb, tremolo, chorus delay
