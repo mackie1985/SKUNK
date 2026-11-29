@@ -1,1 +1,9 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions, sounds and presets / 質問・音作り・プリセット共有
+    url: https://github.com/mackie1985/SKUNK/discussions
+    about: Ask questions and share your sounds in Discussions / Discussions で質問や音の共有をどうぞ
+  - name: Security problem / セキュリティの問題
+    url: https://github.com/mackie1985/SKUNK/security/advisories/new
+    about: Please report privately / 非公開で報告してください
 
