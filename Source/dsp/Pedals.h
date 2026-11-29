@@ -82,7 +82,7 @@ public:
     void update() override
     {
         threshDb = -14.0f - 3.2f * sensitivity;                      // -14 .. -46 dBFS
-        makeup = pedalmath::dB (0.55f * (-threshDb - 14.0f) + 3.0f);
+        makeup = pedalmath::dB (0.906f * (-threshDb - 14.0f) - 2.7f); // more squash = a bit louder, like the original (measured)
         outGain = pedalmath::dB ((output - 5.0f) * 3.6f) * kCal;
     }
     float process (float x) noexcept override

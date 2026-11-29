@@ -35,8 +35,13 @@ int main (int argc, char** argv)
         };
         // amp first, so the editor/cab logic sees the right amp
         for (int i = 1; i < tok.size(); ++i) if (tok[i].upToFirstOccurrenceOf ("=", false, false) == "amp") set ("amp", tok[i].fromFirstOccurrenceOf ("=", false, false).getFloatValue());
+        String page; // page=STOMP / CAB / TUNER: screenshot that page instead of the amp
         for (int i = 1; i < tok.size(); ++i)
-            set (tok[i].upToFirstOccurrenceOf ("=", false, false), tok[i].fromFirstOccurrenceOf ("=", false, false).getFloatValue());
+        {
+            const auto id = tok[i].upToFirstOccurrenceOf ("=", false, false);
+            if (id == "page") { page = tok[i].fromFirstOccurrenceOf ("=", false, false).toUpperCase(); continue; }
+            set (id, tok[i].fromFirstOccurrenceOf ("=", false, false).getFloatValue());
+        }
         proc->prepareToPlay (fs, bs);
 
         std::vector<float> L, R;
@@ -55,6 +60,10 @@ int main (int argc, char** argv)
 
         std::unique_ptr<AudioProcessorEditor> ed (proc->createEditor());
         ed->setVisible (true);
+        if (page.isNotEmpty())
+            for (auto* c : ed->getChildren())
+                if (auto* b = dynamic_cast<TextButton*> (c); b != nullptr && b->getButtonText() == page)
+                { b->setToggleState (true, sendNotificationSync); b->onClick(); }
         auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f);
         auto png = cwd.getChildFile (base + ".png"); png.deleteFile();
         FileOutputStream os (png); PNGImageFormat().writeImageToStream (img, os);
