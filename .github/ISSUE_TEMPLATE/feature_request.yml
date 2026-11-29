@@ -1,1 +1,28 @@
 
+name: Feature request / 機能の要望
+description: Suggest an amp, pedal, cabinet or improvement / アンプ・ペダル・キャビ・改善の提案
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Kind / 種類
+      options:
+        - New amp / アンプ
+        - New pedal / ペダル
+        - Cabinet or mic / キャビネット・マイク
+        - Usability / 使い勝手
+        - Other / その他
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea / 内容
+      description: For an amp or pedal, which hardware is it like and what do you use it for? / アンプやペダルなら、どの実機に近いものか、どんな用途か
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why would it help? / どう役立ちますか？
