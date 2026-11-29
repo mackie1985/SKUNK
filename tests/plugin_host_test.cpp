@@ -422,6 +422,26 @@ int main (int argc, char** argv)
         snapshot (*ed2, cwd.getChildFile (String (argv[3]) + "cabpage.png"));
     }
 
+    // ---- Delete works when the only preset is picked from "No preset" ----
+    {
+        for (auto& f : SkunkProcessor::getPresetFolder().findChildFiles (File::findFiles, false, "*.skunkpreset")) f.deleteFile();
+        proc->savePreset ("Only One");
+        proc->apvts.state.setProperty ("presetName", "", nullptr);   // e.g. after a reset: nothing loaded
+        std::unique_ptr<AudioProcessorEditor> ed (proc->createEditor());
+        ComboBox* box = nullptr; TextButton* del = nullptr;
+        for (auto* c : ed->getChildren())
+        {
+            if (auto* cb = dynamic_cast<ComboBox*> (c); cb != nullptr && cb->getTextWhenNothingSelected() == "No preset") box = cb;
+            if (auto* b = dynamic_cast<TextButton*> (c); b != nullptr && b->getButtonText() == "Delete") del = b;
+        }
+        const bool disabledBefore = del != nullptr && ! del->isEnabled();
+        if (box != nullptr) box->setSelectedId (1, sendNotificationSync);
+        const bool enabledAfter = del != nullptr && del->isEnabled();
+        check (box != nullptr && disabledBefore && enabledAfter, "Delete is available after picking the only preset");
+        ed.reset();
+        proc->deletePreset ("Only One");
+    }
+
     // ---- standalone "Reset to default state": factory defaults, last preset forgotten ----
     {
         setParam (*proc, "micA.position", 0.85f);

@@ -962,6 +962,7 @@ SkunkEditor::SkunkEditor (SkunkProcessor& p) : AudioProcessorEditor (p), proc (p
         const auto name = presetBox.getText();
         if (presetBox.getSelectedId() > 0 && name != proc.getCurrentPresetName())
             proc.loadPreset (name);
+        refreshPresetList(); // keeps Delete in step with the loaded preset (also when it is the only one)
     };
     addAndMakeVisible (presetBox);
     saveBtn.onClick = [this] { savePresetDialog(); };
@@ -1146,7 +1147,9 @@ void SkunkEditor::timerCallback()
     const auto now = Time::getMillisecondCounter();
     if (proc.clipIn.exchange (false))  clipInUntil  = now + 2000;  // hold for 2 s after the last clip
     if (proc.clipOut.exchange (false)) clipOutUntil = now + 2000;
-    if (presetBox.getText() != proc.getCurrentPresetName() && ! presetBox.isPopupActive())
+    if (! presetBox.isPopupActive()
+        && (presetBox.getText() != proc.getCurrentPresetName()
+            || deleteBtn.isEnabled() != proc.getPresetNames().contains (proc.getCurrentPresetName())))
         refreshPresetList(); // e.g. host restored a session
     repaint (meterArea);
     if (tuner->isVisible() && (++tick % 2) == 0) tuner->update();
