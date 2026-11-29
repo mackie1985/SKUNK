@@ -49,6 +49,22 @@ AudioProcessorValueTreeState::ParameterLayout SkunkProcessor::createLayout()
             layout.add (std::make_unique<AudioParameterFloat> (ParameterID { p + ".distance", 1 }, n + " Distance",
                             NormalisableRange<float> (0.0f, 1.0f, 0.001f), dist, AudioParameterFloatAttributes().withStringFromValueFunction (distText)));
         }
+        // Stomp board: 4 slots wired left to right, all empty by default (so the sound and
+        // older presets are unchanged). Per slot: pedal type, footswitch and three knobs whose
+        // meaning depends on the type (see pedalDefs). One "Bright" switch for Silver Boost pedals.
+        StringArray types { "Empty" };
+        for (auto& d : pedalDefs()) types.add (d.name);
+        for (int sIdx = 1; sIdx <= amp::PedalBoard::kSlots; ++sIdx)
+        {
+            const String pre = "slot" + String (sIdx), nm = "Pedal " + String (sIdx);
+            layout.add (std::make_unique<AudioParameterChoice> (ParameterID { pre + ".type", 1 }, nm + " Type", types, 0));
+            layout.add (std::make_unique<AudioParameterBool> (ParameterID { pre + ".on", 1 }, nm + " On", true));
+            for (int k = 1; k <= 3; ++k)
+                layout.add (std::make_unique<AudioParameterFloat> (ParameterID { pre + ".k" + String (k), 1 }, nm + " Knob " + String (k),
+                                NormalisableRange<float> (0.0f, 10.0f, 0.01f), 5.0f,
+                                AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return String (v, 1); })));
+        }
+        layout.add (std::make_unique<AudioParameterChoice> (ParameterID { "boost.bright", 1 }, "Silver Boost Bright", StringArray { "OFF", "ON" }, 0));
         layout.add (std::make_unique<AudioParameterFloat> (ParameterID { "mic.blend", 1 }, "Mic Blend",
                         NormalisableRange<float> (0.0f, 100.0f, 0.1f), 0.0f,
                         AudioParameterFloatAttributes().withStringFromValueFunction (
@@ -113,6 +129,15 @@ SkunkProcessor::SkunkProcessor()
         pMicB[i] = apvts.getRawParameterValue (String ("micB") + suffix[i]);
     }
     pMicBlend = apvts.getRawParameterValue ("mic.blend");
+    for (int i = 0; i < amp::PedalBoard::kSlots; ++i)
+    {
+        const String pre = "slot" + String (i + 1);
+        auto& sp = slotParams[i];
+        sp.type = apvts.getRawParameterValue (pre + ".type");
+        sp.on   = apvts.getRawParameterValue (pre + ".on");
+        for (int k = 0; k < 3; ++k) sp.k[k] = apvts.getRawParameterValue (pre + ".k" + String (k + 1));
+    }
+    pBright = apvts.getRawParameterValue ("boost.bright");
 
     apvts.state.setProperty ("layout", kStateLayout, nullptr);
 
@@ -133,6 +158,16 @@ SkunkProcessor::SkunkProcessor()
     const auto last = lastPresetFile().loadFileAsString().trim();
     if (last.isNotEmpty() && ! loadPreset (last))
         lastPresetFile().deleteFile(); // that preset no longer exists
+}
+
+void SkunkProcessor::pushPedals()
+{
+    for (int i = 0; i < amp::PedalBoard::kSlots; ++i)
+    {
+        const auto& sp = slotParams[i];
+        const float k[3] { sp.k[0]->load(), sp.k[1]->load(), sp.k[2]->load() };
+        board.slot[i].set ((int) sp.type->load(), sp.on->load() > 0.5f, k, (int) pBright->load());
+    }
 }
 
 File SkunkProcessor::getDataFolder()
@@ -287,6 +322,8 @@ void SkunkProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     osRate = sampleRate * (1 << osFactorLog2);
     const int osMax = maxChunk << osFactorLog2;
     for (auto& s : slots) s.model->prepare (osRate, osMax);
+    pushPedals();
+    board.prepare (osRate);
 
     workBuf.setSize (2, maxChunk);
     fadeBuf.setSize (2, osMax);
@@ -468,6 +505,14 @@ void SkunkProcessor::processChunk (float* L, float* R, int len)
     float* uL = up.getChannelPointer (0);
     float* uR = up.getChannelPointer (1);
     const int un = (int) up.getNumSamples();
+
+    // Stomp boxes: mono, in front of the amp (both channels are still the same here).
+    pushPedals();
+    if (! board.idle())
+    {
+        board.process (uL, un);
+        FloatVectorOperations::copy (uR, uL, un);
+    }
 
     auto& cur = slots[(size_t) current];
     push (cur);

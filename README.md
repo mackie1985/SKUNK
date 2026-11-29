@@ -60,7 +60,7 @@ You can swap amp models in and out. It currently has seven, listed by era (which
   <tr><td align="center">Lead 22/03</td><td align="center">Silver 25/55</td><td align="center">Hot 100</td><td align="center">Tuner</td></tr>
 </table>
 
-> SKUNK is an independent project. It is not affiliated with, sponsored or endorsed by Marshall, Fender, Vox, Roland, Soldano or any other amplifier maker. All product names are trademarks of their respective owners and are used only to describe the sound each model is designed to resemble (see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)).
+> SKUNK is an independent project. It is not affiliated with, sponsored or endorsed by Marshall, Fender, Vox, Roland, Soldano or any other amplifier or effects maker. All product names are trademarks of their respective owners and are used only to describe the sound each model is designed to resemble (see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)).
 
 ## Install
 
@@ -173,6 +173,24 @@ Use **Save** next to the preset menu to store the current settings (amp, every k
 SKUNK remembers the preset you loaded or saved last (`LastPreset.txt` in the same `SKUNK` folder) and opens it on the next launch. Changes you did not save are not carried over; with no saved presets, SKUNK starts from its default settings.
 
 **Reset to default state** (standalone app, Options menu) returns everything — amp, knobs, cabinet and mics — to the factory defaults and forgets the last preset, so the next launch also starts clean. Your saved presets are not touched.
+
+## Stomp boxes (STOMP page)
+
+Open the **STOMP** tab to build a small pedal board in front of the amp: up to **4 pedals**, wired **left to right** into the amp.
+
+- **+ ADD PEDAL** in an empty slot picks a pedal; **<** / **>** move it earlier or later in the chain; **x** removes it.
+- The **footswitch** turns a pedal on and off (click-free); the LED shows when it is on.
+- The same pedal can be used more than once (two drives stacked, for example).
+
+| Pedal | Modelled after | Controls |
+|---|---|---|
+| **Squeeze** | MXR Dyna Comp style compressor | Output, Sensitivity |
+| **Round Fuzz** | Fuzz Face style germanium fuzz | Volume, Fuzz |
+| **Green 808** | TS-808 style overdrive | Drive, Tone, Level |
+| **Silver Boost** | Xotic EP Booster style JFET boost | Boost; Normal / Bright |
+| **Orange One** | BOSS DS-1 style distortion | Level, Tone, Dist |
+
+Level / Volume / Output at 12 o'clock is about as loud as the pedal switched off (the Silver Boost is unity at 0 and up to about +20 dB). The board is empty by default, so presets saved earlier sound exactly as before.
 
 ## Mic placement (CAB page)
 

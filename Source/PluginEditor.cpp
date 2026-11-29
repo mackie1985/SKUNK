@@ -650,6 +650,272 @@ void TunerView::resized()
 
 //==============================================================================
 //==============================================================================
+// STOMP page
+namespace stompui
+{
+    struct Look { juce::uint32 body, ink; bool round; const char* kind; };
+    // Order = pedalDefs() = signal order.
+    const Look looks[] = {
+        { 0xffc0262d, 0xfff5f1e8, false, "COMPRESSOR" },   // Squeeze
+        { 0xff9aa1a8, 0xff151515, true,  "FUZZ" },         // Round Fuzz
+        { 0xff2f8a4c, 0xfff1ecd8, false, "OVERDRIVE" },    // Green 808
+        { 0xffbfc3c8, 0xff161616, false, "BOOST" },        // Silver Boost
+        { 0xffee7a1c, 0xff141414, false, "DISTORTION" },   // Orange One
+    };
+}
+
+Footswitch::Footswitch (RangedAudioParameter& p)
+{
+    att = std::make_unique<ParameterAttachment> (p, [this] (float v) { on = v > 0.5f; repaint(); if (onChange) onChange(); }, nullptr);
+    att->sendInitialUpdate();
+    setMouseCursor (MouseCursor::PointingHandCursor);
+}
+
+void Footswitch::paint (Graphics& g)
+{
+    auto r = getLocalBounds().toFloat().reduced (2.0f);
+    const float d = jmin (r.getWidth(), r.getHeight());
+    auto c = r.withSizeKeepingCentre (d, d);
+    g.setColour (Colours::black.withAlpha (0.45f)); g.fillEllipse (c.translated (1.5f, 3.0f));
+    g.setGradientFill (ColourGradient (Colour (0xffe9eaec), c.getX(), c.getY(), Colour (0xff6d7075), c.getRight(), c.getBottom(), false));
+    g.fillEllipse (c);                                                        // nut
+    auto cap = c.reduced (d * 0.17f);
+    g.setGradientFill (ColourGradient (Colour (0xfff7f7f8), cap.getX(), cap.getY(), Colour (0xff8a8d92), cap.getRight(), cap.getBottom(), false));
+    g.fillEllipse (cap);                                                      // button
+    g.setColour (Colours::black.withAlpha (0.35f)); g.drawEllipse (cap, 1.0f);
+}
+
+void Footswitch::mouseDown (const MouseEvent&) { att->setValueAsCompleteGesture (on ? 0.0f : 1.0f); }
+
+SlotView::SlotView (SkunkProcessor& p, int slotIndex) : proc (p), slot (slotIndex), pre ("slot" + String (slotIndex + 1))
+{
+    for (auto* b : { &addBtn, &leftBtn, &rightBtn, &removeBtn }) addChildComponent (*b);
+    addBtn.onClick = [this] { choosePedal(); };
+    leftBtn.onClick = [this] { if (onMove) onMove (slot, slot - 1); };
+    rightBtn.onClick = [this] { if (onMove) onMove (slot, slot + 1); };
+    removeBtn.onClick = [this] { setParam (pre + ".type", 0.0f); };
+    leftBtn.setTooltip ("Move left (earlier in the chain)");
+    rightBtn.setTooltip ("Move right (closer to the amp)");
+    removeBtn.setTooltip ("Remove pedal");
+    typeAtt = std::make_unique<ParameterAttachment> (*proc.apvts.getParameter (pre + ".type"),
+                                                     [this] (float v) { const int t = roundToInt (v); if (t != type) { type = t; rebuild(); } }, nullptr);
+    type = roundToInt (proc.apvts.getRawParameterValue (pre + ".type")->load());
+    rebuild();
+}
+
+SlotView::~SlotView() = default;
+
+void SlotView::setParam (const String& id, float value)
+{
+    if (auto* prm = proc.apvts.getParameter (id))
+    {
+        prm->beginChangeGesture();
+        prm->setValueNotifyingHost (prm->convertTo0to1 (value));
+        prm->endChangeGesture();
+    }
+}
+
+void SlotView::choosePedal()
+{
+    PopupMenu m;
+    const auto& defs = pedalDefs();
+    for (int t = 1; t <= (int) defs.size(); ++t)
+        m.addItem (t, String (defs[(size_t) t - 1].name) + "   (" + stompui::looks[t - 1].kind + ")");
+    m.showMenuAsync (PopupMenu::Options().withTargetComponent (&addBtn), [this] (int t)
+    {
+        if (t <= 0) return;
+        const auto& d = pedalDefs()[(size_t) t - 1];
+        for (int k = 0; k < 3; ++k) setParam (pre + ".k" + String (k + 1), k < (int) d.knobs.size() ? d.knobs[(size_t) k].def : 5.0f);
+        setParam (pre + ".on", 1.0f);
+        setParam (pre + ".type", (float) t);
+    });
+}
+
+void SlotView::rebuild()
+{
+    knobs.clear(); foot.reset(); mode.reset();
+    const bool empty = type <= 0 || type > (int) pedalDefs().size();
+    addBtn.setVisible (empty);
+    leftBtn.setVisible (! empty && slot > 0);
+    rightBtn.setVisible (! empty && slot < amp::PedalBoard::kSlots - 1);
+    removeBtn.setVisible (! empty);
+    if (! empty)
+    {
+        const auto& d = pedalDefs()[(size_t) type - 1];
+        const auto& lk = stompui::looks[type - 1];
+        for (int k = 0; k < (int) d.knobs.size(); ++k)
+        {
+            Knob kn;
+            kn.s = std::make_unique<Slider> (Slider::RotaryVerticalDrag, Slider::NoTextBox);
+            kn.s->setRotaryParameters (MathConstants<float>::pi * 1.25f, MathConstants<float>::pi * 2.75f, true);
+            kn.s->setPopupDisplayEnabled (true, true, nullptr);
+            kn.s->getProperties().set ("style", "amp");
+            kn.s->getProperties().set ("ink", (int64) lk.ink);
+            kn.s->getProperties().set ("cap", (int64) 0xff2a2a2c);
+            kn.s->getProperties().set ("kstyle", (int) amp::KnobStyle::Fluted);
+            kn.label = d.knobs[(size_t) k].label;
+            addAndMakeVisible (*kn.s);
+            kn.att = std::make_unique<AudioProcessorValueTreeState::SliderAttachment> (proc.apvts, pre + ".k" + String (k + 1), *kn.s);
+            knobs.push_back (std::move (kn));
+        }
+        if (type == amp::PedalType::Boost)
+        {
+            mode = std::make_unique<SegmentedChoice> (*proc.apvts.getParameter ("boost.bright"), StringArray { "NORMAL", "BRIGHT" });
+            addAndMakeVisible (*mode);
+        }
+        foot = std::make_unique<Footswitch> (*proc.apvts.getParameter (pre + ".on"));
+        foot->onChange = [this] { repaint(); };
+        addAndMakeVisible (*foot);
+    }
+    resized();
+    repaint();
+}
+
+void SlotView::paint (Graphics& g)
+{
+    if (type <= 0)
+    {
+        auto r = getLocalBounds().toFloat().reduced (8.0f, 4.0f);
+        Path outline; outline.addRoundedRectangle (r, 14.0f);
+        Path dashed; const float dash[] = { 7.0f, 6.0f };
+        PathStrokeType (1.5f).createDashedStroke (dashed, outline, dash, 2);
+        g.setColour (col::line.brighter (0.4f)); g.fillPath (dashed);
+        g.setColour (col::mute); g.setFont (uiFont (12.0f, false));
+        g.drawText ("SLOT " + String (slot + 1), r.withHeight (40.0f), Justification::centred);
+        return;
+    }
+    const auto& lk = stompui::looks[type - 1];
+    const Colour body (lk.body), ink (lk.ink);
+    const bool round = lk.round;
+    g.setColour (Colours::black.withAlpha (0.5f));
+    if (round) g.fillEllipse (shell.translated (3, 6)); else g.fillRoundedRectangle (shell.translated (3, 6), 14.0f);
+    g.setGradientFill (ColourGradient (body.brighter (0.18f), shell.getX(), shell.getY(), body.darker (0.3f), shell.getRight(), shell.getBottom(), false));
+    if (round) g.fillEllipse (shell); else g.fillRoundedRectangle (shell, 14.0f);
+    g.setColour (Colours::white.withAlpha (0.22f));
+    if (round) g.drawEllipse (shell.reduced (1.0f), 1.5f); else g.drawRoundedRectangle (shell.reduced (1.0f), 14.0f, 1.5f);
+
+    const bool on = foot != nullptr && foot->isOn();
+    if (on) { g.setColour (Colour (0x66ff2a1a)); g.fillEllipse (led.expanded (6)); }
+    g.setColour (on ? Colour (0xffff3b2a) : Colour (0xff4a1612)); g.fillEllipse (led);
+    g.setColour (Colours::black.withAlpha (0.5f)); g.drawEllipse (led, 1.0f);
+
+    g.setColour (ink); g.setFont (uiFont (11.0f));
+    for (auto& k : knobs)
+        g.drawText (k.label.toUpperCase(), k.s->getBounds().toFloat().withY ((float) k.s->getBottom() - 2.0f).withHeight (14.0f).expanded (14, 0), Justification::centred);
+
+    auto nameArea = round ? shell.withTrimmedTop (shell.getHeight() * 0.42f).withHeight (42.0f)
+                          : shell.withTrimmedTop (shell.getHeight() * 0.47f).withHeight (46.0f);
+    g.setColour (ink); g.setFont (uiFont (21.0f));
+    g.drawText (pedalDefs()[(size_t) type - 1].name, nameArea.removeFromTop (26.0f), Justification::centred);
+    if (mode == nullptr) // the Silver Boost shows its NORMAL / BRIGHT switch here instead
+    {
+        g.setColour (ink.withAlpha (0.75f)); g.setFont (uiFont (10.5f, false));
+        g.drawText (lk.kind, nameArea, Justification::centred);
+    }
+}
+
+void SlotView::resized()
+{
+    auto full = getLocalBounds();
+    // small move / remove buttons above the pedal
+    auto top = full.removeFromTop (24).reduced (10, 0);
+    removeBtn.setBounds (top.removeFromRight (28));
+    top.removeFromRight (4);
+    rightBtn.setBounds (top.removeFromRight (28));
+    top.removeFromRight (4);
+    leftBtn.setBounds (top.removeFromRight (28));
+    addBtn.setBounds (full.withSizeKeepingCentre (jmin (150, full.getWidth() - 20), 40));
+
+    if (type <= 0) return;
+    const bool round = stompui::looks[type - 1].round;
+    auto b = full.toFloat().reduced (8.0f, 4.0f);
+    if (round)
+    {
+        const float d = jmin (b.getWidth(), b.getHeight() * 0.86f);
+        shell = Rectangle<float> (d, d).withCentre ({ b.getCentreX(), b.getY() + d * 0.5f + (b.getHeight() - d) * 0.3f });
+    }
+    else shell = b;
+    const auto s = shell;
+    led = Rectangle<float> (12, 12).withCentre ({ s.getCentreX(), s.getY() + (round ? s.getHeight() * 0.09f : 18.0f) });
+    const int n = (int) knobs.size();
+    const float kd = round ? 46.0f : (n >= 3 ? 50.0f : 56.0f);
+    const float rowY = round ? s.getY() + s.getHeight() * 0.16f : s.getY() + 30.0f;
+    const float span = round ? s.getWidth() * 0.52f : s.getWidth() - 16.0f;
+    for (int i = 0; i < n; ++i)
+    {
+        const float cx = s.getCentreX() - span * 0.5f + span * ((float) i + 0.5f) / (float) n;
+        knobs[(size_t) i].s->setBounds (Rectangle<float> (kd, kd).withCentre ({ cx, rowY + kd * 0.5f }).toNearestInt());
+    }
+    if (mode) mode->setBounds (Rectangle<float> (128, 24).withCentre ({ s.getCentreX(), s.getY() + s.getHeight() * 0.47f + 40.0f }).toNearestInt());
+    if (foot)
+    {
+        const float fd = round ? 50.0f : 56.0f;
+        foot->setBounds (Rectangle<float> (fd, fd).withCentre ({ s.getCentreX(), round ? s.getBottom() - s.getHeight() * 0.19f : s.getBottom() - 42.0f }).toNearestInt());
+    }
+}
+
+StompView::StompView (SkunkProcessor& p) : proc (p)
+{
+    for (int i = 0; i < amp::PedalBoard::kSlots; ++i)
+    {
+        slots.push_back (std::make_unique<SlotView> (p, i));
+        slots.back()->onMove = [this] (int a, int b) { swapSlots (a, b); };
+        addAndMakeVisible (*slots.back());
+    }
+}
+
+// Moving a pedal swaps everything in the two slots (type, footswitch, knobs).
+void StompView::swapSlots (int a, int b)
+{
+    if (! isPositiveAndBelow (a, amp::PedalBoard::kSlots) || ! isPositiveAndBelow (b, amp::PedalBoard::kSlots)) return;
+    const String pa = "slot" + String (a + 1), pb = "slot" + String (b + 1);
+    for (auto suffix : { ".k1", ".k2", ".k3", ".on", ".type" })
+    {
+        auto* x = proc.apvts.getParameter (pa + suffix);
+        auto* y = proc.apvts.getParameter (pb + suffix);
+        const float vx = x->getValue(), vy = y->getValue();
+        for (auto [prm, v] : { std::pair<RangedAudioParameter*, float> { x, vy }, std::pair<RangedAudioParameter*, float> { y, vx } })
+        {
+            prm->beginChangeGesture(); prm->setValueNotifyingHost (v); prm->endChangeGesture();
+        }
+    }
+}
+
+void StompView::paint (Graphics& g)
+{
+    auto r = getLocalBounds().toFloat();
+    g.setColour (col::panel); g.fillRoundedRectangle (r, 12.0f);
+    g.setColour (col::line);  g.drawRoundedRectangle (r.reduced (0.5f), 12.0f, 1.0f);
+    auto board = r.reduced (10.0f, 26.0f);
+    g.setColour (Colour (0xff151416)); g.fillRoundedRectangle (board, 8.0f);
+    g.setColour (Colours::white.withAlpha (0.025f));
+    for (float y = board.getY() + 6; y < board.getBottom(); y += 6) g.drawHorizontalLine ((int) y, board.getX() + 6, board.getRight() - 6);
+    g.setColour (col::mute); g.setFont (uiFont (11.5f));
+    g.drawText ("GUITAR  >", r.withHeight (24.0f).withTrimmedLeft (16.0f), Justification::centredLeft);
+    g.drawText (">  AMP", r.withHeight (24.0f).withTrimmedRight (16.0f), Justification::centredRight);
+    // cables between slots
+    for (size_t i = 0; i + 1 < slots.size(); ++i)
+    {
+        const float x = ((float) slots[i]->getRight() + (float) slots[i + 1]->getX()) * 0.5f;
+        const float y = (float) slots[i]->getBounds().getCentreY();
+        g.setColour (col::mute.withAlpha (0.6f));
+        Path arrow; arrow.addTriangle (x - 4, y - 6, x - 4, y + 6, x + 5, y);
+        g.fillPath (arrow);
+    }
+    g.setFont (uiFont (11.0f, false));
+    g.drawText ("Add up to 4 pedals. They run left to right into the amp; use < > to reorder and x to remove.",
+                r.withTrimmedTop (r.getHeight() - 24.0f), Justification::centred);
+}
+
+void StompView::resized()
+{
+    auto b = getLocalBounds().reduced (18, 28);
+    const int gap = 14;
+    const int w = (b.getWidth() - gap * (amp::PedalBoard::kSlots - 1)) / amp::PedalBoard::kSlots;
+    for (auto& sl : slots) { sl->setBounds (b.removeFromLeft (w)); b.removeFromLeft (gap); }
+}
+
+//==============================================================================
 // CAB page: front view of the speaker with draggable mics.
 namespace micui
 {
@@ -1012,17 +1278,19 @@ SkunkEditor::SkunkEditor (SkunkProcessor& p) : AudioProcessorEditor (p), proc (p
     };
     addAndMakeVisible (irBtn);
 
-    // Page switch: AMP / CAB / TUNER
-    for (auto* t : { &ampTab, &cabTab, &tunerTab })
+    // Page switch: STOMP / AMP / CAB / TUNER
+    for (auto* t : { &stompTab, &ampTab, &cabTab, &tunerTab })
     {
         t->setClickingTogglesState (true);
         t->setRadioGroupId (1001);
         addAndMakeVisible (*t);
     }
-    ampTab.setConnectedEdges (Button::ConnectedOnRight);
+    stompTab.setConnectedEdges (Button::ConnectedOnRight);
+    ampTab.setConnectedEdges (Button::ConnectedOnLeft | Button::ConnectedOnRight);
     cabTab.setConnectedEdges (Button::ConnectedOnLeft | Button::ConnectedOnRight);
     tunerTab.setConnectedEdges (Button::ConnectedOnLeft);
     ampTab.setToggleState (true, dontSendNotification);
+    stompTab.onClick = [this] { if (stompTab.getToggleState()) showPage (pageStomp); };
     ampTab.onClick   = [this] { if (ampTab.getToggleState())   showPage (pageAmp); };
     cabTab.onClick   = [this] { if (cabTab.getToggleState())   showPage (pageCab); };
     tunerTab.onClick = [this] { if (tunerTab.getToggleState()) showPage (pageTuner); };
@@ -1030,6 +1298,8 @@ SkunkEditor::SkunkEditor (SkunkProcessor& p) : AudioProcessorEditor (p), proc (p
     addChildComponent (*tuner);
     cabView = std::make_unique<CabView> (proc);
     addChildComponent (*cabView);
+    stompView = std::make_unique<StompView> (proc);
+    addChildComponent (*stompView);
 
     setSize (1100, 540);
     rebuildAmp();
@@ -1056,6 +1326,7 @@ void SkunkEditor::rebuildAmp()
         panel->setVisible (false);
         if (page == pageTuner && tuner) tuner->toFront (false);
         if (page == pageCab && cabView) cabView->toFront (false);
+        if (page == pageStomp && stompView) stompView->toFront (false);
     }
 }
 
@@ -1113,9 +1384,11 @@ void SkunkEditor::showPage (int p)
     page = p;
     tuner->setVisible (p == pageTuner);
     cabView->setVisible (p == pageCab);
+    stompView->setVisible (p == pageStomp);
     if (panel) panel->setVisible (p == pageAmp);   // the rack (input, gate, cab, meters) stays
     if (p == pageTuner) tuner->toFront (false);
     if (p == pageCab)   cabView->toFront (false);
+    if (p == pageStomp) stompView->toFront (false);
     proc.tunerMute.store (p == pageTuner && tuner->muteWanted());
     resized();
     repaint();
@@ -1285,13 +1558,15 @@ void SkunkEditor::resized()
     deleteBtn.setBounds (top.removeFromLeft (70));
     tunerTab.setBounds (top.removeFromRight (84));
     cabTab.setBounds (top.removeFromRight (64));
-    ampTab.setBounds (top.removeFromRight (70));
+    ampTab.setBounds (top.removeFromRight (64));
+    stompTab.setBounds (top.removeFromRight (84));
 
     rack = b.removeFromBottom (120).reduced (0, 12);
     b.removeFromBottom (4);
     if (panel) panel->setBounds (b);
     if (tuner) tuner->setBounds (b);
     if (cabView) cabView->setBounds (b);
+    if (stompView) stompView->setBounds (b);
 
     auto r = rack.reduced (16, 10);
     auto place = [&r] (Label& l, Component& c, int w)

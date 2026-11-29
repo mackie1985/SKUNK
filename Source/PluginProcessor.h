@@ -4,7 +4,24 @@
 #include "amps/AmpRegistry.h"
 #include "dsp/Cabinet.h"
 #include "dsp/Mic.h"
+#include "dsp/Pedals.h"
 #include "dsp/Dynamics.h"
+
+// Stomp box definitions shared by the processor (parameters) and the editor (STOMP page).
+struct PedalKnobDef { const char* id; const char* label; float def; };
+struct PedalDef { const char* id; const char* name; std::vector<PedalKnobDef> knobs; };
+inline const std::vector<PedalDef>& pedalDefs()
+{
+    // Pedal type t (1..5, amp::PedalType) is pedalDefs()[t - 1]; knobs map to slotN.k1..k3.
+    static const std::vector<PedalDef> defs {
+        { "comp", "Squeeze",    { { "output", "Output", 5.0f }, { "sens", "Sensitivity", 5.0f } } },
+        { "fuzz", "Round Fuzz", { { "volume", "Volume", 5.0f }, { "fuzz", "Fuzz", 6.0f } } },
+        { "od",   "Green 808",  { { "drive", "Drive", 5.0f }, { "tone", "Tone", 5.0f }, { "level", "Level", 5.0f } } },
+        { "boost", "Silver Boost", { { "boost", "Boost", 3.0f } } },
+        { "ds",   "Orange One", { { "level", "Level", 5.0f }, { "tone", "Tone", 5.0f }, { "dist", "Dist", 5.0f } } },
+    };
+    return defs;
+}
 
 class SkunkProcessor : public juce::AudioProcessor
 {
@@ -127,6 +144,12 @@ private:
     // Mic placement on the built-in cabinets: mic A and mic B per channel, blended.
     amp::MicFilter micAL, micAR, micBL, micBR;
     float micBlendNow = 0.0f;
+    // Stomp boxes in front of the amp (STOMP page), run at the oversampled rate.
+    amp::PedalBoard board;
+    void pushPedals();
+    struct SlotParams { std::atomic<float>* type = nullptr; std::atomic<float>* on = nullptr; std::atomic<float>* k[3] {}; };
+    SlotParams slotParams[amp::PedalBoard::kSlots];
+    std::atomic<float>* pBright = nullptr; // Silver Boost "Bright" switch (shared)
     std::atomic<float>* pMicA[3] {}; // type, position, distance
     std::atomic<float>* pMicB[3] {};
     std::atomic<float>* pMicBlend = nullptr;

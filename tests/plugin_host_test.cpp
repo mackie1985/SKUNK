@@ -420,6 +420,97 @@ int main (int argc, char** argv)
             if (auto* b = dynamic_cast<TextButton*> (c); b != nullptr && b->getButtonText() == "CAB")
             { b->setToggleState (true, sendNotificationSync); b->onClick(); }
         snapshot (*ed2, cwd.getChildFile (String (argv[3]) + "cabpage.png"));
+        // stomp page: compressor -> 808 -> Silver Boost, last slot empty
+        setParam (*proc, "slot1.type", (float) amp::PedalType::Comp);
+        setParam (*proc, "slot2.type", (float) amp::PedalType::OD);
+        setParam (*proc, "slot3.type", (float) amp::PedalType::Boost);
+        setParam (*proc, "slot1.on", 0.0f);
+        std::unique_ptr<AudioProcessorEditor> ed3 (proc->createEditor());
+        ed3->setVisible (true);
+        for (auto* c : ed3->getChildren())
+            if (auto* b = dynamic_cast<TextButton*> (c); b != nullptr && b->getButtonText() == "STOMP")
+            { b->setToggleState (true, sendNotificationSync); b->onClick(); }
+        snapshot (*ed3, cwd.getChildFile (String (argv[3]) + "stomppage.png"));
+        ed3.reset();
+        setParam (*proc, "slot1.type", (float) amp::PedalType::Fuzz);
+        setParam (*proc, "slot2.type", (float) amp::PedalType::Dist);
+        setParam (*proc, "slot3.type", 0.0f);
+        std::unique_ptr<AudioProcessorEditor> ed4 (proc->createEditor());
+        ed4->setVisible (true);
+        for (auto* c : ed4->getChildren())
+            if (auto* b = dynamic_cast<TextButton*> (c); b != nullptr && b->getButtonText() == "STOMP")
+            { b->setToggleState (true, sendNotificationSync); b->onClick(); }
+        snapshot (*ed4, cwd.getChildFile (String (argv[3]) + "stomppage2.png"));
+        for (int sl = 1; sl <= 4; ++sl) { setParam (*proc, "slot" + String (sl) + ".type", 0.0f); setParam (*proc, "slot" + String (sl) + ".on", 1.0f); }
+    }
+
+    // ---- stomp board (4 slots, left to right) ----
+    {
+        auto lrDiff = [] (const std::vector<float>& l, const std::vector<float>& r)
+        { double d = 0; for (size_t i = 0; i < l.size(); ++i) d = jmax (d, (double) std::abs (l[i] - r[i])); return d; };
+        auto maxStep = [] (const std::vector<float>& x) { float m = 0; for (size_t i = 1; i < x.size(); ++i) m = jmax (m, std::abs (x[i] - x[i - 1])); return m; };
+        auto finite = [] (const std::vector<float>& x) { for (auto v : x) if (! std::isfinite (v)) return false; return true; };
+        auto clearBoard = [&] { for (int sl = 1; sl <= 4; ++sl) { setParam (*proc, "slot" + String (sl) + ".type", 0.0f); setParam (*proc, "slot" + String (sl) + ".on", 1.0f); } };
+        auto place = [&] (int sl, int type)
+        {
+            const auto& d = pedalDefs()[(size_t) type - 1];
+            for (int k = 0; k < 3; ++k) setParam (*proc, "slot" + String (sl) + ".k" + String (k + 1), k < (int) d.knobs.size() ? d.knobs[(size_t) k].def : 5.0f);
+            setParam (*proc, "slot" + String (sl) + ".type", (float) type);
+        };
+        auto boardRender = [&] (std::initializer_list<int> types)
+        {
+            apply (*proc, kSettings[7]);                      // Black 65 clean: pedals are easy to hear
+            clearBoard();
+            int sl = 1; for (int t : types) place (sl++, t);
+            proc->prepareToPlay (fs, bs);
+            return render (*proc, input, bs);
+        };
+        auto empty = boardRender ({});
+        bool allChange = true, allFinite = true;
+        for (int t = 1; t <= (int) pedalDefs().size(); ++t)
+        {
+            auto y = boardRender ({ t });
+            std::printf ("pedal %-12s: level %+.1f dB vs empty board, max difference %.3f\n", pedalDefs()[(size_t) t - 1].name, rmsDb (y) - rmsDb (empty), lrDiff (y, empty));
+            allChange &= lrDiff (y, empty) > 0.01; allFinite &= finite (y);
+        }
+        check (allChange && allFinite, "each pedal changes the sound (no NaN/inf)");
+        auto tsDs = boardRender ({ amp::PedalType::OD, amp::PedalType::Dist });
+        auto dsTs = boardRender ({ amp::PedalType::Dist, amp::PedalType::OD });
+        check (lrDiff (tsDs, dsTs) > 0.01, "pedal order matters (808 -> Orange One differs from the reverse)");
+        auto four = boardRender ({ amp::PedalType::Comp, amp::PedalType::OD, amp::PedalType::Boost, amp::PedalType::Dist });
+        check (finite (four) && rmsDb (four) > -60.0, "four pedals in a row work");
+        // footswitch off = like an empty slot (after the fade); switching on is click-free
+        clearBoard(); place (1, amp::PedalType::OD); setParam (*proc, "slot1.on", 0.0f);
+        proc->prepareToPlay (fs, bs);
+        auto offRender = render (*proc, input, bs);
+        check (lrDiff (offRender, empty) == 0.0, "a pedal switched off leaves the sound untouched");
+        proc->prepareToPlay (fs, bs);
+        std::vector<float> a1 (input.begin(), input.begin() + (long) input.size() / 2), a2 (input.begin() + (long) input.size() / 2, input.end());
+        auto r1 = render (*proc, a1, bs);
+        setParam (*proc, "slot1.on", 1.0f);
+        auto r2 = render (*proc, a2, bs);
+        r1.insert (r1.end(), r2.begin(), r2.end());
+        std::printf ("pedal switch: max step %.3f (empty board %.3f)\n", maxStep (r1), maxStep (empty));
+        check (maxStep (r1) < maxStep (empty) * 1.6f + 0.02f, "switching a pedal on is click-free");
+        // presets saved before the stomp board load with an empty board
+        clearBoard();
+        proc->savePreset ("No Pedals");
+        auto pf = SkunkProcessor::getPresetFolder().getChildFile ("No Pedals.skunkpreset");
+        if (auto xml = parseXML (pf))
+        {
+            for (int i = xml->getNumChildElements(); --i >= 0;)
+            {
+                const auto id = xml->getChildElement (i)->getStringAttribute ("id");
+                if (id.startsWith ("slot") || id == "boost.bright") xml->removeChildElement (xml->getChildElement (i), true);
+            }
+            xml->writeTo (pf);
+        }
+        place (2, amp::PedalType::Fuzz);
+        proc->loadPreset ("No Pedals");
+        bool anyPedal = false; for (int sl = 1; sl <= 4; ++sl) anyPedal |= proc->apvts.getRawParameterValue ("slot" + String (sl) + ".type")->load() > 0.5f;
+        check (! anyPedal, "older presets load with an empty pedal board");
+        proc->deletePreset ("No Pedals");
+        clearBoard();
     }
 
     // ---- Delete works when the only preset is picked from "No preset" ----

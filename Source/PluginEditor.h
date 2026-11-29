@@ -58,6 +58,58 @@ private:
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> bypassAtt;
 };
 
+// STOMP page: the stomp boxes in front of the amp.
+class Footswitch : public juce::Component
+{
+public:
+    explicit Footswitch (juce::RangedAudioParameter&);
+    void paint (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+    bool isOn() const { return on; }
+    std::function<void()> onChange;
+private:
+    std::unique_ptr<juce::ParameterAttachment> att;
+    bool on = false;
+};
+
+// One slot on the board: empty ("+ ADD PEDAL") or a pedal with knobs, footswitch and
+// move-left / move-right / remove buttons.
+class SlotView : public juce::Component
+{
+public:
+    SlotView (SkunkProcessor&, int slotIndex);
+    ~SlotView() override;
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    std::function<void (int from, int to)> onMove;
+private:
+    struct Knob { std::unique_ptr<juce::Slider> s; juce::String label; std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> att; };
+    SkunkProcessor& proc;
+    int slot, type = 0;
+    juce::String pre;
+    std::unique_ptr<juce::ParameterAttachment> typeAtt;
+    std::vector<Knob> knobs;
+    std::unique_ptr<Footswitch> foot;
+    std::unique_ptr<SegmentedChoice> mode; // Silver Boost normal / bright
+    juce::TextButton addBtn { "+  ADD PEDAL" }, leftBtn { "<" }, rightBtn { ">" }, removeBtn { "x" };
+    juce::Rectangle<float> shell, led;
+    void rebuild();
+    void choosePedal();
+    void setParam (const juce::String& id, float value);
+};
+
+class StompView : public juce::Component
+{
+public:
+    explicit StompView (SkunkProcessor&);
+    void paint (juce::Graphics&) override;
+    void resized() override;
+private:
+    SkunkProcessor& proc;
+    std::vector<std::unique_ptr<SlotView>> slots;
+    void swapSlots (int a, int b);
+};
+
 // Front view of a speaker with the two mics; drag a mic to move it across the cone.
 class SpeakerView : public juce::Component
 {
@@ -158,7 +210,7 @@ private:
     int seenStateLoads = 0;
 
     juce::ComboBox ampBox, presetBox, cabBox;
-    juce::TextButton ampTab { "AMP" }, cabTab { "CAB" }, tunerTab { "TUNER" }, irBtn { "Load IR..." };
+    juce::TextButton stompTab { "STOMP" }, ampTab { "AMP" }, cabTab { "CAB" }, tunerTab { "TUNER" }, irBtn { "Load IR..." };
     juce::TextButton saveBtn { "Save" }, deleteBtn { "Delete" };
     void refreshPresetList();
     void savePresetDialog();
@@ -169,7 +221,8 @@ private:
     int tick = 0;
     juce::Rectangle<int> irNameArea, gateLed;
     float gateShown = -1.0f;
-    enum Page { pageAmp, pageCab, pageTuner };
+    enum Page { pageStomp, pageAmp, pageCab, pageTuner };
+    std::unique_ptr<StompView> stompView;
     int page = pageAmp;
     void showPage (int);
     std::unique_ptr<CabView> cabView;
