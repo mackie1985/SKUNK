@@ -33,7 +33,7 @@ You can swap amp models in and out. It currently has seven, listed by era (which
 - **Silver 25/55:** diode clipping in Rhythm Clip and Lead, the core of the Jubilee sound
 - **Hot 100:** cascaded gain stages with a cold clipper; the channel switch changes how many stages are in the path
 - **Tube amps:** passive TMB tone stack calculated from each amp's real component values, EL34 power amp with supply sag
-- **Cabinet:** built-in 1x12 open back, 2x12 alnico, 2x12 clean (for Crystal 120) and 4x12 closed back voicings (each amp selects its natural cab when you pick it), a line-out setting, or **your own impulse response** (WAV / AIFF / FLAC). IRs are level-matched to the built-in cab, and the file location is saved with your session.
+- **Cabinet:** built-in 1x12 open back, 2x12 alnico, 2x12 clean (for Crystal 120) and 4x12 closed back voicings, with **mic placement** on the CAB page (two mics, dynamic / ribbon / condenser, position on the speaker, distance and blend) (each amp selects its natural cab when you pick it), a line-out setting, or **your own impulse response** (WAV / AIFF / FLAC). IRs are level-matched to the built-in cab, and the file location is saved with your session.
 - **Tuner page:** switch between AMP and TUNER at the top right. Chromatic, accurate to about 1 cent (drop tunings included), A4 = 420–460 Hz, optional output mute while tuning
 - **Bypass:** sends your untouched input to the output (latency-aligned, click-free). DAWs use it as the plugin's own bypass switch
 - **Your own presets:** save, load and delete your settings by name
@@ -171,6 +171,19 @@ Use **Save** next to the preset menu to store the current settings (amp, every k
 | Linux | `~/.config/SKUNK/Presets/` |
 
 SKUNK remembers the preset you loaded or saved last (`LastPreset.txt` in the same `SKUNK` folder) and opens it on the next launch. Changes you did not save are not carried over; with no saved presets, SKUNK starts from its default settings.
+
+## Mic placement (CAB page)
+
+Open the **CAB** tab to place up to two microphones on the built-in speaker cabinets:
+
+- **Position:** drag mic A or B across the speaker (or turn the Position knob). On the dust cap is brightest; towards the cone edge is darker and warmer.
+- **Distance:** close up gives more low end (proximity effect); further back is thinner and softer on top.
+- **Type:** Dynamic (punchy mids, the default), Ribbon (dark and smooth) or Condenser (open, extended top).
+- **Blend:** mixes mic B in with mic A. At 0 only mic A is heard.
+
+The default (dynamic mic A near the cap edge, close, blend 0) sounds exactly like SKUNK before this feature, and presets saved earlier open with these defaults. The mics don't apply to Custom IR (the IR already contains its own mic) or Line Out.
+
+<p align="center"><img src="docs/cabpage.png" alt="CAB page" width="760"></p>
 
 ## Using a custom IR
 

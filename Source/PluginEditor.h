@@ -58,6 +58,57 @@ private:
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> bypassAtt;
 };
 
+// Front view of a speaker with the two mics; drag a mic to move it across the cone.
+class SpeakerView : public juce::Component
+{
+public:
+    explicit SpeakerView (SkunkProcessor&);
+    void paint (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+    void setActive (bool a) { if (a != active) { active = a; repaint(); } }
+private:
+    SkunkProcessor& proc;
+    std::unique_ptr<juce::ParameterAttachment> posA, posB;
+    float pA = 0.3f, pB = 0.6f;
+    int dragging = -1;
+    bool active = true;
+    juce::Point<float> centre() const;
+    float radius() const;
+    juce::Point<float> micPoint (int mic) const;
+    float xToPosition (float x) const;
+};
+
+// CAB page: mic placement on the built-in cabinets.
+class CabView : public juce::Component
+{
+public:
+    explicit CabView (SkunkProcessor&);
+    ~CabView() override;
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    void update(); // ~30x per second while visible
+private:
+    struct MicColumn
+    {
+        juce::Label title, typeLbl, posLbl, distLbl;
+        std::unique_ptr<SegmentedChoice> type;
+        juce::Slider pos, dist;
+        std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> posAtt, distAtt;
+        juce::Rectangle<int> area;
+    };
+    SkunkProcessor& proc;
+    SpeakerView speaker;
+    MicColumn mic[2];
+    juce::Slider blend;
+    juce::Label blendLbl, blendHint;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> blendAtt;
+    juce::Rectangle<int> blendArea;
+    bool active = true;
+    void setupColumn (MicColumn&, const juce::String& prefix, const juce::String& title);
+};
+
 // Chromatic tuner shown over the amp panel.
 class TunerView : public juce::Component
 {
@@ -99,7 +150,7 @@ private:
     int seenStateLoads = 0;
 
     juce::ComboBox ampBox, presetBox, cabBox;
-    juce::TextButton ampTab { "AMP" }, tunerTab { "TUNER" }, irBtn { "Load IR..." };
+    juce::TextButton ampTab { "AMP" }, cabTab { "CAB" }, tunerTab { "TUNER" }, irBtn { "Load IR..." };
     juce::TextButton saveBtn { "Save" }, deleteBtn { "Delete" };
     void refreshPresetList();
     void savePresetDialog();
@@ -110,7 +161,10 @@ private:
     int tick = 0;
     juce::Rectangle<int> irNameArea, gateLed;
     float gateShown = -1.0f;
-    void showTuner (bool);
+    enum Page { pageAmp, pageCab, pageTuner };
+    int page = pageAmp;
+    void showPage (int);
+    std::unique_ptr<CabView> cabView;
     std::unique_ptr<AmpPanel> panel;
 
     juce::Slider inKnob, gateKnob, outKnob;

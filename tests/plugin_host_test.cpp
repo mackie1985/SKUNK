@@ -239,6 +239,69 @@ int main (int argc, char** argv)
         setParam (*proc, "cab", (float) amp::Cab::Closed4x12);
     }
 
+    // ---- mic placement on the built-in cabinets ----
+    {
+        auto lrDiff = [] (const std::vector<float>& l, const std::vector<float>& r)
+        { double d = 0; for (size_t i = 0; i < l.size(); ++i) d = jmax (d, (double) std::abs (l[i] - r[i])); return d; };
+        auto band = [] (const std::vector<float>& x, bool high)
+        {
+            amp::Biquad f1, f2;
+            f1.setup (high ? amp::Biquad::Type::HighPass : amp::Biquad::Type::LowPass, 48000, high ? 3000 : 200, -3.0);
+            f2.setup (high ? amp::Biquad::Type::HighPass : amp::Biquad::Type::LowPass, 48000, high ? 3000 : 200, -3.0);
+            double e = 0; for (size_t i = 24000; i < x.size(); ++i) { const float y = f2.process (f1.process (x[i])); e += (double) y * y; }
+            return 10.0 * std::log10 (e / (double) (x.size() - 24000) + 1e-30);
+        };
+        auto micRender = [&] (std::initializer_list<std::pair<const char*, float>> mics, int cab = amp::Cab::Closed4x12)
+        {
+            apply (*proc, kSettings[1]);
+            setParam (*proc, "cab", (float) cab);
+            for (auto* id : { "micA.type", "micA.position", "micA.distance", "micB.type", "micB.position", "micB.distance", "mic.blend" })
+                if (auto* prm = proc->apvts.getParameter (id)) prm->setValueNotifyingHost (prm->getDefaultValue());
+            for (auto& m : mics) setParam (*proc, m.first, m.second);
+            proc->prepareToPlay (fs, bs);
+            return render (*proc, input, bs);
+        };
+        auto ref = micRender ({});
+        auto bIgnored = micRender ({ { "micB.type", 2.0f }, { "micB.position", 0.0f }, { "micB.distance", 1.0f } });
+        check (lrDiff (ref, bIgnored) == 0.0, "mic defaults leave the cabinet unchanged (mic B ignored at blend 0)");
+        auto cap  = micRender ({ { "micA.position", 0.0f } });
+        auto edge = micRender ({ { "micA.position", 1.0f } });
+        auto nearM = micRender ({ { "micA.distance", 0.0f } });
+        auto farM  = micRender ({ { "micA.distance", 1.0f } });
+        auto ribbon = micRender ({ { "micA.type", 1.0f } });
+        auto bSame  = micRender ({ { "micB.type", 0.0f }, { "micB.position", 0.3f }, { "micB.distance", 0.1f }, { "mic.blend", 100.0f } });
+        std::printf ("mics: highs cap %.1f / edge %.1f dB, lows close %.1f / far %.1f dB, highs dynamic %.1f / ribbon %.1f dB, level ref %.2f / edge %.2f dB\n",
+                     band (cap, true), band (edge, true), band (nearM, false), band (farM, false), band (ref, true), band (ribbon, true), rmsDb (ref), rmsDb (edge));
+        check (band (cap, true) - band (edge, true) > 6.0, "mic on the cap is brighter than at the cone edge");
+        check (band (nearM, false) - band (farM, false) > 3.0, "close mic has more low end (proximity) than a distant one");
+        check ((band (ref, true) - rmsDb (ref)) - (band (ribbon, true) - rmsDb (ribbon)) > 2.0, "ribbon mic is darker than the dynamic (relative to its level)");
+        check (std::abs (rmsDb (edge) - rmsDb (ref)) < 1.5 && std::abs (rmsDb (cap) - rmsDb (ref)) < 1.5 && std::abs (rmsDb (ribbon) - rmsDb (ref)) < 1.5,
+               "moving or changing the mic keeps the level within 1.5 dB");
+        check (lrDiff (ref, bSame) < 1e-4, "blend fully to mic B with the same settings sounds the same");
+        auto lineRef = micRender ({}, amp::Cab::LineOut);
+        auto lineMic = micRender ({ { "micA.position", 1.0f }, { "mic.blend", 50.0f } }, amp::Cab::LineOut);
+        check (lrDiff (lineRef, lineMic) == 0.0, "mics have no effect on Line Out");
+
+        // A preset saved before the mic feature loads with the default mics.
+        micRender ({});
+        proc->savePreset ("Mic Old");
+        auto f = SkunkProcessor::getPresetFolder().getChildFile ("Mic Old.skunkpreset");
+        if (auto xml = parseXML (f))
+        {
+            for (int i = xml->getNumChildElements(); --i >= 0;)
+                if (xml->getChildElement (i)->getStringAttribute ("id").startsWith ("mic")) xml->removeChildElement (xml->getChildElement (i), true);
+            xml->writeTo (f);
+        }
+        setParam (*proc, "micA.position", 0.9f);
+        setParam (*proc, "mic.blend", 70.0f);
+        proc->loadPreset ("Mic Old");
+        const float posNow = proc->apvts.getRawParameterValue ("micA.position")->load();
+        const float blendNow = proc->apvts.getRawParameterValue ("mic.blend")->load();
+        check (std::abs (posNow - 0.3f) < 1e-4f && blendNow == 0.0f, "older presets load with the default mics");
+        proc->deletePreset ("Mic Old");
+        micRender ({});
+    }
+
     // ---- tuner + mute ----
     std::vector<float> tone ((size_t) fs);
     {
@@ -346,6 +409,17 @@ int main (int argc, char** argv)
             if (auto* t = dynamic_cast<TunerView*> (c)) t->update();
         snapshot (*ed, cwd.getChildFile (String (argv[3]) + "tunerpage.png"));
         proc->tunerMute.store (false);
+        // cab page: dynamic on the cap edge + ribbon on the cone, blended
+        setParam (*proc, "cab", (float) amp::Cab::Closed4x12);
+        setParam (*proc, "micA.position", 0.22f);
+        setParam (*proc, "micB.position", 0.68f);
+        setParam (*proc, "mic.blend", 35.0f);
+        std::unique_ptr<AudioProcessorEditor> ed2 (proc->createEditor());
+        ed2->setVisible (true);
+        for (auto* c : ed2->getChildren())
+            if (auto* b = dynamic_cast<TextButton*> (c); b != nullptr && b->getButtonText() == "CAB")
+            { b->setToggleState (true, sendNotificationSync); b->onClick(); }
+        snapshot (*ed2, cwd.getChildFile (String (argv[3]) + "cabpage.png"));
     }
 
     proc->releaseResources();

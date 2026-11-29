@@ -1,4 +1,5 @@
 #include "PluginEditor.h"
+#include <tuple>
 #include "BinaryData.h"
 
 using namespace juce;
@@ -648,6 +649,246 @@ void TunerView::resized()
 }
 
 //==============================================================================
+//==============================================================================
+// CAB page: front view of the speaker with draggable mics.
+namespace micui
+{
+    const Colour colA { 0xffffb547 };   // mic A: amber
+    const Colour colB { 0xff5fd0c7 };   // mic B: teal
+}
+
+SpeakerView::SpeakerView (SkunkProcessor& p) : proc (p)
+{
+    auto* a = proc.apvts.getParameter ("micA.position");
+    auto* b = proc.apvts.getParameter ("micB.position");
+    posA = std::make_unique<ParameterAttachment> (*a, [this] (float v) { pA = v; repaint(); }, nullptr);
+    posB = std::make_unique<ParameterAttachment> (*b, [this] (float v) { pB = v; repaint(); }, nullptr);
+    posA->sendInitialUpdate(); posB->sendInitialUpdate();
+    setMouseCursor (MouseCursor::PointingHandCursor);
+}
+
+Point<float> SpeakerView::centre() const { return getLocalBounds().toFloat().getCentre().translated (0, -10.0f); }
+float SpeakerView::radius() const { return jmin ((float) getWidth(), (float) getHeight() - 40.0f) * 0.46f; }
+
+Point<float> SpeakerView::micPoint (int mic) const
+{
+    const auto c = centre(); const float R = radius();
+    const float p = mic == 0 ? pA : pB;
+    return { c.x + p * R * 0.9f, c.y + (mic == 0 ? -0.2f : 0.2f) * R };
+}
+
+float SpeakerView::xToPosition (float x) const
+{
+    return jlimit (0.0f, 1.0f, (x - centre().x) / (radius() * 0.9f));
+}
+
+void SpeakerView::paint (Graphics& g)
+{
+    const auto c = centre(); const float R = radius();
+    auto circle = [&] (float r) { return Rectangle<float> (r * 2, r * 2).withCentre (c); };
+
+    // basket / frame
+    g.setColour (Colour (0xff0b0b0c)); g.fillEllipse (circle (R * 1.06f));
+    g.setColour (Colour (0xff3a3a3e)); g.drawEllipse (circle (R * 1.06f), 2.0f);
+    // rubber surround
+    g.setGradientFill (ColourGradient (Colour (0xff2c2b2f), c.x, c.y - R, Colour (0xff121214), c.x, c.y + R, false));
+    g.fillEllipse (circle (R));
+    // paper cone with ribs
+    const float coneR = R * 0.9f;
+    g.setGradientFill (ColourGradient (Colour (0xff3b3833), c.x, c.y, Colour (0xff1e1c19), c.x + coneR, c.y + coneR, true));
+    g.fillEllipse (circle (coneR));
+    for (int i = 1; i < 9; ++i)
+    {
+        const float r = coneR * (0.3f + 0.7f * (float) i / 9.0f);
+        g.setColour (Colours::black.withAlpha (0.18f)); g.drawEllipse (circle (r), 1.0f);
+    }
+    // dust cap
+    const float capR = coneR * 0.3f;
+    g.setGradientFill (ColourGradient (Colour (0xff57534c), c.x - capR * 0.4f, c.y - capR * 0.5f, Colour (0xff23211e), c.x + capR, c.y + capR, true));
+    g.fillEllipse (circle (capR));
+    g.setColour (Colours::black.withAlpha (0.5f)); g.drawEllipse (circle (capR), 1.2f);
+
+    // position scale under the speaker: centre -> edge
+    const float y = c.y + R * 1.06f + 16.0f;
+    g.setColour (col::line); g.drawLine (c.x, y, c.x + coneR, y, 2.0f);
+    g.setFont (uiFont (11.5f, false)); g.setColour (col::mute);
+    g.drawText ("CAP",  Rectangle<float> (c.x - 30, y + 4, 60, 16), Justification::centred);
+    g.drawText ("CONE", Rectangle<float> (c.x + coneR * 0.62f - 30, y + 4, 60, 16), Justification::centred);
+    g.drawText ("EDGE", Rectangle<float> (c.x + coneR - 30, y + 4, 60, 16), Justification::centred);
+
+    // mics: grille seen from the front; closer mics look bigger
+    for (int m : { 1, 0 })
+    {
+        const auto pt = micPoint (m);
+        const float dist = proc.apvts.getRawParameterValue (m == 0 ? "micA.distance" : "micB.distance")->load();
+        const float blendB = proc.apvts.getRawParameterValue ("mic.blend")->load() * 0.01f;
+        const float level = m == 0 ? 1.0f - blendB : blendB;
+        const float rm = jmap (dist, 17.0f, 9.0f);
+        const Colour cc = (m == 0 ? micui::colA : micui::colB).withMultipliedAlpha (0.35f + 0.65f * jlimit (0.0f, 1.0f, level * 1.5f));
+        g.setColour (Colours::black.withAlpha (0.5f)); g.fillEllipse (Rectangle<float> (rm * 2 + 6, rm * 2 + 6).withCentre (pt.translated (2, 3)));
+        g.setColour (Colour (0xff1a1a1a)); g.fillEllipse (Rectangle<float> (rm * 2, rm * 2).withCentre (pt));
+        g.setColour (cc); g.drawEllipse (Rectangle<float> (rm * 2, rm * 2).withCentre (pt), 2.5f);
+        g.setColour (cc.withMultipliedAlpha (0.35f));
+        for (float k = -rm + 4; k < rm - 3; k += 4)
+        {
+            const float h = std::sqrt (jmax (0.0f, rm * rm - k * k)) - 3.0f;
+            g.drawLine (pt.x + k, pt.y - h, pt.x + k, pt.y + h, 1.0f);
+        }
+        g.setColour (cc); g.setFont (uiFont (13.0f));
+        g.drawText (m == 0 ? "A" : "B", Rectangle<float> (40, 18).withCentre (pt.translated (0, m == 0 ? -rm - 12 : rm + 12)), Justification::centred);
+    }
+
+    if (! active)
+    {
+        g.setColour (Colours::black.withAlpha (0.6f)); g.fillEllipse (circle (R * 1.08f));
+        g.setColour (col::ink); g.setFont (uiFont (14.0f));
+        g.drawFittedText ("Mic placement works with\nthe built-in cabinets", circle (R).toNearestInt(), Justification::centred, 2);
+    }
+}
+
+void SpeakerView::mouseDown (const MouseEvent& e)
+{
+    if (! active) return;
+    const auto p = e.position;
+    const float dA = p.getDistanceFrom (micPoint (0)), dB = p.getDistanceFrom (micPoint (1));
+    dragging = (dA < 26.0f || dB < 26.0f) ? (dA <= dB ? 0 : 1) : (p.y < centre().y ? 0 : 1);
+    auto& att = dragging == 0 ? *posA : *posB;
+    att.beginGesture();
+    att.setValueAsPartOfGesture (xToPosition (p.x));
+}
+
+void SpeakerView::mouseDrag (const MouseEvent& e)
+{
+    if (dragging < 0) return;
+    (dragging == 0 ? *posA : *posB).setValueAsPartOfGesture (xToPosition (e.position.x));
+}
+
+void SpeakerView::mouseUp (const MouseEvent&)
+{
+    if (dragging < 0) return;
+    (dragging == 0 ? *posA : *posB).endGesture();
+    dragging = -1;
+}
+
+CabView::CabView (SkunkProcessor& p) : proc (p), speaker (p)
+{
+    addAndMakeVisible (speaker);
+    setupColumn (mic[0], "micA", "MIC A");
+    setupColumn (mic[1], "micB", "MIC B");
+    mic[0].title.setColour (Label::textColourId, micui::colA);
+    mic[1].title.setColour (Label::textColourId, micui::colB);
+
+    blend.setSliderStyle (Slider::RotaryVerticalDrag);
+    blend.setTextBoxStyle (Slider::TextBoxBelow, true, 110, 20);
+    blend.setColour (Slider::textBoxOutlineColourId, Colours::transparentBlack);
+    blend.setColour (Slider::textBoxTextColourId, col::ink);
+    blend.setRotaryParameters (MathConstants<float>::pi * 1.25f, MathConstants<float>::pi * 2.75f, true);
+    addAndMakeVisible (blend);
+    blendAtt = std::make_unique<AudioProcessorValueTreeState::SliderAttachment> (proc.apvts, "mic.blend", blend);
+    blendLbl.setText ("BLEND", dontSendNotification);
+    blendLbl.setFont (uiFont (15.0f)); blendLbl.setColour (Label::textColourId, col::ink);
+    blendLbl.setJustificationType (Justification::centred);
+    addAndMakeVisible (blendLbl);
+    blendHint.setText ("Turn right to mix in mic B", dontSendNotification);
+    blendHint.setFont (uiFont (12.0f, false)); blendHint.setColour (Label::textColourId, col::mute);
+    blendHint.setJustificationType (Justification::centred);
+    addAndMakeVisible (blendHint);
+    update();
+}
+
+CabView::~CabView() = default;
+
+void CabView::setupColumn (MicColumn& m, const String& prefix, const String& title)
+{
+    m.title.setText (title, dontSendNotification);
+    m.title.setFont (uiFont (15.0f));
+    addAndMakeVisible (m.title);
+    m.type = std::make_unique<SegmentedChoice> (*proc.apvts.getParameter (prefix + ".type"), StringArray { "Dynamic", "Ribbon", "Condenser" });
+    addAndMakeVisible (*m.type);
+    for (auto [s, l, id, text] : { std::tuple<Slider*, Label*, const char*, const char*> { &m.pos, &m.posLbl, ".position", "Position" },
+                                   std::tuple<Slider*, Label*, const char*, const char*> { &m.dist, &m.distLbl, ".distance", "Distance" } })
+    {
+        s->setSliderStyle (Slider::RotaryVerticalDrag);
+        s->setTextBoxStyle (Slider::TextBoxBelow, true, 110, 20);
+        s->setColour (Slider::textBoxOutlineColourId, Colours::transparentBlack);
+        s->setColour (Slider::textBoxTextColourId, col::ink);
+        s->setRotaryParameters (MathConstants<float>::pi * 1.25f, MathConstants<float>::pi * 2.75f, true);
+        addAndMakeVisible (*s);
+        l->setText (text, dontSendNotification);
+        l->setFont (uiFont (13.0f)); l->setColour (Label::textColourId, col::mute);
+        l->setJustificationType (Justification::centred);
+        addAndMakeVisible (*l);
+    }
+    m.posAtt  = std::make_unique<AudioProcessorValueTreeState::SliderAttachment> (proc.apvts, prefix + ".position", m.pos);
+    m.distAtt = std::make_unique<AudioProcessorValueTreeState::SliderAttachment> (proc.apvts, prefix + ".distance", m.dist);
+}
+
+void CabView::update()
+{
+    const int cab = (int) proc.apvts.getRawParameterValue ("cab")->load();
+    const bool a = cab != amp::Cab::LineOut && ! (cab == amp::Cab::CustomIR && proc.hasIR());
+    if (a != active)
+    {
+        active = a;
+        for (auto& m : mic) for (Component* c : { (Component*) m.type.get(), (Component*) &m.pos, (Component*) &m.dist }) c->setEnabled (a);
+        blend.setEnabled (a);
+        repaint();
+    }
+    speaker.setActive (a);
+    speaker.repaint(); // distance / blend change the mic markers
+}
+
+void CabView::paint (Graphics& g)
+{
+    auto r = getLocalBounds().toFloat();
+    g.setColour (col::panel); g.fillRoundedRectangle (r, 12.0f);
+    g.setColour (col::line);  g.drawRoundedRectangle (r.reduced (0.5f), 12.0f, 1.0f);
+    for (auto& m : mic)
+    {
+        g.setColour (Colour (0xff151417)); g.fillRoundedRectangle (m.area.toFloat(), 10.0f);
+        g.setColour (col::line); g.drawRoundedRectangle (m.area.toFloat().reduced (0.5f), 10.0f, 1.0f);
+    }
+    g.setColour (Colour (0xff151417)); g.fillRoundedRectangle (blendArea.toFloat(), 10.0f);
+    g.setColour (col::line); g.drawRoundedRectangle (blendArea.toFloat().reduced (0.5f), 10.0f, 1.0f);
+    if (! active)
+    {
+        g.setColour (col::mute); g.setFont (uiFont (13.0f, false));
+        g.drawText ("Choose a built-in cabinet (not Custom IR / Line Out) to use the mics.",
+                    getLocalBounds().removeFromBottom (26).withTrimmedLeft (getWidth() * 2 / 5), Justification::centred);
+    }
+}
+
+void CabView::resized()
+{
+    auto b = getLocalBounds().reduced (16);
+    speaker.setBounds (b.removeFromLeft (jmin (400, b.getHeight() + 70)));
+    b.removeFromLeft (20);
+    const int colW = (b.getWidth() - 2 * 14) * 2 / 5;
+    for (int i = 0; i < 2; ++i)
+    {
+        auto& m = mic[i];
+        m.area = b.removeFromLeft (colW);
+        b.removeFromLeft (14);
+        auto a = m.area.reduced (14, 12);
+        m.title.setBounds (a.removeFromTop (24));
+        a.removeFromTop (4);
+        m.type->setBounds (a.removeFromTop (34));
+        a.removeFromTop (12);
+        auto knobs = a.withHeight (jmin (a.getHeight(), 150)).withY (a.getY() + jmax (0, (a.getHeight() - 150) / 2));
+        auto left = knobs.removeFromLeft (knobs.getWidth() / 2);
+        m.posLbl.setBounds (left.removeFromTop (20));
+        m.pos.setBounds (left.reduced (6, 0));
+        m.distLbl.setBounds (knobs.removeFromTop (20));
+        m.dist.setBounds (knobs.reduced (6, 0));
+    }
+    blendArea = b;
+    auto a = b.reduced (10, 12);
+    blendLbl.setBounds (a.removeFromTop (24));
+    blendHint.setBounds (a.removeFromBottom (34));
+    blend.setBounds (a.withSizeKeepingCentre (jmin (a.getWidth(), 130), jmin (a.getHeight(), 130)));
+}
+
+//==============================================================================
 SkunkEditor::SkunkEditor (SkunkProcessor& p) : AudioProcessorEditor (p), proc (p)
 {
     setLookAndFeel (&lnf);
@@ -713,20 +954,24 @@ SkunkEditor::SkunkEditor (SkunkProcessor& p) : AudioProcessorEditor (p), proc (p
     };
     addAndMakeVisible (irBtn);
 
-    // Page switch: AMP / TUNER
-    for (auto* t : { &ampTab, &tunerTab })
+    // Page switch: AMP / CAB / TUNER
+    for (auto* t : { &ampTab, &cabTab, &tunerTab })
     {
         t->setClickingTogglesState (true);
         t->setRadioGroupId (1001);
         addAndMakeVisible (*t);
     }
     ampTab.setConnectedEdges (Button::ConnectedOnRight);
+    cabTab.setConnectedEdges (Button::ConnectedOnLeft | Button::ConnectedOnRight);
     tunerTab.setConnectedEdges (Button::ConnectedOnLeft);
     ampTab.setToggleState (true, dontSendNotification);
-    ampTab.onClick   = [this] { if (ampTab.getToggleState())   showTuner (false); };
-    tunerTab.onClick = [this] { if (tunerTab.getToggleState()) showTuner (true); };
+    ampTab.onClick   = [this] { if (ampTab.getToggleState())   showPage (pageAmp); };
+    cabTab.onClick   = [this] { if (cabTab.getToggleState())   showPage (pageCab); };
+    tunerTab.onClick = [this] { if (tunerTab.getToggleState()) showPage (pageTuner); };
     tuner = std::make_unique<TunerView> (proc);
     addChildComponent (*tuner);
+    cabView = std::make_unique<CabView> (proc);
+    addChildComponent (*cabView);
 
     setSize (1100, 540);
     rebuildAmp();
@@ -748,10 +993,11 @@ void SkunkEditor::rebuildAmp()
     addAndMakeVisible (*panel);
 
     resized();
-    if (tuner != nullptr && tuner->isVisible())
+    if (page != pageAmp)
     {
         panel->setVisible (false);
-        tuner->toFront (false);
+        if (page == pageTuner && tuner) tuner->toFront (false);
+        if (page == pageCab && cabView) cabView->toFront (false);
     }
 }
 
@@ -804,12 +1050,15 @@ void SkunkEditor::setRackVisible (bool v)
         c->setVisible (v);
 }
 
-void SkunkEditor::showTuner (bool on)
+void SkunkEditor::showPage (int p)
 {
-    tuner->setVisible (on);
-    if (panel) panel->setVisible (! on);   // the rack (input, gate, cab, meters) stays
-    if (on) tuner->toFront (false);
-    proc.tunerMute.store (on && tuner->muteWanted());
+    page = p;
+    tuner->setVisible (p == pageTuner);
+    cabView->setVisible (p == pageCab);
+    if (panel) panel->setVisible (p == pageAmp);   // the rack (input, gate, cab, meters) stays
+    if (p == pageTuner) tuner->toFront (false);
+    if (p == pageCab)   cabView->toFront (false);
+    proc.tunerMute.store (p == pageTuner && tuner->muteWanted());
     resized();
     repaint();
 }
@@ -844,6 +1093,7 @@ void SkunkEditor::timerCallback()
         refreshPresetList(); // e.g. host restored a session
     repaint (meterArea);
     if (tuner->isVisible() && (++tick % 2) == 0) tuner->update();
+    if (cabView->isVisible()) cabView->update();
     repaint (irNameArea);
     const float gs = proc.gateState.load();
     // fast attack, slower release so short closes stay visible
@@ -974,12 +1224,14 @@ void SkunkEditor::resized()
     top.removeFromLeft (6);
     deleteBtn.setBounds (top.removeFromLeft (70));
     tunerTab.setBounds (top.removeFromRight (84));
+    cabTab.setBounds (top.removeFromRight (64));
     ampTab.setBounds (top.removeFromRight (70));
 
     rack = b.removeFromBottom (120).reduced (0, 12);
     b.removeFromBottom (4);
     if (panel) panel->setBounds (b);
     if (tuner) tuner->setBounds (b);
+    if (cabView) cabView->setBounds (b);
 
     auto r = rack.reduced (16, 10);
     auto place = [&r] (Label& l, Component& c, int w)

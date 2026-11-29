@@ -1,5 +1,6 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include <tuple>
 
 using namespace juce;
 
@@ -31,6 +32,28 @@ AudioProcessorValueTreeState::ParameterLayout SkunkProcessor::createLayout()
     layout.add (std::make_unique<AudioParameterFloat> (ParameterID { "output", 1 }, "Output",
                     NormalisableRange<float> (-40.0f, 6.0f, 0.1f), -10.0f, db));
     layout.add (std::make_unique<AudioParameterBool> (ParameterID { "limiter", 1 }, "Limiter", true));
+
+    // Mic placement on the built-in cabinets (no effect with Custom IR or Line Out).
+    // The defaults (dynamic mic A only, off the cap edge, close) leave the cabinet sound unchanged.
+    {
+        const StringArray micTypes { "Dynamic", "Ribbon", "Condenser" };
+        auto posText  = [] (float v, int) { return String (amp::MicSettings::positionName (v)); };
+        auto distText = [] (float v, int) { return String (roundToInt (amp::MicSettings::distanceCm (v))) + " cm"; };
+        for (auto [pre, nm, type, pos, dist] : { std::tuple<const char*, const char*, int, float, float> { "micA", "Mic A", amp::MicType::Dynamic, 0.3f, 0.1f },
+                                                 std::tuple<const char*, const char*, int, float, float> { "micB", "Mic B", amp::MicType::Ribbon, 0.6f, 0.25f } })
+        {
+            const String p (pre), n (nm);
+            layout.add (std::make_unique<AudioParameterChoice> (ParameterID { p + ".type", 1 }, n + " Type", micTypes, type));
+            layout.add (std::make_unique<AudioParameterFloat> (ParameterID { p + ".position", 1 }, n + " Position",
+                            NormalisableRange<float> (0.0f, 1.0f, 0.001f), pos, AudioParameterFloatAttributes().withStringFromValueFunction (posText)));
+            layout.add (std::make_unique<AudioParameterFloat> (ParameterID { p + ".distance", 1 }, n + " Distance",
+                            NormalisableRange<float> (0.0f, 1.0f, 0.001f), dist, AudioParameterFloatAttributes().withStringFromValueFunction (distText)));
+        }
+        layout.add (std::make_unique<AudioParameterFloat> (ParameterID { "mic.blend", 1 }, "Mic Blend",
+                        NormalisableRange<float> (0.0f, 100.0f, 0.1f), 0.0f,
+                        AudioParameterFloatAttributes().withStringFromValueFunction (
+                            [] (float v, int) { return "A " + String (roundToInt (100.0f - v)) + " / B " + String (roundToInt (v)); })));
+    }
     layout.add (std::make_unique<AudioParameterBool> (ParameterID { "bypass", 1 }, "Bypass", false));
 
     // One parameter group per amp, ids prefixed with the amp id ("jubilee.gain").
@@ -83,6 +106,13 @@ SkunkProcessor::SkunkProcessor()
     pCab  = apvts.getRawParameterValue ("cab");
     pLim  = apvts.getRawParameterValue ("limiter");
     pBypass = apvts.getRawParameterValue ("bypass");
+    for (int i = 0; i < 3; ++i)
+    {
+        static const char* suffix[] = { ".type", ".position", ".distance" };
+        pMicA[i] = apvts.getRawParameterValue (String ("micA") + suffix[i]);
+        pMicB[i] = apvts.getRawParameterValue (String ("micB") + suffix[i]);
+    }
+    pMicBlend = apvts.getRawParameterValue ("mic.blend");
 
     apvts.state.setProperty ("layout", kStateLayout, nullptr);
 
@@ -189,6 +219,22 @@ void SkunkProcessor::applyStateXml (const XmlElement& xmlIn, bool keepBypass)
     const int layout = xml.getIntAttribute ("layout", 1);
     if (layout < 2) migrateFromLayout1 (xml);
     if (layout < 3) migrateFromLayout2 (xml);
+
+    // Parameters added after the state was saved (e.g. mic placement) get their
+    // defaults, not whatever value is currently set.
+    for (auto* p : getParameters())
+        if (auto* rp = dynamic_cast<RangedAudioParameter*> (p))
+        {
+            bool found = false;
+            for (auto* e : xml.getChildIterator())
+                if (e->getStringAttribute ("id") == rp->getParameterID()) { found = true; break; }
+            if (! found)
+            {
+                auto* e = xml.createNewChildElement ("PARAM");
+                e->setAttribute ("id", rp->getParameterID());
+                e->setAttribute ("value", rp->convertFrom0to1 (rp->getDefaultValue()));
+            }
+        }
     apvts.replaceState (ValueTree::fromXml (xml));
     apvts.state.setProperty ("layout", kStateLayout, nullptr);
     if (keepBypass)
@@ -235,6 +281,8 @@ void SkunkProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 
     gate.prepare (sampleRate);
     for (auto* c : { &cabL, &cabR }) c->prepare (sampleRate);
+    for (auto* m : { &micAL, &micAR, &micBL, &micBR }) m->prepare (sampleRate);
+    micBlendNow = pMicBlend->load() * 0.01f;
     limiter.prepare (sampleRate);
     limiter.set (-3.0f, 0.0f, 20.0f, 0.002f, 0.1f);
     inGain.reset (sampleRate, 0.02);
@@ -444,6 +492,33 @@ void SkunkProcessor::processChunk (float* L, float* R, int len)
     cabL.setType (cabType);
     cabR.setType (cabType);
     for (int i = 0; i < len; ++i) { L[i] = cabL.process (L[i]); R[i] = cabR.process (R[i]); }
+
+    // Mic placement (built-in speaker cabinets only). Skipped entirely at the
+    // defaults, so the cabinet sound is exactly as before.
+    {
+        const amp::MicSettings a { (int) pMicA[0]->load(), pMicA[1]->load(), pMicA[2]->load() };
+        const amp::MicSettings bset { (int) pMicB[0]->load(), pMicB[1]->load(), pMicB[2]->load() };
+        const float blendTarget = pMicBlend->load() * 0.01f;
+        const bool speakerCab = cabType != amp::Cab::CustomIR && cabType != amp::Cab::LineOut;
+        if (speakerCab && ! (a.isReference() && blendTarget <= 0.0f && micBlendNow <= 0.0f))
+        {
+            micAL.configure (a); micAR.configure (a);
+            micBL.configure (bset); micBR.configure (bset);
+            const float b0 = micBlendNow, step = (blendTarget - b0) / (float) len;
+            for (int i = 0; i < len; ++i)
+            {
+                const float bl = b0 + step * (float) (i + 1);
+                L[i] = micAL.process (L[i]) * (1.0f - bl) + micBL.process (L[i]) * bl;
+                R[i] = micAR.process (R[i]) * (1.0f - bl) + micBR.process (R[i]) * bl;
+            }
+            micBlendNow = blendTarget;
+        }
+        else
+        {
+            micBlendNow = blendTarget;
+            for (auto* m : { &micAL, &micAR, &micBL, &micBR }) m->reset();
+        }
+    }
     if (useIR)
     {
         dsp::ProcessContextReplacing<float> ctx (block);

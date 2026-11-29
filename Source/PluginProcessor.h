@@ -3,6 +3,7 @@
 #include <juce_dsp/juce_dsp.h>
 #include "amps/AmpRegistry.h"
 #include "dsp/Cabinet.h"
+#include "dsp/Mic.h"
 #include "dsp/Dynamics.h"
 
 class SkunkProcessor : public juce::AudioProcessor
@@ -123,6 +124,12 @@ private:
 
     amp::NoiseGate gate;
     amp::Cabinet cabL, cabR;
+    // Mic placement on the built-in cabinets: mic A and mic B per channel, blended.
+    amp::MicFilter micAL, micAR, micBL, micBR;
+    float micBlendNow = 0.0f;
+    std::atomic<float>* pMicA[3] {}; // type, position, distance
+    std::atomic<float>* pMicB[3] {};
+    std::atomic<float>* pMicBlend = nullptr;
     amp::Compressor limiter;
     juce::SmoothedValue<float> inGain, outGain;
 
