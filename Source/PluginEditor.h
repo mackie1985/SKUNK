@@ -19,13 +19,20 @@ public:
 class SegmentedChoice : public juce::Component
 {
 public:
-    SegmentedChoice (juce::RangedAudioParameter& p, juce::StringArray items);
+    // toggle = true: an OFF / ON parameter drawn as one bat toggle switch (up = on).
+    SegmentedChoice (juce::RangedAudioParameter& p, juce::StringArray items, bool toggle = false);
+    // Draw the toggle as a small white rocker with its name beside it (in a knob row).
+    void setRocker (juce::String name, juce::Colour ink) { rockerName = std::move (name); rockerInk = ink; repaint(); }
     void paint (juce::Graphics&) override;
     void mouseDown (const juce::MouseEvent&) override;
-    int preferredWidth() const { return items.size() * 104; }
+    int preferredWidth() const { return toggle ? 64 : items.size() * 104; }
+    bool isToggle() const { return toggle; }
 private:
     juce::StringArray items;
     int index = 0;
+    bool toggle = false;
+    juce::String rockerName;
+    juce::Colour rockerInk { 0xffeeeeee };
     std::unique_ptr<juce::ParameterAttachment> attachment;
 };
 
@@ -38,8 +45,10 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
 private:
-    struct Knob
+    struct Knob // one cell of the knob row: a knob, or a stack of small rocker switches
     {
+        bool centre = false; // flat at 12 o'clock (arrows under the label)
+        std::vector<std::unique_ptr<SegmentedChoice>> rockers;
         std::unique_ptr<juce::Slider> slider;
         std::unique_ptr<juce::Label> label;
         std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> attach;
@@ -72,9 +81,37 @@ private:
     bool on = false;
 };
 
+// FET 76 push buttons stacked like the hardware, bound to a choice parameter.
+// Ratio: 4 / 8 / 12 / 20 and ALL below, which lights every button (all buttons in).
+// Meter: GR / +4 / +8.
+class StackButtons : public juce::Component
+{
+public:
+    StackButtons (juce::RangedAudioParameter&, juce::StringArray labels, bool lastLightsAll);
+    void paint (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+    int getIndex() const { return index; }
+private:
+    juce::StringArray labels;
+    bool allMode = false;
+    int index = 0;
+    std::unique_ptr<juce::ParameterAttachment> att;
+    juce::Rectangle<float> buttonRect (int i) const;
+};
+
+// FET 76 VU meter: reads gain reduction (rests at 0 VU, swings left) or the output level.
+class VuMeter : public juce::Component
+{
+public:
+    void setReading (float vu);   // VU dB, -20 .. +3
+    void paint (juce::Graphics&) override;
+private:
+    float shown = 0.0f;
+};
+
 // One slot on the board: empty ("+ ADD PEDAL") or a pedal with knobs, footswitch and
 // move-left / move-right / remove buttons.
-class SlotView : public juce::Component
+class SlotView : public juce::Component, private juce::Timer
 {
 public:
     SlotView (SkunkProcessor&, int slotIndex);
@@ -91,6 +128,10 @@ private:
     std::vector<Knob> knobs;
     std::unique_ptr<Footswitch> foot;
     std::unique_ptr<SegmentedChoice> mode; // Silver Boost normal / bright
+    std::unique_ptr<StackButtons> ratio, meterSel; // FET 76
+    std::unique_ptr<VuMeter> meter;                // FET 76
+    void timerCallback() override;
+    void paintFet (juce::Graphics&);
     juce::TextButton addBtn { "+  ADD PEDAL" }, leftBtn { "<" }, rightBtn { ">" }, removeBtn { "x" };
     juce::Rectangle<float> shell, led;
     void rebuild();

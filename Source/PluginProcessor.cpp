@@ -51,7 +51,8 @@ AudioProcessorValueTreeState::ParameterLayout SkunkProcessor::createLayout()
         }
         // Stomp board: 4 slots wired left to right, all empty by default (so the sound and
         // older presets are unchanged). Per slot: pedal type, footswitch and three knobs whose
-        // meaning depends on the type (see pedalDefs). One "Bright" switch for Silver Boost pedals.
+        // meaning depends on the type (see pedalDefs), plus the FET 76 ratio and meter buttons.
+        // One "Bright" switch for Silver Boost pedals.
         StringArray types { "Empty" };
         for (auto& d : pedalDefs()) types.add (d.name);
         for (int sIdx = 1; sIdx <= amp::PedalBoard::kSlots; ++sIdx)
@@ -59,10 +60,14 @@ AudioProcessorValueTreeState::ParameterLayout SkunkProcessor::createLayout()
             const String pre = "slot" + String (sIdx), nm = "Pedal " + String (sIdx);
             layout.add (std::make_unique<AudioParameterChoice> (ParameterID { pre + ".type", 1 }, nm + " Type", types, 0));
             layout.add (std::make_unique<AudioParameterBool> (ParameterID { pre + ".on", 1 }, nm + " On", true));
-            for (int k = 1; k <= 3; ++k)
+            for (int k = 1; k <= kPedalKnobs; ++k)
                 layout.add (std::make_unique<AudioParameterFloat> (ParameterID { pre + ".k" + String (k), 1 }, nm + " Knob " + String (k),
                                 NormalisableRange<float> (0.0f, 10.0f, 0.01f), 5.0f,
                                 AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return String (v, 1); })));
+            layout.add (std::make_unique<AudioParameterChoice> (ParameterID { pre + ".ratio", 1 }, nm + " Ratio",
+                            StringArray { "4", "8", "12", "20", "ALL" }, 0));
+            layout.add (std::make_unique<AudioParameterChoice> (ParameterID { pre + ".meter", 1 }, nm + " Meter",
+                            StringArray { "GR", "+4", "+8" }, 0));
         }
         layout.add (std::make_unique<AudioParameterChoice> (ParameterID { "boost.bright", 1 }, "Silver Boost Bright", StringArray { "OFF", "ON" }, 0));
         layout.add (std::make_unique<AudioParameterFloat> (ParameterID { "mic.blend", 1 }, "Mic Blend",
@@ -135,7 +140,8 @@ SkunkProcessor::SkunkProcessor()
         auto& sp = slotParams[i];
         sp.type = apvts.getRawParameterValue (pre + ".type");
         sp.on   = apvts.getRawParameterValue (pre + ".on");
-        for (int k = 0; k < 3; ++k) sp.k[k] = apvts.getRawParameterValue (pre + ".k" + String (k + 1));
+        for (int k = 0; k < kPedalKnobs; ++k) sp.k[k] = apvts.getRawParameterValue (pre + ".k" + String (k + 1));
+        sp.ratio = apvts.getRawParameterValue (pre + ".ratio");
     }
     pBright = apvts.getRawParameterValue ("boost.bright");
 
@@ -165,8 +171,8 @@ void SkunkProcessor::pushPedals()
     for (int i = 0; i < amp::PedalBoard::kSlots; ++i)
     {
         const auto& sp = slotParams[i];
-        const float k[3] { sp.k[0]->load(), sp.k[1]->load(), sp.k[2]->load() };
-        board.slot[i].set ((int) sp.type->load(), sp.on->load() > 0.5f, k, (int) pBright->load());
+        const float k[kPedalKnobs] { sp.k[0]->load(), sp.k[1]->load(), sp.k[2]->load(), sp.k[3]->load() };
+        board.slot[i].set ((int) sp.type->load(), sp.on->load() > 0.5f, k, (int) pBright->load(), (int) sp.ratio->load());
     }
 }
 
@@ -258,6 +264,13 @@ static void migrateFromLayout2 (XmlElement& xml)
                       [] (int v) { return v >= 2 ? v + 1 : v; });
 }
 
+// Layout 3 -> 4: "8x10 Bass" inserted at cab 4 (amps were appended, no change).
+static void migrateFromLayout3 (XmlElement& xml)
+{
+    remapParams (xml, [] (int v) { return v; },
+                      [] (int v) { return v >= 4 ? v + 1 : v; });
+}
+
 void SkunkProcessor::applyStateXml (const XmlElement& xmlIn, bool keepBypass)
 {
     ++stateLoads;
@@ -266,6 +279,7 @@ void SkunkProcessor::applyStateXml (const XmlElement& xmlIn, bool keepBypass)
     const int layout = xml.getIntAttribute ("layout", 1);
     if (layout < 2) migrateFromLayout1 (xml);
     if (layout < 3) migrateFromLayout2 (xml);
+    if (layout < 4) migrateFromLayout3 (xml);
 
     // Parameters added after the state was saved (e.g. mic placement) get their
     // defaults, not whatever value is currently set.
@@ -512,6 +526,11 @@ void SkunkProcessor::processChunk (float* L, float* R, int len)
     {
         board.process (uL, un);
         FloatVectorOperations::copy (uR, uL, un);
+    }
+    for (int i = 0; i < amp::PedalBoard::kSlots; ++i)
+    {
+        slotGr[i].store (board.slot[i].gainReductionDb(), std::memory_order_relaxed);
+        slotOut[i].store (board.slot[i].outputRmsDb(), std::memory_order_relaxed);
     }
 
     auto& cur = slots[(size_t) current];
