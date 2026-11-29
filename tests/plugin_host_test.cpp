@@ -422,6 +422,29 @@ int main (int argc, char** argv)
         snapshot (*ed2, cwd.getChildFile (String (argv[3]) + "cabpage.png"));
     }
 
+    // ---- standalone "Reset to default state": factory defaults, last preset forgotten ----
+    {
+        setParam (*proc, "micA.position", 0.85f);
+        setParam (*proc, "mic.blend", 60.0f);
+        setParam (*proc, "cab", (float) amp::Cab::Open1x12);
+        proc->savePreset ("Reset Test");                     // also becomes the last preset
+        AudioProcessor::setTypeOfNextNewPlugin (AudioProcessor::wrapperType_Standalone);
+        auto launch = std::make_unique<SkunkProcessor>();     // app launch: opens the last preset
+        const bool launchLoaded = std::abs (launch->apvts.getRawParameterValue ("micA.position")->load() - 0.85f) < 1e-4f;
+        launch.reset();
+        AudioProcessor::setTypeOfNextNewPlugin (AudioProcessor::wrapperType_Standalone);
+        auto reset = std::make_unique<SkunkProcessor>();      // "Reset to default state"
+        bool allDefault = true;
+        for (auto* prm : reset->getParameters())
+            if (auto* rp = dynamic_cast<RangedAudioParameter*> (prm))
+                if (std::abs (rp->getValue() - rp->getDefaultValue()) > 1e-6f) { allDefault = false; std::printf ("  not default: %s\n", rp->getParameterID().toRawUTF8()); }
+        const bool forgot = SkunkProcessor::getDataFolder().getChildFile ("LastPreset.txt").loadFileAsString().trim().isEmpty();
+        reset.reset();
+        AudioProcessor::setTypeOfNextNewPlugin (AudioProcessor::wrapperType_Undefined);
+        check (launchLoaded && allDefault && forgot, "standalone reset restores every setting (incl. cabinet and mics) to the defaults");
+        proc->deletePreset ("Reset Test");
+    }
+
     proc->releaseResources();
     std::printf ("\n%s (%d failure%s)\n", failures == 0 ? "ALL PASSED" : "FAILURES", failures, failures == 1 ? "" : "s");
     return failures == 0 ? 0 : 1;

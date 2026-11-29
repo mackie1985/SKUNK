@@ -667,8 +667,27 @@ SpeakerView::SpeakerView (SkunkProcessor& p) : proc (p)
     setMouseCursor (MouseCursor::PointingHandCursor);
 }
 
-Point<float> SpeakerView::centre() const { return getLocalBounds().toFloat().getCentre().translated (0, -10.0f); }
-float SpeakerView::radius() const { return jmin ((float) getWidth(), (float) getHeight() - 40.0f) * 0.46f; }
+Point<float> SpeakerView::centre() const { return { getWidth() * 0.5f, radius() * 1.08f + 4.0f }; }
+float SpeakerView::radius() const { return jmin ((float) getWidth(), (float) getHeight() - 64.0f) * 0.46f; }
+
+Rectangle<float> SpeakerView::presetButton (int i) const
+{
+    const auto c = centre(); const float R = radius();
+    const float w = 64.0f, gap = 10.0f, x0 = c.x - (3 * w + 2 * gap) * 0.5f;
+    return { x0 + (float) i * (w + gap), c.y + R * 1.08f + 8.0f, w, 24.0f };
+}
+
+void SpeakerView::refreshIfChanged()
+{
+    const float now[3] { proc.apvts.getRawParameterValue ("micA.distance")->load(),
+                         proc.apvts.getRawParameterValue ("micB.distance")->load(),
+                         proc.apvts.getRawParameterValue ("mic.blend")->load() };
+    if (now[0] != seen[0] || now[1] != seen[1] || now[2] != seen[2])
+    {
+        std::copy (now, now + 3, seen);
+        repaint();
+    }
+}
 
 Point<float> SpeakerView::micPoint (int mic) const
 {
@@ -708,13 +727,24 @@ void SpeakerView::paint (Graphics& g)
     g.fillEllipse (circle (capR));
     g.setColour (Colours::black.withAlpha (0.5f)); g.drawEllipse (circle (capR), 1.2f);
 
-    // position scale under the speaker: centre -> edge
-    const float y = c.y + R * 1.06f + 16.0f;
-    g.setColour (col::line); g.drawLine (c.x, y, c.x + coneR, y, 2.0f);
-    g.setFont (uiFont (11.5f, false)); g.setColour (col::mute);
-    g.drawText ("CAP",  Rectangle<float> (c.x - 30, y + 4, 60, 16), Justification::centred);
-    g.drawText ("CONE", Rectangle<float> (c.x + coneR * 0.62f - 30, y + 4, 60, 16), Justification::centred);
-    g.drawText ("EDGE", Rectangle<float> (c.x + coneR - 30, y + 4, 60, 16), Justification::centred);
+    // CAP / CONE / EDGE buttons under the speaker: move the selected mic there
+    {
+        const Colour sel = selected == 0 ? micui::colA : micui::colB;
+        const char* names[] = { "CAP", "CONE", "EDGE" };
+        const float cur = selected == 0 ? pA : pB;
+        for (int i = 0; i < 3; ++i)
+        {
+            auto r = presetButton (i);
+            const bool on = std::abs (cur - presetPos[i]) < 0.06f;
+            g.setColour (on ? sel.withAlpha (0.25f) : Colour (0xff232226)); g.fillRoundedRectangle (r, 6.0f);
+            g.setColour (on ? sel : col::line); g.drawRoundedRectangle (r.reduced (0.5f), 6.0f, 1.0f);
+            g.setColour (on ? col::ink : col::mute); g.setFont (uiFont (12.0f));
+            g.drawText (names[i], r, Justification::centred);
+        }
+        g.setColour (sel); g.setFont (uiFont (11.5f, false));
+        g.drawText (String ("Moving mic ") + (selected == 0 ? "A" : "B") + " (click a mic to select it)",
+                    Rectangle<float> (0, presetButton (0).getBottom() + 4, (float) getWidth(), 16), Justification::centred);
+    }
 
     // mics: grille seen from the front; closer mics look bigger
     for (int m : { 1, 0 })
@@ -728,6 +758,10 @@ void SpeakerView::paint (Graphics& g)
         g.setColour (Colours::black.withAlpha (0.5f)); g.fillEllipse (Rectangle<float> (rm * 2 + 6, rm * 2 + 6).withCentre (pt.translated (2, 3)));
         g.setColour (Colour (0xff1a1a1a)); g.fillEllipse (Rectangle<float> (rm * 2, rm * 2).withCentre (pt));
         g.setColour (cc); g.drawEllipse (Rectangle<float> (rm * 2, rm * 2).withCentre (pt), 2.5f);
+        if (m == selected)
+        {
+            g.setColour (cc.withAlpha (0.35f)); g.drawEllipse (Rectangle<float> (rm * 2 + 10, rm * 2 + 10).withCentre (pt), 3.0f);
+        }
         g.setColour (cc.withMultipliedAlpha (0.35f));
         for (float k = -rm + 4; k < rm - 3; k += 4)
         {
@@ -750,8 +784,17 @@ void SpeakerView::mouseDown (const MouseEvent& e)
 {
     if (! active) return;
     const auto p = e.position;
+    for (int i = 0; i < 3; ++i)
+        if (presetButton (i).contains (p))
+        {
+            (selected == 0 ? *posA : *posB).setValueAsCompleteGesture (presetPos[i]);
+            return;
+        }
+    // a mic marker: select it (and drag it); anywhere else on the speaker: move the selected mic
     const float dA = p.getDistanceFrom (micPoint (0)), dB = p.getDistanceFrom (micPoint (1));
-    dragging = (dA < 26.0f || dB < 26.0f) ? (dA <= dB ? 0 : 1) : (p.y < centre().y ? 0 : 1);
+    if (dA < 26.0f || dB < 26.0f) select (dA <= dB ? 0 : 1);
+    else if (p.getDistanceFrom (centre()) > radius() * 1.08f) return;
+    dragging = selected;
     auto& att = dragging == 0 ? *posA : *posB;
     att.beginGesture();
     att.setValueAsPartOfGesture (xToPosition (p.x));
@@ -773,6 +816,7 @@ void SpeakerView::mouseUp (const MouseEvent&)
 CabView::CabView (SkunkProcessor& p) : proc (p), speaker (p)
 {
     addAndMakeVisible (speaker);
+    speaker.onSelect = [this] (int) { repaint(); };
     setupColumn (mic[0], "micA", "MIC A");
     setupColumn (mic[1], "micB", "MIC B");
     mic[0].title.setColour (Label::textColourId, micui::colA);
@@ -819,8 +863,18 @@ void CabView::setupColumn (MicColumn& m, const String& prefix, const String& tit
         l->setJustificationType (Justification::centred);
         addAndMakeVisible (*l);
     }
+    for (Component* c : { (Component*) &m.title, (Component*) m.type.get(), (Component*) &m.pos, (Component*) &m.dist,
+                          (Component*) &m.posLbl, (Component*) &m.distLbl })
+        c->addMouseListener (this, false);
     m.posAtt  = std::make_unique<AudioProcessorValueTreeState::SliderAttachment> (proc.apvts, prefix + ".position", m.pos);
     m.distAtt = std::make_unique<AudioProcessorValueTreeState::SliderAttachment> (proc.apvts, prefix + ".distance", m.dist);
+}
+
+void CabView::mouseDown (const MouseEvent& e)
+{
+    const auto p = e.getEventRelativeTo (this).getPosition();
+    for (int i = 0; i < 2; ++i)
+        if (mic[i].area.contains (p)) speaker.select (i);
 }
 
 void CabView::update()
@@ -835,7 +889,7 @@ void CabView::update()
         repaint();
     }
     speaker.setActive (a);
-    speaker.repaint(); // distance / blend change the mic markers
+    speaker.refreshIfChanged();
 }
 
 void CabView::paint (Graphics& g)
@@ -843,10 +897,13 @@ void CabView::paint (Graphics& g)
     auto r = getLocalBounds().toFloat();
     g.setColour (col::panel); g.fillRoundedRectangle (r, 12.0f);
     g.setColour (col::line);  g.drawRoundedRectangle (r.reduced (0.5f), 12.0f, 1.0f);
-    for (auto& m : mic)
+    for (int i = 0; i < 2; ++i)
     {
+        auto& m = mic[i];
+        const bool sel = speaker.getSelected() == i;
         g.setColour (Colour (0xff151417)); g.fillRoundedRectangle (m.area.toFloat(), 10.0f);
-        g.setColour (col::line); g.drawRoundedRectangle (m.area.toFloat().reduced (0.5f), 10.0f, 1.0f);
+        g.setColour (sel ? (i == 0 ? micui::colA : micui::colB).withAlpha (0.7f) : col::line);
+        g.drawRoundedRectangle (m.area.toFloat().reduced (0.5f), 10.0f, sel ? 1.5f : 1.0f);
     }
     g.setColour (Colour (0xff151417)); g.fillRoundedRectangle (blendArea.toFloat(), 10.0f);
     g.setColour (col::line); g.drawRoundedRectangle (blendArea.toFloat().reduced (0.5f), 10.0f, 1.0f);

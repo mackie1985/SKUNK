@@ -7,7 +7,7 @@
 // relative to it:
 //   position  0 = centre of the dust cap (brightest) ... 1 = edge of the cone (darkest, warmer)
 //   distance  0 = touching the grille (proximity bass) ... 1 = about 30 cm back (less bass, softer top)
-//   type      Dynamic (reference), Ribbon (dark, smooth, full low-mids), Condenser (open, extended top)
+//   type      Dynamic (reference), Ribbon (dark, smooth, full low-mids), Condenser (full lows, flat mids, airy top)
 #include "Filters.h"
 #include <cmath>
 #include <algorithm>
@@ -68,10 +68,12 @@ public:
         const double airDb   = -3.0 * further;                        // 7 kHz shelf
 
         // Mic type, relative to the dynamic reference.
-        double typeHiF = 3000.0, typeHiDb = 0.0, typeLoF = 250.0, typeLoDb = 0.0;
+        double typeHiF = 3000.0, typeHiDb = 0.0, typeLoF = 250.0, typeLoDb = 0.0, typeMidDb = 0.0;
         if (s.type == MicType::Ribbon)    { typeHiF = 2500.0; typeHiDb = -3.5; typeLoF = 250.0; typeLoDb = 1.5; lpHz = std::min (lpHz, 9000.0); }
-        if (s.type == MicType::Condenser) { typeHiF = 6000.0; typeHiDb = 2.5;  typeLoF = 120.0; typeLoDb = 1.0; }
-        const double typePresDb = s.type == MicType::Condenser ? -1.0 : s.type == MicType::Ribbon ? -3.5 : 0.0; // no dynamic-style presence peak
+        // Condenser vs dynamic: fuller, extended lows (no dynamic bass roll-off), no forward
+        // 1.8 kHz / 4.5 kHz "57" bumps, and an open, airy top above 5 kHz.
+        if (s.type == MicType::Condenser) { typeHiF = 5000.0; typeHiDb = 6.0;  typeLoF = 110.0; typeLoDb = 3.0; typeMidDb = -2.0; }
+        const double typePresDb = s.type == MicType::Condenser ? -3.0 : s.type == MicType::Ribbon ? -3.5 : 0.0; // no dynamic-style presence peak
 
         bands[0].setup (T::LowShelf,  sampleRate, 180.0,  0.0, proxDb);
         bands[1].setup (T::Peaking,   sampleRate, 300.0,  0.8, bodyDb);
@@ -79,14 +81,15 @@ public:
         bands[3].setup (T::HighShelf, sampleRate, 3500.0, 0.0, shelfDb);
         bands[4].setup (T::HighShelf, sampleRate, 7000.0, 0.0, airDb);
         bands[5].setup (T::HighShelf, sampleRate, typeHiF, 0.0, typeHiDb);
-        bands[6].setup (T::Peaking,   sampleRate, typeLoF, 0.9, typeLoDb);
+        bands[6].setup (T::Peaking,   sampleRate, typeLoF, s.type == MicType::Condenser ? 0.7 : 0.9, typeLoDb);
+        bands[8].setup (T::Peaking,   sampleRate, 1800.0, 1.0, typeMidDb);
         bands[7].setup (T::LowPass,   sampleRate, lpHz,   -3.0);      // Q in dB: -3 = Butterworth
         useLowPass = lpHz < 19000.0;
 
         // Level trim: moving the mic mostly changes the tone, not the volume. About 80 % of
         // the measured level change is made up (the cap is a bit louder, the edge and a
         // ribbon a bit quieter), so it still feels natural. Exactly 0 dB at the reference.
-        const double typeLevelDb = s.type == MicType::Ribbon ? -2.9 : 0.0;
+        const double typeLevelDb = s.type == MicType::Ribbon ? -2.9 : s.type == MicType::Condenser ? -1.1 : 0.0;
         const double levelDb = 2.3 * toCap - 2.7 * toEdge + typeLevelDb - 0.4 * further;
         trim = (float) std::pow (10.0, -0.8 * levelDb / 20.0);
     }
@@ -94,13 +97,14 @@ public:
     inline float process (float x) noexcept
     {
         for (int i = 0; i < 7; ++i) x = bands[(size_t) i].process (x);
+        x = bands[8].process (x);
         return (useLowPass ? bands[7].process (x) : x) * trim;
     }
 
 private:
     double sampleRate = 48000;
     MicSettings settings;
-    Biquad bands[8];
+    Biquad bands[9];
     bool useLowPass = false;
     float trim = 1.0f;
 };

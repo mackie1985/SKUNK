@@ -162,7 +162,7 @@ done
 
 ## Presets and saved settings
 
-Use **Save** next to the preset menu to store the current settings (amp, every knob, cabinet and IR) under a name, pick a name from the menu to load it, and **Delete** to remove the selected one. Presets are files you can back up or share:
+Use **Save** next to the preset menu to store the current settings (amp, every knob, cabinet, mics and IR) under a name, pick a name from the menu to load it, and **Delete** to remove the selected one. Presets are files you can back up or share:
 
 | OS | Folder |
 |---|---|
@@ -172,13 +172,16 @@ Use **Save** next to the preset menu to store the current settings (amp, every k
 
 SKUNK remembers the preset you loaded or saved last (`LastPreset.txt` in the same `SKUNK` folder) and opens it on the next launch. Changes you did not save are not carried over; with no saved presets, SKUNK starts from its default settings.
 
+**Reset to default state** (standalone app, Options menu) returns everything — amp, knobs, cabinet and mics — to the factory defaults and forgets the last preset, so the next launch also starts clean. Your saved presets are not touched.
+
 ## Mic placement (CAB page)
 
 Open the **CAB** tab to place up to two microphones on the built-in speaker cabinets:
 
-- **Position:** drag mic A or B across the speaker (or turn the Position knob). On the dust cap is brightest; towards the cone edge is darker and warmer.
+- **Select a mic:** click mic A or B on the speaker (or its panel). The selected mic glows.
+- **Position:** drag the mic across the speaker, click where you want the selected mic, use the **CAP / CONE / EDGE** buttons, or turn the Position knob. On the dust cap is brightest; towards the cone edge is darker and warmer.
 - **Distance:** close up gives more low end (proximity effect); further back is thinner and softer on top.
-- **Type:** Dynamic (punchy mids, the default), Ribbon (dark and smooth) or Condenser (open, extended top).
+- **Type:** Dynamic (punchy mids, the default), Ribbon (dark and smooth) or Condenser (fuller lows, smoother mids, airy top).
 - **Blend:** mixes mic B in with mic A. At 0 only mic A is heard.
 
 The default (dynamic mic A near the cap edge, close, blend 0) sounds exactly like SKUNK before this feature, and presets saved earlier open with these defaults. The mics don't apply to Custom IR (the IR already contains its own mic) or Line Out.

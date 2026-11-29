@@ -118,6 +118,18 @@ SkunkProcessor::SkunkProcessor()
 
     // Open with the last preset the user loaded or saved (a DAW project restore overrides this).
     createdAt = Time::getMillisecondCounter();
+
+    // The standalone app's "Reset to default state" deletes this processor and creates a
+    // new one in the same process. That second (or later) standalone instance is a reset:
+    // start from the factory defaults (amp, cabinet, mics...) and forget the last preset,
+    // so the next launch also starts clean. A normal launch is the first instance.
+    static std::atomic<int> standaloneInstances { 0 };
+    if (wrapperType == wrapperType_Standalone && standaloneInstances.fetch_add (1) > 0)
+    {
+        rememberLastPreset ({});
+        return;
+    }
+
     const auto last = lastPresetFile().loadFileAsString().trim();
     if (last.isNotEmpty() && ! loadPreset (last))
         lastPresetFile().deleteFile(); // that preset no longer exists

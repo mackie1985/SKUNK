@@ -68,11 +68,18 @@ public:
     void mouseDrag (const juce::MouseEvent&) override;
     void mouseUp (const juce::MouseEvent&) override;
     void setActive (bool a) { if (a != active) { active = a; repaint(); } }
+    void refreshIfChanged();        // distance / blend move the markers; repaint only when they change
+    std::function<void (int)> onSelect; // tells the page which mic is selected
+    int getSelected() const { return selected; }
+    void select (int m) { if (m != selected) { selected = m; repaint(); if (onSelect) onSelect (m); } }
 private:
     SkunkProcessor& proc;
     std::unique_ptr<juce::ParameterAttachment> posA, posB;
     float pA = 0.3f, pB = 0.6f;
-    int dragging = -1;
+    float seen[3] { -1, -1, -1 };
+    int dragging = -1, selected = 0;
+    juce::Rectangle<float> presetButton (int i) const; // CAP / CONE / EDGE
+    static constexpr float presetPos[3] { 0.0f, 0.55f, 1.0f };
     bool active = true;
     juce::Point<float> centre() const;
     float radius() const;
@@ -89,6 +96,7 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
     void update(); // ~30x per second while visible
+    void mouseDown (const juce::MouseEvent&) override; // clicking a mic's panel selects that mic
 private:
     struct MicColumn
     {
