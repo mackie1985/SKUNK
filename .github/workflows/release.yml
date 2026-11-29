@@ -2,6 +2,7 @@ name: Release
 
 # Builds all platforms and publishes a GitHub Release. Two ways to start it:
 #  - Browser: Actions tab > Release > Run workflow > enter a version such as v1.0.0
+#             (tick "draft" to make a private draft you can test before publishing)
 #  - Git:     git tag v1.0.0 && git push origin v1.0.0
 on:
   push:
@@ -12,6 +13,10 @@ on:
         description: "Version tag to create, e.g. v1.0.0"
         required: true
         default: "v1.0.0"
+      draft:
+        description: "Create as a private draft (publish it later from the Releases page)"
+        type: boolean
+        default: true
 
 env:
   TAG: ${{ github.event.inputs.version || github.ref_name }}
@@ -113,6 +118,7 @@ jobs:
       - name: Create release
         env:
           GH_TOKEN: ${{ github.token }}
+          DRAFT: ${{ github.event.inputs.draft == 'true' && '--draft' || '' }}
         run: |
           gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "SKUNK $TAG" --generate-notes
+            --title "SKUNK $TAG" --generate-notes $DRAFT
