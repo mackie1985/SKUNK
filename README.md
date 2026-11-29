@@ -91,7 +91,7 @@ Restart your DAW after installing so it finds the plug-ins.
 
 ### Code signing policy
 
-Windows: free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org) (application pending; current Windows releases are unsigned). How releases are built, signed and approved, the team roles and the privacy policy are in [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md).
+Releases are not code-signed yet (Windows signing through the [SignPath Foundation](https://signpath.org) is planned). How releases are built, signed and approved, the team roles and the privacy policy are in [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md).
 
 **Privacy:** SKUNK does not send any information over the network unless you ask it to (the only such action is the About box's **Source code** button, which opens this page in your browser).
 
