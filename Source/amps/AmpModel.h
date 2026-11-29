@@ -22,6 +22,14 @@ struct ParamSpec
     std::string name;                  // shown on the panel
     float minValue = 0.0f, maxValue = 10.0f, defaultValue = 5.0f;
     std::vector<std::string> choices;  // non-empty => switch / selector
+    bool toggle = false;               // OFF / ON choice drawn as a single toggle switch
+    bool centreDetent = false;         // flat / unity at 12 o'clock: marked with small arrows
+    bool inlineSwitch = false;         // toggle drawn as a small rocker in the knob row (consecutive ones stack)
+    bool rotary = false;               // selector drawn as a stepped rotary knob instead of buttons
+
+    ParamSpec centred() const { ParamSpec c = *this; c.centreDetent = true; return c; }
+    ParamSpec inKnobRow() const { ParamSpec c = *this; c.inlineSwitch = true; return c; }
+    ParamSpec asRotary() const { ParamSpec c = *this; c.rotary = true; return c; }
 
     bool isChoice() const { return ! choices.empty(); }
 
@@ -29,6 +37,11 @@ struct ParamSpec
     {
         ParamSpec p; p.id = std::move (id); p.name = std::move (name);
         p.minValue = mn; p.maxValue = mx; p.defaultValue = def; return p;
+    }
+    static ParamSpec toggleSwitch (std::string id, std::string name, bool def)
+    {
+        ParamSpec p = choice (std::move (id), std::move (name), { "OFF", "ON" }, def ? 1 : 0);
+        p.toggle = true; return p;
     }
     static ParamSpec choice (std::string id, std::string name, std::vector<std::string> c, int def)
     {
@@ -46,7 +59,9 @@ enum class KnobStyle
     Skirted,      // black skirt printed 1-10, silver centre disc, read at 12 o'clock (blackface style)
     ChickenHead,  // pointer knob (colour from knobCap)
     Fluted,       // black fluted knob with a flat coloured insert (knobCap)
-    RibbedSilver  // black ribbed cylinder with a brushed silver top
+    RibbedSilver, // black ribbed cylinder with a brushed silver top
+    SmoothBlack,  // smooth glossy black knob with a white index line (1176 style; FET 76 pedal)
+    PointerBlack  // black teardrop pointer knob with a white line, fine dash scale (rack preamp style)
 };
 
 struct PanelTheme
@@ -58,6 +73,11 @@ struct PanelTheme
     uint32_t knobCap  = 0xffd9dadd;                           // knob cap colour
     uint32_t piping   = 0x80ffffff;                           // edge highlight
     KnobStyle knob    = KnobStyle::GoldCap;
+    bool diamondPlate = false;   // chrome diamond-plate strip behind the name (American high-gain heads)
+    uint32_t stripe   = 0;       // non-zero: coloured band across the top of the face, behind the knob labels
+    uint32_t stripeInk = 0xffffffff; // knob label colour on that band
+    bool chromeTrim   = false;   // thin chrome frame around the control panel
+    bool rackEars     = false;   // rack unit: ears with handles and mounting slots, controls framed by a printed outline
 };
 
 class AmpModel

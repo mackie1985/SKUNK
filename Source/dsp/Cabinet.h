@@ -13,13 +13,13 @@ namespace amp {
 // then no cabinet. The index is what the "cab" parameter stores.
 namespace Cab
 {
-    constexpr int Open1x12 = 0, Open2x12 = 1, Open2x12Clean = 2, Closed4x12 = 3, CustomIR = 4, LineOut = 5;
+    constexpr int Open1x12 = 0, Open2x12 = 1, Open2x12Clean = 2, Closed4x12 = 3, Bass8x10 = 4, CustomIR = 5, LineOut = 6;
 }
 
 inline const std::vector<std::string>& cabinetNames()
 {
     static const std::vector<std::string> names { "1x12 Open Back", "2x12 Open Back (Alnico)", "2x12 Open Back (Clean)",
-                                                   "4x12 Closed Back", "Custom IR", "Line Out (No Cab)" };
+                                                   "4x12 Closed Back", "8x10 Bass", "Custom IR", "Line Out (No Cab)" };
     return names;
 }
 
@@ -99,6 +99,16 @@ private:
                 add (T::Peaking, 5200, 1.4, 2.0);
                 add (T::LowPass, 7200, 0.7);
                 add (T::LowPass, 9500, 0.5);
+                outGain = 1.0f;
+                break;
+            case Cab::Bass8x10: // sealed 8x10 bass cabinet: deep, punchy lows, low-mid growl, no tweeter
+                add (T::HighPass, 38, 0.6);
+                add (T::Peaking, 70, 1.1, 3.5);
+                add (T::Peaking, 380, 0.9, -3.0);
+                add (T::Peaking, 1100, 1.0, 2.0);
+                add (T::Peaking, 2600, 1.4, 2.5);
+                add (T::LowPass, 4200, 0.7);
+                add (T::LowPass, 5200, 0.5);
                 outGain = 1.0f;
                 break;
             case Cab::LineOut:

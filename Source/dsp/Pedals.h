@@ -1,10 +1,11 @@
 #pragma once
 // Stomp boxes in front of the amp (STOMP page). JUCE-free; runs at the oversampled rate,
-// before the amp model, in this fixed order:
+// before the amp model. The pedals:
 //
-//   Squeeze (OTA compressor, "Dyna Comp" style) -> Round Fuzz (germanium "Fuzz Face" style)
-//   -> Green 808 (TS-808 style overdrive) -> Silver Boost (EP Booster style JFET boost)
-//   -> Orange One (DS-1 style distortion) -> amp
+//   Squeeze (OTA compressor, "Dyna Comp" style), Round Fuzz (germanium "Fuzz Face" style),
+//   Green 808 (TS-808 style overdrive), Silver Boost (EP Booster style JFET boost),
+//   Orange One (DS-1 style distortion), FET 76 (1176LN style FET compressor).
+//   The board's slots (left to right) decide the order.
 //
 // Signal scale: 1.0 = 0 dBFS. A guitar DI peaking around -12 dBFS is treated as roughly
 // 250 mV, which is where the clipping thresholds below come from.
@@ -254,16 +255,93 @@ private:
     float g = 10, t = 0.5f, outGain = 1;
 };
 
+// 1176LN style FET limiter. Fixed threshold: INPUT drives the signal into it, OUTPUT is the
+// make-up. ATTACK (20 us .. 800 us) and RELEASE (50 ms .. 1.1 s) are fastest at 10, as on the
+// original (knob clockwise = faster). RATIO 4 / 8 / 12 / 20 and "ALL" (all buttons in): a
+// wider, harder knee that over-compresses peaks, with more FET grit. Release slows down after
+// long, deep gain reduction (program dependent). The class A output stage adds a little
+// warmth when driven.
+class FetComp : public Pedal
+{
+public:
+    float input = 5.0f, output = 5.0f, attack = 5.0f, release = 5.0f;
+    int ratio = 0; // 0..4 = 4, 8, 12, 20, ALL
+    void prepare (double fs) override
+    {
+        sr = fs;
+        inHp.setup (OnePole::Kind::HighPass, fs, 10.0);
+        dcHp.setup (OnePole::Kind::HighPass, fs, 8.0);
+        update(); reset();
+    }
+    void reset() override { env = 0.0f; grDb = 0.0f; hold = 0.0f; outMs = 0.0f; inHp.reset(); dcHp.reset(); }
+    void update() override
+    {
+        const double atkSec = 800e-6 * std::pow (20.0 / 800.0, attack / 10.0);
+        const double relSec = 1.1 * std::pow (0.05 / 1.1, release / 10.0);
+        const bool all = ratio >= 4;
+        atkCoef = (float) std::exp (-1.0 / ((all ? atkSec * 1.6 : atkSec) * sr));
+        relCoef = (float) std::exp (-1.0 / (relSec * sr));
+        slowCoef = (float) std::exp (-1.0 / (relSec * 2.5 * sr));
+        envCoef = (float) std::exp (-1.0 / (0.0005 * sr));
+        msCoef = (float) std::exp (-1.0 / (0.05 * sr));
+        static constexpr float ratios[] { 4.0f, 8.0f, 12.0f, 20.0f, 20.0f };
+        static constexpr float knees[]  { 10.0f, 7.0f, 5.0f, 3.0f, 10.0f };
+        slope = 1.0f - 1.0f / ratios[std::clamp (ratio, 0, 4)];
+        kneeDb = knees[std::clamp (ratio, 0, 4)];
+        over = all ? 1.3f : 1.0f;
+        grit = all ? 0.10f : 0.035f;
+        inGain = pedalmath::dB ((input - 5.0f) * 4.0f + 6.0f);
+        // output knob at 5 = about bypass loudness at INPUT 5, for every ratio (measured, averaged
+        // over a quiet clean and two hot recordings: within about 3 dB, ALL within about 5 dB)
+        static constexpr float calDb[] { 0.7f, 1.8f, 2.1f, 2.4f, 5.1f };
+        outGain = pedalmath::dB ((output - 5.0f) * 4.0f + calDb[std::clamp (ratio, 0, 4)]);
+    }
+    float process (float x) noexcept override
+    {
+        const float v = inHp.process (x) * inGain;
+        const float a = std::abs (v);
+        env = a > env ? a : envCoef * env + (1.0f - envCoef) * a;            // peak detector
+        const float levDb = 20.0f * std::log10 (env + 1e-9f);
+        const float o = levDb - kThreshDb;
+        float target = o <= -kneeDb * 0.5f ? 0.0f
+                     : o >= kneeDb * 0.5f ? o * slope
+                     : (o + kneeDb * 0.5f) * (o + kneeDb * 0.5f) / (2.0f * kneeDb) * slope;
+        target *= over;
+        if (target > grDb) grDb = atkCoef * grDb + (1.0f - atkCoef) * target;
+        else
+        {
+            // program-dependent release: deep, sustained reduction recovers more slowly
+            hold += 0.00002f * (std::min (grDb, 20.0f) / 20.0f - hold);
+            const float c = relCoef + (slowCoef - relCoef) * std::clamp (hold * 1.5f, 0.0f, 1.0f);
+            grDb = c * grDb + (1.0f - c) * target;
+        }
+        float y = v * pedalmath::dB (-grDb);
+        const float d = grit * std::min (grDb, 20.0f) / 20.0f;               // FET: even harmonics
+        y = dcHp.process (y + d * y * y * 2.0f);
+        y = std::tanh (y * 0.7f) / 0.7f * outGain;                            // class A output stage
+        outMs = msCoef * outMs + (1.0f - msCoef) * y * y;                     // for the output meter
+        return y;
+    }
+    float gainReductionDb() const { return grDb; }
+    float outputRmsDb() const { return 10.0f * std::log10 (outMs + 1e-12f); }
+    static constexpr float kThreshDb = -14.0f;
+private:
+    double sr = 48000;
+    OnePole inHp, dcHp;
+    float env = 0, grDb = 0, hold = 0, atkCoef = 0, relCoef = 0, slowCoef = 0, envCoef = 0, msCoef = 0, outMs = 0;
+    float slope = 0.75f, kneeDb = 10.0f, over = 1.0f, grit = 0.035f, inGain = 1, outGain = 1;
+};
+
 //==============================================================================
 // The board: up to 4 slots, wired left to right. Each slot holds one pedal type (or is
 // empty), can be switched on/off without clicks (10 ms fade), and crossfades when its
 // pedal type changes.
-namespace PedalType { constexpr int Empty = 0, Comp = 1, Fuzz = 2, OD = 3, Boost = 4, Dist = 5, Count = 6; }
+namespace PedalType { constexpr int Empty = 0, Comp = 1, Fuzz = 2, OD = 3, Boost = 4, Dist = 5, Fet = 6, Count = 7; }
 
 class PedalSlot
 {
 public:
-    SqueezeComp comp; RoundFuzz fuzz; Green808 od; SilverBoost boost; OrangeOne ds;
+    SqueezeComp comp; RoundFuzz fuzz; Green808 od; SilverBoost boost; OrangeOne ds; FetComp fet;
 
     void prepare (double fs)
     {
@@ -274,8 +352,9 @@ public:
     }
     void reset() { for (auto* p : all()) p->reset(); }
 
-    // Knobs in pedalDefs order (k[0..2]); bright = Silver Boost "Bright" switch.
-    void set (int newType, bool isOn, const float* k, int bright)
+    // Knobs in pedalDefs order (k[0..3]); bright = Silver Boost "Bright" switch;
+    // ratio = FET 76 ratio button (0..4).
+    void set (int newType, bool isOn, const float* k, int bright, int ratio = 0)
     {
         if (newType != type)
         {
@@ -288,10 +367,15 @@ public:
         od.drive = k[0]; od.tone = k[1]; od.level = k[2];
         boost.boost = k[0]; boost.bright = bright;
         ds.level = k[0]; ds.tone = k[1]; ds.dist = k[2];
+        fet.input = k[0]; fet.output = k[1]; fet.attack = k[2]; fet.release = k[3]; fet.ratio = ratio;
         for (auto* p : all()) p->update();
     }
 
     bool idle() const { return mix <= 0.0f && ! (on && type != PedalType::Empty); }
+    // FET 76 gain reduction for the meter (dB, 0 when another pedal or off).
+    float gainReductionDb() const { return type == PedalType::Fet ? fet.gainReductionDb() * mix : 0.0f; }
+    // FET 76 output level (RMS dBFS) for the meter's +4 / +8 settings.
+    float outputRmsDb() const { return type == PedalType::Fet && mix > 0.0f ? fet.outputRmsDb() : -120.0f; }
 
     void process (float* x, int n) noexcept
     {
@@ -317,11 +401,12 @@ public:
     }
 
 private:
-    std::array<Pedal*, 5> all() { return { &comp, &fuzz, &od, &boost, &ds }; }
+    std::array<Pedal*, 6> all() { return { &comp, &fuzz, &od, &boost, &ds, &fet }; }
     Pedal* get (int t)
     {
         switch (t) { case PedalType::Comp: return &comp; case PedalType::Fuzz: return &fuzz; case PedalType::OD: return &od;
-                     case PedalType::Boost: return &boost; case PedalType::Dist: return &ds; default: return nullptr; }
+                     case PedalType::Boost: return &boost; case PedalType::Dist: return &ds; case PedalType::Fet: return &fet;
+                     default: return nullptr; }
     }
     int type = PedalType::Empty, prevType = PedalType::Empty;
     bool on = true;
