@@ -1,1 +1,67 @@
+name: Bug report / 不具合の報告
+description: Something doesn't work or sounds broken / 動かない・音がおかしい
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! Japanese or English is fine. / 日本語でも英語でも大丈夫です。
+  - type: input
+    id: version
+    attributes:
+      label: SKUNK version / バージョン
+      description: Shown in the About box / About 画面に表示されます
+      placeholder: "1.3.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: OS
+      options:
+        - macOS
+        - Windows
+        - Linux
+    validations:
+      required: true
+  - type: input
+    id: osversion
+    attributes:
+      label: OS version / OS のバージョン
+      placeholder: "macOS 14.5 / Windows 11 23H2 / Ubuntu 24.04"
+  - type: dropdown
+    id: format
+    attributes:
+      label: Format / 形式
+      options:
+        - Standalone app / スタンドアロン
+        - VST3
+        - AU
+    validations:
+      required: true
+  - type: input
+    id: host
+    attributes:
+      label: DAW / audio interface
+      placeholder: "Logic Pro 11, Focusrite Scarlett 2i2"
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened? / 何が起きましたか？
+      description: What you expected and what happened instead / 期待した動作と実際の動作
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce / 再現手順
+      placeholder: |
+        1. Choose Dual 100
+        2. Add FET 76 on the STOMP page
+        3. ...
+  - type: textarea
+    id: files
+    attributes:
+      label: Screenshots, audio or presets / スクリーンショット・音声・プリセット
+      description: Drag files here (.skunkpreset files can be zipped) / ファイルをここにドラッグ
 
