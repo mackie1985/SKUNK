@@ -1,0 +1,726 @@
+#include "PluginProcessor.h"
+#include "PluginEditor.h"
+#include <tuple>
+#if SKUNK_WITH_NAM
+ #include "amps/NamModel.h"
+ #include "get_dsp.h"
+ #include "json.hpp"
+ #include <fstream>
+#endif
+
+using namespace juce;
+
+AudioProcessorValueTreeState::ParameterLayout SkunkProcessor::createLayout()
+{
+    AudioProcessorValueTreeState::ParameterLayout layout;
+
+    StringArray ampNames;
+    int defaultAmp = 0;
+    for (auto& f : amp::ampFactories())
+    {
+        auto m = f();
+        if (m->id() == "jubilee") defaultAmp = ampNames.size(); // SKUNK's first amp stays the default
+        ampNames.add (m->name());
+    }
+
+    StringArray cabNames;
+    for (auto& c : amp::cabinetNames()) cabNames.add (c);
+
+    auto db = AudioParameterFloatAttributes().withLabel ("dB");
+    layout.add (std::make_unique<AudioParameterChoice> (ParameterID { "amp", 1 }, "Amp", ampNames, defaultAmp));
+    layout.add (std::make_unique<AudioParameterFloat> (ParameterID { "input", 1 }, "Input",
+                    NormalisableRange<float> (-24.0f, 12.0f, 0.1f), 0.0f, db));
+    layout.add (std::make_unique<AudioParameterFloat> (ParameterID { "gate", 1 }, "Noise Gate",
+                    NormalisableRange<float> (-90.0f, -30.0f, 0.5f), -90.0f,
+                    AudioParameterFloatAttributes().withStringFromValueFunction (
+                        [] (float v, int) { return v <= -89.5f ? String ("OFF") : String (v, 1) + " dB"; })));
+    layout.add (std::make_unique<AudioParameterChoice> (ParameterID { "cab", 1 }, "Cabinet", cabNames, amp::Cab::Closed4x12));
+    layout.add (std::make_unique<AudioParameterFloat> (ParameterID { "output", 1 }, "Output",
+                    NormalisableRange<float> (-40.0f, 6.0f, 0.1f), -10.0f, db));
+    layout.add (std::make_unique<AudioParameterBool> (ParameterID { "limiter", 1 }, "Limiter", true));
+
+    // Mic placement on the built-in cabinets (no effect with Custom IR or Line Out).
+    // The defaults (dynamic mic A only, off the cap edge, close) leave the cabinet sound unchanged.
+    {
+        const StringArray micTypes { "Dynamic", "Ribbon", "Condenser" };
+        auto posText  = [] (float v, int) { return String (amp::MicSettings::positionName (v)); };
+        auto distText = [] (float v, int) { return String (roundToInt (amp::MicSettings::distanceCm (v))) + " cm"; };
+        for (auto [pre, nm, type, pos, dist] : { std::tuple<const char*, const char*, int, float, float> { "micA", "Mic A", amp::MicType::Dynamic, 0.3f, 0.1f },
+                                                 std::tuple<const char*, const char*, int, float, float> { "micB", "Mic B", amp::MicType::Ribbon, 0.6f, 0.25f } })
+        {
+            const String p (pre), n (nm);
+            layout.add (std::make_unique<AudioParameterChoice> (ParameterID { p + ".type", 1 }, n + " Type", micTypes, type));
+            layout.add (std::make_unique<AudioParameterFloat> (ParameterID { p + ".position", 1 }, n + " Position",
+                            NormalisableRange<float> (0.0f, 1.0f, 0.001f), pos, AudioParameterFloatAttributes().withStringFromValueFunction (posText)));
+            layout.add (std::make_unique<AudioParameterFloat> (ParameterID { p + ".distance", 1 }, n + " Distance",
+                            NormalisableRange<float> (0.0f, 1.0f, 0.001f), dist, AudioParameterFloatAttributes().withStringFromValueFunction (distText)));
+        }
+        // Stomp board: 4 slots wired left to right, all empty by default (so the sound and
+        // older presets are unchanged). Per slot: pedal type, footswitch and three knobs whose
+        // meaning depends on the type (see pedalDefs), plus the FET 76 ratio and meter buttons.
+        // One "Bright" switch for Silver Boost pedals.
+        StringArray types { "Empty" };
+        for (auto& d : pedalDefs()) types.add (d.name);
+        for (int sIdx = 1; sIdx <= amp::PedalBoard::kSlots; ++sIdx)
+        {
+            const String pre = "slot" + String (sIdx), nm = "Pedal " + String (sIdx);
+            layout.add (std::make_unique<AudioParameterChoice> (ParameterID { pre + ".type", 1 }, nm + " Type", types, 0));
+            layout.add (std::make_unique<AudioParameterBool> (ParameterID { pre + ".on", 1 }, nm + " On", true));
+            for (int k = 1; k <= kPedalKnobs; ++k)
+                layout.add (std::make_unique<AudioParameterFloat> (ParameterID { pre + ".k" + String (k), 1 }, nm + " Knob " + String (k),
+                                NormalisableRange<float> (0.0f, 10.0f, 0.01f), 5.0f,
+                                AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return String (v, 1); })));
+            layout.add (std::make_unique<AudioParameterChoice> (ParameterID { pre + ".ratio", 1 }, nm + " Ratio",
+                            StringArray { "4", "8", "12", "20", "ALL" }, 0));
+            layout.add (std::make_unique<AudioParameterChoice> (ParameterID { pre + ".meter", 1 }, nm + " Meter",
+                            StringArray { "GR", "+4", "+8" }, 0));
+        }
+        layout.add (std::make_unique<AudioParameterChoice> (ParameterID { "boost.bright", 1 }, "Silver Boost Bright", StringArray { "OFF", "ON" }, 0));
+        layout.add (std::make_unique<AudioParameterFloat> (ParameterID { "mic.blend", 1 }, "Mic Blend",
+                        NormalisableRange<float> (0.0f, 100.0f, 0.1f), 0.0f,
+                        AudioParameterFloatAttributes().withStringFromValueFunction (
+                            [] (float v, int) { return "A " + String (roundToInt (100.0f - v)) + " / B " + String (roundToInt (v)); })));
+    }
+    layout.add (std::make_unique<AudioParameterBool> (ParameterID { "bypass", 1 }, "Bypass", false));
+
+    // One parameter group per amp, ids prefixed with the amp id ("jubilee.gain").
+    for (auto& f : amp::ampFactories())
+    {
+        auto m = f();
+        const String aid (m->id());
+        auto group = std::make_unique<AudioProcessorParameterGroup> (aid, String (m->name()), "|");
+        for (auto& s : m->params())
+        {
+            const String pid = paramId (aid, s.id);
+            const String nm  = String (m->name()) + " " + String (s.name);
+            if (s.isChoice())
+            {
+                StringArray ch; for (auto& c : s.choices) ch.add (c);
+                group->addChild (std::make_unique<AudioParameterChoice> (ParameterID { pid, 1 }, nm, ch, (int) s.defaultValue));
+            }
+            else
+            {
+                group->addChild (std::make_unique<AudioParameterFloat> (ParameterID { pid, 1 }, nm,
+                                    NormalisableRange<float> (s.minValue, s.maxValue, 0.01f), s.defaultValue,
+                                    AudioParameterFloatAttributes().withStringFromValueFunction (
+                                        [] (float v, int) { return String (v, 1); })));
+            }
+        }
+        layout.add (std::move (group));
+    }
+    return layout;
+}
+
+SkunkProcessor::SkunkProcessor()
+    : AudioProcessor (BusesProperties()
+                        .withInput  ("Input",  AudioChannelSet::mono(),   true)
+                        .withOutput ("Output", AudioChannelSet::stereo(), true)),
+      apvts (*this, nullptr, "Skunk", createLayout())
+{
+    for (auto& f : amp::ampFactories())
+    {
+        Slot s; s.model = f();
+        s.fullRig = s.model->id() == "nam";
+        AmpInfo info { s.model->id(), s.model->name(), s.model->description(), s.model->params(), s.model->theme(), s.model->preferredCabinet() };
+        for (auto& spec : info.specs)
+            s.values.push_back (apvts.getRawParameterValue (paramId (info.id, spec.id)));
+        slots.push_back (std::move (s));
+        ampInfo.push_back (std::move (info));
+    }
+    pAmp  = apvts.getRawParameterValue ("amp");
+    pIn   = apvts.getRawParameterValue ("input");
+    pGate = apvts.getRawParameterValue ("gate");
+    pOut  = apvts.getRawParameterValue ("output");
+    pCab  = apvts.getRawParameterValue ("cab");
+    pLim  = apvts.getRawParameterValue ("limiter");
+    pBypass = apvts.getRawParameterValue ("bypass");
+    for (int i = 0; i < 3; ++i)
+    {
+        static const char* suffix[] = { ".type", ".position", ".distance" };
+        pMicA[i] = apvts.getRawParameterValue (String ("micA") + suffix[i]);
+        pMicB[i] = apvts.getRawParameterValue (String ("micB") + suffix[i]);
+    }
+    pMicBlend = apvts.getRawParameterValue ("mic.blend");
+    for (int i = 0; i < amp::PedalBoard::kSlots; ++i)
+    {
+        const String pre = "slot" + String (i + 1);
+        auto& sp = slotParams[i];
+        sp.type = apvts.getRawParameterValue (pre + ".type");
+        sp.on   = apvts.getRawParameterValue (pre + ".on");
+        for (int k = 0; k < kPedalKnobs; ++k) sp.k[k] = apvts.getRawParameterValue (pre + ".k" + String (k + 1));
+        sp.ratio = apvts.getRawParameterValue (pre + ".ratio");
+    }
+    pBright = apvts.getRawParameterValue ("boost.bright");
+
+    apvts.state.setProperty ("layout", kStateLayout, nullptr);
+
+    // Open with the last preset the user loaded or saved (a DAW project restore overrides this).
+    createdAt = Time::getMillisecondCounter();
+
+    // The standalone app's "Reset to default state" deletes this processor and creates a
+    // new one in the same process. That second (or later) standalone instance is a reset:
+    // start from the factory defaults (amp, cabinet, mics...) and forget the last preset,
+    // so the next launch also starts clean. A normal launch is the first instance.
+    // Footswitch control over MIDI: standalone only (in a DAW the host routes MIDI).
+    if (wrapperType == wrapperType_Standalone)
+        midiControl = std::make_unique<MidiControl> (*this);
+
+    static std::atomic<int> standaloneInstances { 0 };
+    if (wrapperType == wrapperType_Standalone && standaloneInstances.fetch_add (1) > 0)
+    {
+        rememberLastPreset ({});
+        return;
+    }
+
+    const auto last = lastPresetFile().loadFileAsString().trim();
+    if (last.isNotEmpty() && ! loadPreset (last))
+        lastPresetFile().deleteFile(); // that preset no longer exists
+}
+
+void SkunkProcessor::pushPedals()
+{
+    for (int i = 0; i < amp::PedalBoard::kSlots; ++i)
+    {
+        const auto& sp = slotParams[i];
+        const float k[kPedalKnobs] { sp.k[0]->load(), sp.k[1]->load(), sp.k[2]->load(), sp.k[3]->load() };
+        board.slot[i].set ((int) sp.type->load(), sp.on->load() > 0.5f, k, (int) pBright->load(), (int) sp.ratio->load());
+    }
+}
+
+File SkunkProcessor::getDataFolder()
+{
+    auto base = File::getSpecialLocation (File::userApplicationDataDirectory);
+   #if JUCE_MAC
+    base = base.getChildFile ("Application Support");
+   #endif
+    auto f = base.getChildFile ("SKUNK");
+    f.createDirectory();
+    return f;
+}
+
+void SkunkProcessor::rememberLastPreset (const String& name)
+{
+    if (name.isEmpty()) lastPresetFile().deleteFile();
+    else lastPresetFile().replaceWithText (name);
+}
+
+StringArray SkunkProcessor::getPresetNames() const
+{
+    StringArray names;
+    for (auto& f : getPresetFolder().findChildFiles (File::findFiles, false, "*.skunkpreset"))
+        names.add (f.getFileNameWithoutExtension());
+    names.sortNatural();
+    return names;
+}
+
+bool SkunkProcessor::savePreset (const String& rawName)
+{
+    const auto name = File::createLegalFileName (rawName.trim());
+    if (name.isEmpty()) return false;
+    apvts.state.setProperty ("presetName", name, nullptr);
+    auto folder = getPresetFolder();
+    folder.createDirectory();
+    auto xml = apvts.copyState().createXml();
+    const bool ok = xml != nullptr && xml->writeTo (folder.getChildFile (name + ".skunkpreset"));
+    if (ok) rememberLastPreset (name);
+    return ok;
+}
+
+bool SkunkProcessor::loadPreset (const String& name)
+{
+    auto xml = parseXML (getPresetFolder().getChildFile (name + ".skunkpreset"));
+    if (xml == nullptr || ! xml->hasTagName (apvts.state.getType())) return false;
+    applyStateXml (*xml, true);
+    apvts.state.setProperty ("presetName", name, nullptr);
+    rememberLastPreset (name);
+    return true;
+}
+
+bool SkunkProcessor::deletePreset (const String& name)
+{
+    const bool ok = getPresetFolder().getChildFile (name + ".skunkpreset").deleteFile();
+    if (ok && getCurrentPresetName() == name) apvts.state.setProperty ("presetName", "", nullptr);
+    if (ok && lastPresetFile().loadFileAsString().trim() == name) rememberLastPreset ({});
+    return ok;
+}
+
+// Layout 1 (before the menus were re-sorted):
+//   amps  0 Silver 25/55, 1 Lead 22/03, 2 Super 59, 3 Black 65, 4 Chime 30, 5 Hot 100
+//   cabs  0 4x12, 1 Line Out, 2 Custom IR, 3 1x12, 4 2x12
+// Layout 2: amps Black 65, Chime 30, Super 59, Lead 22/03, Silver 25/55, Hot 100
+//           cabs 1x12, 2x12 Alnico, 4x12, Custom IR, Line Out
+static void remapParams (XmlElement& xml, std::function<int (int)> ampMap, std::function<int (int)> cabMap)
+{
+    for (auto* e : xml.getChildIterator())
+    {
+        const auto id = e->getStringAttribute ("id");
+        const int v = roundToInt (e->getDoubleAttribute ("value"));
+        if (id == "amp") e->setAttribute ("value", ampMap (v));
+        if (id == "cab") e->setAttribute ("value", cabMap (v));
+    }
+}
+
+static void migrateFromLayout1 (XmlElement& xml) // -> layout 2
+{
+    static const int ampMap[] = { 4, 3, 2, 0, 1, 5 };
+    static const int cabMap[] = { 2, 4, 3, 0, 1 };   // 4x12, Line, IR, 1x12, 2x12 in layout 2 numbering
+    remapParams (xml, [] (int v) { return isPositiveAndBelow (v, 6) ? ampMap[v] : v; },
+                      [] (int v) { return isPositiveAndBelow (v, 5) ? cabMap[v] : v; });
+}
+
+// Layout 2 -> 3: Crystal 120 inserted at amp 3, "2x12 Open Back (Clean)" at cab 2.
+static void migrateFromLayout2 (XmlElement& xml)
+{
+    remapParams (xml, [] (int v) { return v >= 3 ? v + 1 : v; },
+                      [] (int v) { return v >= 2 ? v + 1 : v; });
+}
+
+// Layout 3 -> 4: "8x10 Bass" inserted at cab 4 (amps were appended, no change).
+static void migrateFromLayout3 (XmlElement& xml)
+{
+    remapParams (xml, [] (int v) { return v; },
+                      [] (int v) { return v >= 4 ? v + 1 : v; });
+}
+
+void SkunkProcessor::applyStateXml (const XmlElement& xmlIn, bool keepBypass)
+{
+    ++stateLoads;
+    const float bypassNow = pBypass->load();
+    XmlElement xml (xmlIn);
+    const int layout = xml.getIntAttribute ("layout", 1);
+    if (layout < 2) migrateFromLayout1 (xml);
+    if (layout < 3) migrateFromLayout2 (xml);
+    if (layout < 4) migrateFromLayout3 (xml);
+
+    // Parameters added after the state was saved (e.g. mic placement) get their
+    // defaults, not whatever value is currently set.
+    for (auto* p : getParameters())
+        if (auto* rp = dynamic_cast<RangedAudioParameter*> (p))
+        {
+            bool found = false;
+            for (auto* e : xml.getChildIterator())
+                if (e->getStringAttribute ("id") == rp->getParameterID()) { found = true; break; }
+            if (! found)
+            {
+                auto* e = xml.createNewChildElement ("PARAM");
+                e->setAttribute ("id", rp->getParameterID());
+                e->setAttribute ("value", rp->convertFrom0to1 (rp->getDefaultValue()));
+            }
+        }
+    apvts.replaceState (ValueTree::fromXml (xml));
+    apvts.state.setProperty ("layout", kStateLayout, nullptr);
+    if (keepBypass)
+        if (auto* b = apvts.getParameter ("bypass")) b->setValueNotifyingHost (bypassNow > 0.5f ? 1.0f : 0.0f);
+
+    {   // NAM capture saved with the state: reload it (keep the saved cabinet choice)
+        const File nf (apvts.state.getProperty ("namPath").toString());
+        if (nf.existsAsFile() && nf.getFullPathName() != loadedNamPath)
+        {
+            if (loadNamModel (nf, false).isEmpty()) loadedNamPath = nf.getFullPathName();
+        }
+        else if (! nf.existsAsFile() && apvts.state.getProperty ("namPath").toString().isNotEmpty())
+            namName = nf.getFileNameWithoutExtension() + " (missing)";
+    }
+    const File ir (apvts.state.getProperty ("irPath").toString());
+    if (ir.existsAsFile())
+    {
+        const auto cabChoice = apvts.getRawParameterValue ("cab")->load();
+        loadImpulseResponse (ir);
+        if (auto* prm = apvts.getParameter ("cab")) // keep the saved cabinet choice
+            prm->setValueNotifyingHost (prm->convertTo0to1 (cabChoice));
+    }
+    else
+    {
+        irLoaded.store (false); // missing IR file: "Custom IR" falls back to the built-in 4x12
+        irFile = File();
+    }
+}
+
+bool SkunkProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
+{
+    const auto in = layouts.getMainInputChannelSet(), out = layouts.getMainOutputChannelSet();
+    if (out != AudioChannelSet::mono() && out != AudioChannelSet::stereo()) return false;
+    return in == AudioChannelSet::mono() || in == AudioChannelSet::stereo();
+}
+
+void SkunkProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
+{
+    maxChunk = jmax (32, samplesPerBlock);
+    // Two channels: mono amps fill both identically, stereo amps (e.g. the
+    // Crystal 120's chorus) produce a real left/right pair.
+    oversampler = std::make_unique<dsp::Oversampling<float>> (
+        2, osFactorLog2, dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, false);
+    oversampler->initProcessing ((size_t) maxChunk);
+    setLatencySamples (roundToInt (oversampler->getLatencyInSamples()));
+
+    osRate = sampleRate * (1 << osFactorLog2);
+    const int osMax = maxChunk << osFactorLog2;
+    for (auto& s : slots) s.model->prepare (osRate, osMax);
+    pushPedals();
+    board.prepare (osRate);
+
+    workBuf.setSize (2, maxChunk);
+    fadeBuf.setSize (2, osMax);
+
+    gate.prepare (sampleRate);
+    for (auto* c : { &cabL, &cabR }) c->prepare (sampleRate);
+    for (auto* m : { &micAL, &micAR, &micBL, &micBR }) m->prepare (sampleRate);
+    micBlendNow = pMicBlend->load() * 0.01f;
+    limiter.prepare (sampleRate);
+    limiter.set (-3.0f, 0.0f, 20.0f, 0.002f, 0.1f);
+    inGain.reset (sampleRate, 0.02);
+    outGain.reset (sampleRate, 0.02);
+    inGain.setCurrentAndTargetValue (Decibels::decibelsToGain (pIn->load()));
+    outGain.setCurrentAndTargetValue (Decibels::decibelsToGain (pOut->load()));
+
+    current = jlimit (0, (int) slots.size() - 1, (int) pAmp->load());
+    previous = -1;
+    fadeLen = (int) (0.03 * osRate);
+
+    convolution.prepare ({ sampleRate, (uint32) maxChunk, 2 });
+    irGain = amp::Cabinet::referenceEnergy (sampleRate) / 0.125f; // JUCE normalises IR energy to 0.125
+
+    bypassMix.reset (sampleRate, 0.02);
+    bypassMix.setCurrentAndTargetValue (pBypass->load() > 0.5f ? 1.0f : 0.0f);
+    dryBuf.setSize (1, maxChunk);
+    dryDelay.assign ((size_t) jmax (1, getLatencySamples()), 0.0f);
+    dryPos = 0;
+
+    tunerDecim = jmax (1, roundToInt (sampleRate / 24000.0));
+    tunerRate.store (sampleRate / tunerDecim);
+    tunerCount = 0; tunerAcc = 0.0f;
+}
+
+bool SkunkProcessor::loadImpulseResponse (const File& file)
+{
+    if (! file.existsAsFile()) return false;
+    convolution.loadImpulseResponse (file, dsp::Convolution::Stereo::no, dsp::Convolution::Trim::yes, 0,
+                                     dsp::Convolution::Normalise::yes);
+    irFile = file;
+    irLoaded.store (true);
+    apvts.state.setProperty ("irPath", file.getFullPathName(), nullptr);
+    if (auto* p = apvts.getParameter ("cab"))
+    {
+        p->beginChangeGesture();
+        p->setValueNotifyingHost (p->convertTo0to1 ((float) amp::Cab::CustomIR));
+        p->endChangeGesture();
+    }
+    return true;
+}
+
+amp::AmpModel* SkunkProcessor::findAmp (const String& id) const
+{
+    for (auto& s : slots) if (String (s.model->id()) == id) return s.model.get();
+    return nullptr;
+}
+
+bool SkunkProcessor::hasNamSupport() const
+{
+   #if SKUNK_WITH_NAM
+    return true;
+   #else
+    return false;
+   #endif
+}
+
+String SkunkProcessor::loadNamModel (const File& file, bool chooseCabinet)
+{
+   #if SKUNK_WITH_NAM
+    auto* namAmp = dynamic_cast<amp::NamModel*> (findAmp ("nam"));
+    if (namAmp == nullptr) return "NAM is not available in this build.";
+    if (! file.existsAsFile()) return "File not found: " + file.getFullPathName();
+    try
+    {
+        auto dsp = nam::get_dsp (std::filesystem::path (file.getFullPathName().toStdString()));
+        if (dsp == nullptr) return "Could not read this model.";
+        double rate = dsp->GetExpectedSampleRate();
+        if (rate < 8000.0 || rate > 96000.0) rate = 48000.0;
+        dsp->ResetAndPrewarm (rate, amp::NamModel::kMaxModelBlock);
+        const double loudness = dsp->HasLoudness() ? dsp->GetLoudness() : std::numeric_limits<double>::quiet_NaN();
+
+        // capture with or without a cabinet? (metadata "gear_type": amp, amp_cab, pedal, ...)
+        String gear;
+        {
+            std::ifstream in (file.getFullPathName().toStdString());
+            const auto j = nlohmann::json::parse (in, nullptr, false);
+            if (! j.is_discarded() && j.contains ("metadata") && j["metadata"].is_object()
+                && j["metadata"].contains ("gear_type") && j["metadata"]["gear_type"].is_string())
+                gear = String (j["metadata"]["gear_type"].get<std::string>());
+        }
+        namAmp->setModel (std::move (dsp), loudness);
+        namName = file.getFileNameWithoutExtension();
+        loadedNamPath = file.getFullPathName();
+        apvts.state.setProperty ("namPath", file.getFullPathName(), nullptr);
+
+        if (chooseCabinet && gear.isNotEmpty())
+            if (auto* cab = apvts.getParameter ("cab"))
+                if ((int) apvts.getRawParameterValue ("cab")->load() != amp::Cab::CustomIR)
+                {
+                    const int want = gear.containsIgnoreCase ("cab") ? amp::Cab::LineOut : amp::Cab::Closed4x12;
+                    cab->beginChangeGesture();
+                    cab->setValueNotifyingHost (cab->convertTo0to1 ((float) want));
+                    cab->endChangeGesture();
+                }
+        return {};
+    }
+    catch (const std::exception& e)
+    {
+        return "Could not load this model: " + String (e.what());
+    }
+   #else
+    ignoreUnused (file, chooseCabinet);
+    return "NAM is not available in this build.";
+   #endif
+}
+
+void SkunkProcessor::readTunerSamples (float* dest, int n) const
+{
+    n = jmin (n, tunerBufferSize);
+    const int w = tunerWrite.load (std::memory_order_acquire);
+    for (int i = 0; i < n; ++i)
+        dest[i] = tunerBuf[(size_t) ((w - n + i + tunerBufferSize) % tunerBufferSize)].load (std::memory_order_relaxed);
+}
+
+void SkunkProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&)
+{
+    ScopedNoDenormals noDenormals;
+    const int n = buffer.getNumSamples();
+    const int nIn = getTotalNumInputChannels(), nOut = getTotalNumOutputChannels();
+
+    inGain.setTargetValue (Decibels::decibelsToGain (pIn->load()));
+    outGain.setTargetValue (Decibels::decibelsToGain (pOut->load()));
+    gate.setThresholdDb (pGate->load());
+
+    float peakIn = 0.0f, peakOut = 0.0f;
+    bool clippedIn = false, clippedOut = false;
+    for (int start = 0; start < n; start += maxChunk)
+    {
+        const int len = jmin (maxChunk, n - start);
+        float* L = workBuf.getWritePointer (0);
+        float* R = workBuf.getWritePointer (1);
+
+        // Sum to mono.
+        for (int i = 0; i < len; ++i)
+        {
+            float s = 0.0f;
+            for (int c = 0; c < nIn; ++c)
+            {
+                const float v = buffer.getReadPointer (c)[start + i];
+                clippedIn |= std::abs (v) >= kClipLevel;
+                s += v;
+            }
+            L[i] = nIn > 0 ? s / (float) nIn : 0.0f;
+            peakIn = jmax (peakIn, std::abs (L[i]));
+
+            // tuner feed: raw input, decimated to ~24 kHz
+            tunerAcc += L[i];
+            if (++tunerCount >= tunerDecim)
+            {
+                const int w = tunerWrite.load (std::memory_order_relaxed);
+                tunerBuf[(size_t) w].store (tunerAcc / (float) tunerDecim, std::memory_order_relaxed);
+                tunerWrite.store ((w + 1) % tunerBufferSize, std::memory_order_release);
+                tunerAcc = 0.0f; tunerCount = 0;
+            }
+        }
+
+        float* dry = dryBuf.getWritePointer (0);
+        FloatVectorOperations::copy (dry, L, len);
+
+        processChunk (L, R, len);
+
+        // Bypass: crossfade to the dry input, delayed to line up with the wet path.
+        bypassMix.setTargetValue (pBypass->load() > 0.5f ? 1.0f : 0.0f);
+        const bool delayDry = getLatencySamples() > 0;
+        for (int i = 0; i < len; ++i)
+        {
+            float d = dry[i];
+            if (delayDry)
+            {
+                const float delayed = dryDelay[(size_t) dryPos];
+                dryDelay[(size_t) dryPos] = d;
+                dryPos = (dryPos + 1) % (int) dryDelay.size();
+                d = delayed;
+            }
+            const float b = bypassMix.getNextValue();
+            if (b > 0.0f)
+            {
+                L[i] = L[i] * (1.0f - b) + d * b;
+                R[i] = R[i] * (1.0f - b) + d * b;
+            }
+        }
+
+        for (int i = 0; i < len; ++i)
+        {
+            const float pk = jmax (std::abs (L[i]), std::abs (R[i]));
+            peakOut = jmax (peakOut, pk);
+            clippedOut |= pk >= kClipLevel;
+        }
+        if (nOut >= 2)
+        {
+            FloatVectorOperations::copy (buffer.getWritePointer (0) + start, L, len);
+            FloatVectorOperations::copy (buffer.getWritePointer (1) + start, R, len);
+        }
+        else if (nOut == 1)
+        {
+            float* o = buffer.getWritePointer (0) + start;
+            for (int i = 0; i < len; ++i) o[i] = 0.5f * (L[i] + R[i]);
+        }
+    }
+    if (tunerMute.load()) buffer.clear();
+    meterIn.store (jmax (peakIn, meterIn.load() * 0.8f));
+    meterOut.store (jmax (peakOut, meterOut.load() * 0.8f));
+    if (clippedIn)  clipIn.store (true);
+    if (clippedOut) clipOut.store (true);
+}
+
+void SkunkProcessor::processChunk (float* L, float* R, int len)
+{
+    float gMin = 1.0f;
+    for (int i = 0; i < len; ++i)
+    {
+        L[i] = gate.process (L[i] * inGain.getNextValue());
+        gMin = jmin (gMin, gate.getGain());
+    }
+    gateState.store (gate.isEnabled() ? gMin : -1.0f);
+    FloatVectorOperations::copy (R, L, len);
+
+    // Amp selection with a 30 ms crossfade between models.
+    const int sel = jlimit (0, (int) slots.size() - 1, (int) pAmp->load());
+    if (sel != current)
+    {
+        previous = current; current = sel; fadePos = 0;
+        slots[(size_t) current].model->reset();
+    }
+    auto push = [] (Slot& s) { for (size_t i = 0; i < s.values.size(); ++i) s.model->setParam ((int) i, s.values[i]->load()); };
+    auto run = [] (Slot& s, float* l, float* r, int num)
+    {
+        if (s.model->isStereo()) s.model->processStereo (l, r, num);
+        else { s.model->process (l, num); FloatVectorOperations::copy (r, l, num); }
+    };
+
+    float* chans[] = { L, R };
+    dsp::AudioBlock<float> block (chans, 2, (size_t) len);
+    auto up = oversampler->processSamplesUp (block);
+    float* uL = up.getChannelPointer (0);
+    float* uR = up.getChannelPointer (1);
+    const int un = (int) up.getNumSamples();
+
+    // Stomp boxes: mono, in front of the amp (both channels are still the same here).
+    pushPedals();
+    if (! board.idle())
+    {
+        board.process (uL, un);
+        FloatVectorOperations::copy (uR, uL, un);
+    }
+    for (int i = 0; i < amp::PedalBoard::kSlots; ++i)
+    {
+        slotGr[i].store (board.slot[i].gainReductionDb(), std::memory_order_relaxed);
+        slotOut[i].store (board.slot[i].outputRmsDb(), std::memory_order_relaxed);
+    }
+
+    auto& cur = slots[(size_t) current];
+    push (cur);
+    if (previous >= 0)
+    {
+        auto& prev = slots[(size_t) previous];
+        push (prev);
+        float* fL = fadeBuf.getWritePointer (0);
+        float* fR = fadeBuf.getWritePointer (1);
+        FloatVectorOperations::copy (fL, uL, un);
+        FloatVectorOperations::copy (fR, uR, un);
+        run (prev, fL, fR, un);
+        run (cur, uL, uR, un);
+        for (int i = 0; i < un; ++i)
+        {
+            const float g = jmin (1.0f, (float) fadePos++ / (float) fadeLen);
+            uL[i] = uL[i] * g + fL[i] * (1.0f - g);
+            uR[i] = uR[i] * g + fR[i] * (1.0f - g);
+        }
+        if (fadePos >= fadeLen) previous = -1;
+    }
+    else
+    {
+        run (cur, uL, uR, un);
+    }
+
+    oversampler->processSamplesDown (block);
+
+    // Cabinet: built-in voicing, or the loaded IR when "Custom IR" is chosen.
+    const int cabSel = (int) pCab->load();
+    const bool useIR = cabSel == amp::Cab::CustomIR && irLoaded.load();
+    const int cabType = useIR ? amp::Cab::CustomIR
+                              : (cabSel == amp::Cab::CustomIR ? amp::Cab::Closed4x12 : cabSel); // no IR yet -> 4x12
+    cabL.setType (cabType);
+    cabR.setType (cabType);
+    if (cabType == amp::Cab::LineOut && slots[(size_t) current].fullRig)
+    {   // NAM capture: same level as Line Out, without its filter
+        FloatVectorOperations::multiply (L, 0.5f, len);
+        FloatVectorOperations::multiply (R, 0.5f, len);
+    }
+    else
+        for (int i = 0; i < len; ++i) { L[i] = cabL.process (L[i]); R[i] = cabR.process (R[i]); }
+
+    // Mic placement (built-in speaker cabinets only). Skipped entirely at the
+    // defaults, so the cabinet sound is exactly as before.
+    {
+        const amp::MicSettings a { (int) pMicA[0]->load(), pMicA[1]->load(), pMicA[2]->load() };
+        const amp::MicSettings bset { (int) pMicB[0]->load(), pMicB[1]->load(), pMicB[2]->load() };
+        const float blendTarget = pMicBlend->load() * 0.01f;
+        const bool speakerCab = cabType != amp::Cab::CustomIR && cabType != amp::Cab::LineOut;
+        if (speakerCab && ! (a.isReference() && blendTarget <= 0.0f && micBlendNow <= 0.0f))
+        {
+            micAL.configure (a); micAR.configure (a);
+            micBL.configure (bset); micBR.configure (bset);
+            const float b0 = micBlendNow, step = (blendTarget - b0) / (float) len;
+            for (int i = 0; i < len; ++i)
+            {
+                const float bl = b0 + step * (float) (i + 1);
+                L[i] = micAL.process (L[i]) * (1.0f - bl) + micBL.process (L[i]) * bl;
+                R[i] = micAR.process (R[i]) * (1.0f - bl) + micBR.process (R[i]) * bl;
+            }
+            micBlendNow = blendTarget;
+        }
+        else
+        {
+            micBlendNow = blendTarget;
+            for (auto* m : { &micAL, &micAR, &micBL, &micBR }) m->reset();
+        }
+    }
+    if (useIR)
+    {
+        dsp::ProcessContextReplacing<float> ctx (block);
+        convolution.process (ctx);
+        FloatVectorOperations::multiply (L, irGain, len);
+        FloatVectorOperations::multiply (R, irGain, len);
+    }
+
+    const bool lim = pLim->load() > 0.5f;
+    for (int i = 0; i < len; ++i)
+    {
+        const float g = outGain.getNextValue();
+        L[i] *= g; R[i] *= g;
+        if (lim) limiter.processLinked (L[i], R[i]);
+    }
+}
+
+void SkunkProcessor::getStateInformation (MemoryBlock& dest)
+{
+    if (auto xml = apvts.copyState().createXml()) copyXmlToBinary (*xml, dest);
+}
+
+void SkunkProcessor::setStateInformation (const void* data, int size)
+{
+    auto xml = getXmlFromBinary (data, size);
+    if (xml == nullptr || ! xml->hasTagName (apvts.state.getType())) return;
+
+    // The standalone app tries to restore the previous run's settings right after
+    // launch. SKUNK starts from the last preset instead, so skip that restore.
+    if (wrapperType == wrapperType_Standalone && Time::getMillisecondCounter() - createdAt < 5000)
+        return;
+
+    applyStateXml (*xml, false);
+}
+
+AudioProcessorEditor* SkunkProcessor::createEditor() { return new SkunkEditor (*this); }
+
+AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new SkunkProcessor(); }

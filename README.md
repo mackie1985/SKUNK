@@ -13,7 +13,7 @@ SKUNK is a free, open-source guitar amp simulator. It runs as a VST3 or AU plugi
 
 ![SKUNK with the Lead 22/03 amp](docs/lead2203.png)
 
-You can swap amp models in and out. It currently has ten: eight guitar amps, listed by era (which also runs from clean to high gain), a bass amp and a bass preamp / DI:
+You can swap amp models in and out. It currently has ten built-in models: eight guitar amps, listed by era (which also runs from clean to high gain), a bass amp and a bass preamp / DI. **NAM Capture** plays any Neural Amp Modeler capture you load (see [below](#nam-captures)).
 
 | Amp | Modelled after | Controls |
 |---|---|---|
@@ -27,6 +27,7 @@ You can swap amp models in and out. It currently has ten: eight guitar amps, lis
 | **Dual 100** | Early-90s Dual Rectifier, 100W | Gain, Treble, Mid, Bass, Presence, Master; Vintage / Modern; Diode / Tube rectifier |
 | **Bass 300** | Ampeg SVT style 300W bass head | Gain, Bass, Midrange, Treble, Master; Ultra Hi / Ultra Lo rocker switches; Frequency selector 220 / 450 / 800 / 1.6k / 3k |
 | **Rack DI** | SansAmp RBI style rackmount bass preamp / DI | Drive, Presence, Blend, Bass, Mid, Treble, Level |
+| **NAM Capture** | Any `.nam` capture (Neural Amp Modeler) | Input, Bass, Mid, Treble, Output; Load Model |
 
 - **Black 65:** tone stack ahead of the volume control, 6V6 power amp with tube-rectifier sag, three-spring reverb tank and bias-style tremolo
 - **Chime 30:** Boost channel modelled on the Top Boost gain stage and treble/bass stack, four EL84s in class A with no negative feedback, CUT high-cut
@@ -41,6 +42,7 @@ You can swap amp models in and out. It currently has ten: eight guitar amps, lis
 - **Tube amps:** passive TMB tone stack calculated from each amp's real component values, EL34 power amp with supply sag
 - **Cabinet:** built-in 1x12 open back, 2x12 alnico, 2x12 clean (for Crystal 120), 4x12 closed back and 8x10 bass voicings, with **mic placement** on the CAB page (two mics, dynamic / ribbon / condenser, position on the speaker, distance and blend) (each amp selects its natural cab when you pick it), a line-out setting, or **your own impulse response** (WAV / AIFF / FLAC). IRs are level-matched to the built-in cab, and the file location is saved with your session.
 - **Tuner page:** switch between AMP and TUNER at the top right. Chromatic, accurate to about 1 cent (drop tunings included), A4 = 420–460 Hz, optional output mute while tuning
+- **Resizable window:** drag the bottom-right corner to make the whole UI bigger or smaller (60–200%). SKUNK remembers the size, and starts smaller if the window wouldn't fit the screen
 - **Bypass:** sends your untouched input to the output (latency-aligned, click-free). DAWs use it as the plugin's own bypass switch
 - **Your own presets:** save, load and delete your settings by name
 - **Opens your last preset:** a new SKUNK window or plugin instance loads the preset you last loaded or saved (a DAW project still restores its own saved settings)
@@ -191,7 +193,7 @@ SKUNK remembers the preset you loaded or saved last (`LastPreset.txt` in the sam
 
 Open the **STOMP** tab to build a small pedal board in front of the amp: up to **4 pedals**, wired **left to right** into the amp.
 
-- **+ ADD PEDAL** in an empty slot picks a pedal (grouped into compressors and drives); **<** / **>** move it earlier or later in the chain; **x** removes it.
+- **+ ADD PEDAL** in an empty slot picks a pedal (grouped into compressors, drives and delay); **<** / **>** move it earlier or later in the chain; **x** removes it.
 - The **footswitch** turns a pedal on and off (click-free); the LED shows when it is on.
 - The same pedal can be used more than once (two drives stacked, for example).
 
@@ -203,8 +205,13 @@ Open the **STOMP** tab to build a small pedal board in front of the amp: up to *
 | **Silver Boost** | Xotic EP Booster style JFET boost | Boost; Normal / Bright |
 | **Orange One** | BOSS DS-1 style distortion | Level, Tone, Dist |
 | **FET 76** | UREI 1176LN style FET compressor | Input, Output, Attack, Release; Ratio 4 / 8 / 12 / 20 / ALL |
+| **Gold Horse** | Klon Centaur style overdrive | Gain, Treble, Output |
+| **Big Pi** | Big Muff Pi style fuzz | Volume, Tone, Sustain |
+| **Pink Echo** | BOSS DM-2 style analog delay | Repeat Rate, Echo, Intensity |
 
 Level / Volume / Output at 12 o'clock is about as loud as the pedal switched off (the Silver Boost is unity at 0 and up to about +20 dB).
+
+**Gold Horse:** as Gain goes up, the clean signal is turned down and the clipped one up, so it stays open at low settings and thickens as you turn it. **Big Pi:** Tone crossfades from dark to bright through the classic mid scoop at 12 o'clock. **Pink Echo:** 20–300 ms of warm, darkening repeats; turning Repeat Rate while it echoes bends the pitch, and Intensity near the top runs into self-oscillation. The dry signal passes unchanged.
 
 **FET 76:** as on the original, the threshold is fixed: turn **Input** up for more compression and use **Output** for level. **Attack** (20 µs – 0.8 ms) and **Release** (50 ms – 1.1 s) are fastest at 10. **ALL** is the "all buttons in" trick: harder, grittier compression that pumps on peaks. The release slows down after long, deep compression, like the hardware. The **meter** buttons choose what the VU meter shows: **GR** (gain reduction: the needle rests at 0 and swings left), **+4** or **+8** (output level; +8 reads 4 dB lower for hot signals). The board is empty by default, so presets saved earlier sound exactly as before.
 
@@ -221,6 +228,29 @@ Open the **CAB** tab to place up to two microphones on the built-in speaker cabi
 The default (dynamic mic A near the cap edge, close, blend 0) sounds exactly like SKUNK before this feature, and presets saved earlier open with these defaults. The mics don't apply to Custom IR (the IR already contains its own mic) or Line Out.
 
 <p align="center"><img src="docs/cabpage.png" alt="CAB page" width="760"></p>
+
+## NAM captures
+
+**NAM Capture** (last in the amp list) plays [Neural Amp Modeler](https://github.com/sdatkinson/neural-amp-modeler) captures: AI models of real amps, pedals and full rigs, shared by thousands of players (for example on [TONE3000](https://www.tone3000.com)).
+
+1. Choose **NAM Capture** in the amp menu and click **LOAD MODEL...**, then pick a `.nam` file.
+2. Captures that include a cabinet switch the cabinet to **Line Out** (played as captured); amp-only captures switch to the **4x12**, so you can pick any cabinet, mic position or IR.
+3. **Input** drives the capture harder or softer, **Bass / Mid / Treble** shape it (flat at 12 o'clock), **Output** sets the level. Captures are level-normalised from their own loudness data, so switching between them doesn't jump in volume.
+
+The stomp boxes, tuner, presets and MIDI work as with the built-in amps; a preset remembers which `.nam` file it uses. Models at any sample rate work (most are 48 kHz); SKUNK resamples as needed.
+
+## MIDI footswitch (standalone app)
+
+Control the standalone app with a USB MIDI footswitch, for example when playing live. Click **MIDI** at the top of the window to see the assignments; click **Learn** and press a footswitch to change one.
+
+| Action | Default |
+|---|---|
+| Next / previous preset | CC 86 / CC 85 |
+| Pedal 1–4 on/off (STOMP page) | CC 80–83 |
+| Tuner (press again to go back; output muted while tuning) | CC 84 |
+| Load preset 1, 2, 3… | Program Change 1, 2, 3… |
+
+Presets are in name order, so names like "01 Clean", "02 Crunch" set the order. All MIDI inputs are used, and a controller plugged in later is picked up within a couple of seconds. In a DAW, use the host's own MIDI / automation instead (the plug-ins don't take MIDI).
 
 ## Using a custom IR
 
@@ -256,11 +286,14 @@ Source/
     Dual100Model.*     Dual 100
     Bass300Model.*     Bass 300
     RackDiModel.*      Rack DI
+    NamModel.*         NAM Capture (uses ThirdParty/NeuralAmpModelerCore)
     Crystal120Model.*  Crystal 120 (stereo)
   dsp/               Shared building blocks: filters (matched to the Web Audio API), dynamics,
                      tube transfer curves, tone stack, cabinets, spring reverb, tremolo, chorus delay
   PluginProcessor.*  Signal chain, parameters, amp switching
   PluginEditor.*     UI; the panel is built from the selected amp's parameters
+  MidiControl.*      MIDI footswitch control (standalone app)
+ThirdParty/          NeuralAmpModelerCore (NAM) and nlohmann/json; Eigen is downloaded by CMake
 docs/                Website (GitHub Pages: index.html, ja/, img/) and README screenshots
 licenses/            Licence texts of third-party components (see THIRD_PARTY_NOTICES.md)
 .github/workflows/   build.yml (every push), release.yml (tags: publishes a GitHub Release)
