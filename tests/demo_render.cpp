@@ -1,6 +1,7 @@
 // Renders demo audio through the real plugin and saves a screenshot per setting.
 // Usage: skunk_demo_render <spec.txt> <in.f32> <outPrefix>
-// spec.txt: one setting per line: "<name> <paramId>=<value> ..." (amp and cab are parameters too).
+// spec.txt: one setting per line: "<name> <paramId>=<value> ..." (amp and cab are parameters too;
+// nam=/path/to/model.nam loads a NAM capture).
 // Writes <outPrefix><name>_L.f32, _R.f32 and <outPrefix><name>.png.
 #include "../Source/PluginProcessor.h"
 #include "../Source/PluginEditor.h"
@@ -40,6 +41,7 @@ int main (int argc, char** argv)
         {
             const auto id = tok[i].upToFirstOccurrenceOf ("=", false, false);
             if (id == "page") { page = tok[i].fromFirstOccurrenceOf ("=", false, false).toUpperCase(); continue; }
+            if (id == "nam")  { proc->loadNamModel (File (tok[i].fromFirstOccurrenceOf ("=", false, false).replace ("%20", " "))); continue; } // nam=/path/model.nam (spaces as %20)
             set (id, tok[i].fromFirstOccurrenceOf ("=", false, false).getFloatValue());
         }
         proc->prepareToPlay (fs, bs);

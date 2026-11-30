@@ -413,7 +413,7 @@ int main (int argc, char** argv)
     if (argc > 3)
     {
         const int shotSetting[] = { 7, 9, 5, 14, 3, 1, 13, 16, 18, 20 }; // per amp, in menu order
-        for (int a = 0; a < (int) proc->getAmpInfo().size(); ++a)
+        for (int a = 0; a < (int) proc->getAmpInfo().size() && a < (int) std::size (shotSetting); ++a)
         {
             apply (*proc, kSettings[(size_t) shotSetting[a]]);
             setParam (*proc, "gate", -60.0f);
@@ -432,6 +432,14 @@ int main (int argc, char** argv)
         for (auto* c : ed->getChildren())
             if (auto* t = dynamic_cast<TunerView*> (c)) t->update();
         snapshot (*ed, cwd.getChildFile (String (argv[3]) + "tunerpage.png"));
+        {   // resizable UI: 1.5x keeps the layout, just bigger
+            std::unique_ptr<AudioProcessorEditor> big (proc->createEditor());
+            big->setVisible (true);
+            big->setSize (1650, 810);
+            check (big->getWidth() == 1650 && big->getHeight() == 810, "the window can be resized");
+            snapshot (*big, cwd.getChildFile (String (argv[3]) + "scaled150.png"));
+            big->setSize (1100, 540);
+        }
         proc->tunerMute.store (false);
         // cab page: dynamic on the cap edge + ribbon on the cone, blended
         setParam (*proc, "cab", (float) amp::Cab::Closed4x12);
@@ -477,6 +485,24 @@ int main (int argc, char** argv)
             { b->setToggleState (true, sendNotificationSync); b->onClick(); }
         snapshot (*ed5, cwd.getChildFile (String (argv[3]) + "stomppage3.png"));
         setParam (*proc, "slot1.ratio", 0.0f);
+        ed5.reset();
+        {   // the newer pedals
+            const int t4[] { amp::PedalType::Klon, amp::PedalType::Muff, amp::PedalType::Delay, amp::PedalType::OD };
+            for (int sl = 1; sl <= 4; ++sl)
+            {
+                const auto& d = pedalDefs()[(size_t) t4[sl - 1] - 1];
+                for (int k = 0; k < SkunkProcessor::kPedalKnobs; ++k)
+                    setParam (*proc, "slot" + String (sl) + ".k" + String (k + 1), k < (int) d.knobs.size() ? d.knobs[(size_t) k].def : 5.0f);
+                setParam (*proc, "slot" + String (sl) + ".type", (float) t4[sl - 1]);
+            }
+            setParam (*proc, "slot4.on", 0.0f);
+            std::unique_ptr<AudioProcessorEditor> ed6 (proc->createEditor());
+            ed6->setVisible (true);
+            for (auto* c : ed6->getChildren())
+                if (auto* b = dynamic_cast<TextButton*> (c); b != nullptr && b->getButtonText() == "STOMP")
+                { b->setToggleState (true, sendNotificationSync); b->onClick(); }
+            snapshot (*ed6, cwd.getChildFile (String (argv[3]) + "stomppage4.png"));
+        }
         for (int sl = 1; sl <= 4; ++sl) { setParam (*proc, "slot" + String (sl) + ".type", 0.0f); setParam (*proc, "slot" + String (sl) + ".on", 1.0f); }
     }
 
@@ -568,6 +594,93 @@ int main (int argc, char** argv)
         check (! anyPedal, "older presets load with an empty pedal board");
         proc->deletePreset ("No Pedals");
         clearBoard();
+    }
+
+    // ---- NAM Capture (only when a test model is given: SKUNK_TEST_NAM=/path/to/model.nam) ----
+    if (auto* namPath = std::getenv ("SKUNK_TEST_NAM"); namPath != nullptr && proc->hasNamSupport())
+    {
+        int namIdx = -1;
+        for (int i = 0; i < (int) proc->getAmpInfo().size(); ++i) if (proc->getAmpInfo()[(size_t) i].id == "nam") namIdx = i;
+        check (namIdx >= 0, "NAM Capture amp is in the list");
+        setParam (*proc, "amp", (float) namIdx);
+        setParam (*proc, "cab", (float) amp::Cab::Closed4x12);
+        proc->prepareToPlay (fs, bs);
+        auto silent = render (*proc, input, bs);
+        check (rmsDb (silent) < -100.0, "NAM Capture without a model is silent");
+        const auto err = proc->loadNamModel (File (String (namPath)));
+        check (err.isEmpty(), "NAM model loads");
+        check ((int) getParam (*proc, "cab") == amp::Cab::LineOut, "a capture with a cabinet selects Line Out");
+        proc->prepareToPlay (fs, bs);
+        auto namOut = render (*proc, input, bs);
+        bool fin = true; for (auto v : namOut) fin &= std::isfinite (v);
+        std::printf ("NAM: %s, rms %.1f dB\n", proc->getNamName().toRawUTF8(), rmsDb (namOut));
+        check (fin && rmsDb (namOut) > -40.0 && rmsDb (namOut) < -8.0, "NAM capture renders at a sensible level");
+        for (double rate : { 44100.0, 96000.0 })
+        {
+            proc->prepareToPlay (rate, bs);
+            auto o = render (*proc, input, bs);
+            bool ok = true; for (auto v : o) ok &= std::isfinite (v);
+            std::printf ("NAM at %.0f Hz: rms %.1f dB\n", rate, rmsDb (o));
+            check (ok && rmsDb (o) > -40.0, "NAM capture works at other sample rates (resampled)");
+        }
+        proc->prepareToPlay (fs, bs);
+        proc->savePreset ("NAM Test");
+        setParam (*proc, "amp", 0.0f);
+        check (proc->loadPreset ("NAM Test") && proc->getNamName() == File (String (namPath)).getFileNameWithoutExtension(), "presets remember the NAM model");
+        if (argc > 3)
+        {
+            std::unique_ptr<AudioProcessorEditor> ed (proc->createEditor());
+            ed->setVisible (true);
+            snapshot (*ed, cwd.getChildFile (String (argv[3]) + "nam.png"));
+        }
+        proc->deletePreset ("NAM Test");
+        setParam (*proc, "amp", 5.0f);
+        setParam (*proc, "cab", (float) amp::Cab::Closed4x12);
+    }
+
+    // ---- MIDI footswitch control (standalone feature, tested directly) ----
+    {
+        SkunkProcessor::getDataFolder().getChildFile ("MidiSettings.xml").deleteFile();
+        for (auto& f : SkunkProcessor::getPresetFolder().findChildFiles (File::findFiles, false, "*.skunkpreset")) f.deleteFile();
+        setParam (*proc, "amp", 0.0f); proc->savePreset ("01 Clean");
+        setParam (*proc, "amp", 7.0f); proc->savePreset ("02 Lead");
+        setParam (*proc, "amp", 8.0f); proc->savePreset ("03 Bass");
+        {
+            MidiControl mc (*proc);
+            auto cc = [&] (int n, int v) { mc.handleForTest (MidiMessage::controllerEvent (1, n, v)); };
+            mc.handleForTest (MidiMessage::programChange (1, 1));
+            check (proc->getCurrentPresetName() == "02 Lead" && (int) getParam (*proc, "amp") == 7, "MIDI Program Change 2 loads the second preset");
+            cc (86, 127); cc (86, 0);
+            check (proc->getCurrentPresetName() == "03 Bass", "MIDI next-preset footswitch (momentary: the release is ignored)");
+            cc (86, 127); cc (86, 0);
+            check (proc->getCurrentPresetName() == "01 Clean", "next preset wraps around to the first");
+            cc (85, 127);
+            check (proc->getCurrentPresetName() == "03 Bass", "MIDI previous-preset footswitch");
+            const bool on0 = getParam (*proc, "slot2.on") > 0.5f;
+            cc (81, 127); cc (81, 0);
+            check ((getParam (*proc, "slot2.on") > 0.5f) != on0, "MIDI footswitch toggles pedal 2");
+            const int t0 = mc.tunerPresses.load();
+            cc (84, 127);
+            check (mc.tunerPresses.load() == t0 + 1, "MIDI tuner footswitch");
+            mc.startLearning (MidiControl::Tuner);
+            cc (20, 127);
+            check (mc.getCC (MidiControl::Tuner) == 20 && mc.learningAction() < 0, "MIDI learn assigns the pressed CC");
+            mc.startLearning (MidiControl::Slot1);
+            cc (20, 127);
+            check (mc.getCC (MidiControl::Slot1) == 20 && mc.getCC (MidiControl::Tuner) == -1, "a learned CC moves from its old action");
+        }
+        {
+            MidiControl again (*proc);
+            check (again.getCC (MidiControl::Slot1) == 20, "MIDI assignments are remembered");
+            if (argc > 3)
+            {
+                MidiSettingsView view (again);
+                snapshot (view, cwd.getChildFile (String (argv[3]) + "midisettings.png"));
+            }
+        }
+        SkunkProcessor::getDataFolder().getChildFile ("MidiSettings.xml").deleteFile();
+        for (auto n : { "01 Clean", "02 Lead", "03 Bass" }) proc->deletePreset (n);
+        setParam (*proc, "slot2.on", 1.0f);
     }
 
     // ---- Delete works when the only preset is picked from "No preset" ----
