@@ -9,6 +9,9 @@
 #include "Dual100Model.h"
 #include "Bass300Model.h"
 #include "RackDiModel.h"
+#if SKUNK_WITH_NAM
+ #include "NamModel.h"
+#endif
 // #include "YourNextAmp.h"
 
 namespace amp {
@@ -27,6 +30,9 @@ const std::vector<AmpFactory>& ampFactories()
         [] () -> std::unique_ptr<AmpModel> { return std::make_unique<Dual100Model>(); },  // 1991
         [] () -> std::unique_ptr<AmpModel> { return std::make_unique<Bass300Model>(); },  // bass (1969)
         [] () -> std::unique_ptr<AmpModel> { return std::make_unique<RackDiModel>(); },   // bass preamp / DI (2001)
+       #if SKUNK_WITH_NAM
+        [] () -> std::unique_ptr<AmpModel> { return std::make_unique<NamModel>(); },      // Neural Amp Modeler captures
+       #endif
         // [] () -> std::unique_ptr<AmpModel> { return std::make_unique<YourNextAmp>(); },
     };
     return list;

@@ -61,7 +61,25 @@ enum class KnobStyle
     Fluted,       // black fluted knob with a flat coloured insert (knobCap)
     RibbedSilver, // black ribbed cylinder with a brushed silver top
     SmoothBlack,  // smooth glossy black knob with a white index line (1176 style; FET 76 pedal)
-    PointerBlack  // black teardrop pointer knob with a white line, fine dash scale (rack preamp style)
+    PointerBlack, // black teardrop pointer knob with a white line, fine dash scale (rack preamp style)
+    ClearAcrylic, // clear acrylic knob with a white line (EP Booster style)
+    NumberedGrey  // light grey knob with a black pointer, printed 0-10 numbers around it (Californian high-gain heads)
+};
+
+// A printed section on the control panel spanning knob-row cells first..last
+// (a cell is a knob, or a stack of inline rockers).
+struct PanelGroup
+{
+    int first = 0, last = 0;
+    std::string label;
+    uint32_t fill = 0;   // non-zero: section painted in this colour
+    uint32_t ink  = 0;   // non-zero: label / knob ink inside the section
+};
+
+enum class GroupStyle
+{
+    Outline,  // rounded printed outlines, knob names on the top line, section name in the bottom line (British class A)
+    Header    // section name on a rule across the top, thin dividers between the knobs (Japanese stereo combo)
 };
 
 struct PanelTheme
@@ -78,6 +96,11 @@ struct PanelTheme
     uint32_t stripeInk = 0xffffffff; // knob label colour on that band
     bool chromeTrim   = false;   // thin chrome frame around the control panel
     bool rackEars     = false;   // rack unit: ears with handles and mounting slots, controls framed by a printed outline
+    int numberedScale = 0;       // GoldCap knobs: printed numbers instead of dots. 1 = JCM800 style, 2 = plexi style (small knob, wide light scale)
+    bool labelsBelow  = false;   // knob names under the knobs, value shown only while dragging (blackface)
+    bool meshGrille   = false;   // expanded-metal grille across the top (Californian heads)
+    std::vector<PanelGroup> groups;
+    GroupStyle groupStyle = GroupStyle::Outline;
 };
 
 class AmpModel

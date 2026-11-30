@@ -27,6 +27,7 @@ PanelTheme Lead2203Model::theme() const
     t.plateInk = 0xfff2f0ea;
     t.knobCap  = 0xffd8b864;                              // gold caps
     t.piping   = 0x80e8e4d8;
+    t.numberedScale = 1;
     return t;
 }
 

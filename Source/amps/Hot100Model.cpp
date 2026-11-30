@@ -11,12 +11,12 @@ static constexpr ToneStackParts kStackSLO { 250e3, 1e6, 25e3, 47e3, 470e-12, 22e
 std::vector<ParamSpec> Hot100Model::params() const
 {
     return {
-        ParamSpec::knob ("presence", "PRESENCE", 5.0f),
+        ParamSpec::knob ("preamp",   "PREAMP",   6.0f),
         ParamSpec::knob ("bass",     "BASS",     5.0f),
         ParamSpec::knob ("middle",   "MIDDLE",   6.0f),
         ParamSpec::knob ("treble",   "TREBLE",   6.0f),
         ParamSpec::knob ("master",   "MASTER",   5.0f),
-        ParamSpec::knob ("preamp",   "PREAMP",   6.0f),
+        ParamSpec::knob ("presence", "PRESENCE", 5.0f),
         ParamSpec::choice ("ch",     "CHANNEL", { "CLEAN", "CRUNCH", "OVERDRIVE" }, 2),
     };
 }
@@ -24,13 +24,14 @@ std::vector<ParamSpec> Hot100Model::params() const
 PanelTheme Hot100Model::theme() const
 {
     PanelTheme t;
-    t.tolexTop = 0xff222224; t.tolexBottom = 0xff0a0a0b;  // black tolex
-    t.faceTop  = 0xfffbfcfd; t.faceBottom  = 0xffaeb3b9;  // polished chrome
-    t.faceInk  = 0xff0f0f10;
-    t.plateInk = 0xffeef0f2;
-    t.knobCap  = 0xff9a9da2;                              // black caps
+    t.tolexTop = 0xff202022; t.tolexBottom = 0xff0a0a0b;  // black tolex
+    t.faceTop  = 0xfff3f4f5; t.faceBottom  = 0xffdcdee1;  // pale grey control panel
+    t.faceInk  = 0xff121214;
+    t.plateInk = 0xfff4f5f6;
+    t.knobCap  = 0xffd4d6d9;                              // light grey knobs
     t.piping   = 0x90d0d4d9;
-    t.knob     = KnobStyle::Fluted;
+    t.knob     = KnobStyle::NumberedGrey;
+    t.meshGrille = true;
     return t;
 }
 

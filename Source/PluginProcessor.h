@@ -6,13 +6,14 @@
 #include "dsp/Mic.h"
 #include "dsp/Pedals.h"
 #include "dsp/Dynamics.h"
+#include "MidiControl.h"
 
 // Stomp box definitions shared by the processor (parameters) and the editor (STOMP page).
 struct PedalKnobDef { const char* id; const char* label; float def; };
 struct PedalDef { const char* id; const char* name; std::vector<PedalKnobDef> knobs; };
 inline const std::vector<PedalDef>& pedalDefs()
 {
-    // Pedal type t (1..6, amp::PedalType) is pedalDefs()[t - 1]; knobs map to slotN.k1..k4.
+    // Pedal type t (1..9, amp::PedalType) is pedalDefs()[t - 1]; knobs map to slotN.k1..k4.
     static const std::vector<PedalDef> defs {
         { "comp", "Squeeze",    { { "output", "Output", 5.0f }, { "sens", "Sensitivity", 5.0f } } },
         { "fuzz", "Round Fuzz", { { "volume", "Volume", 5.0f }, { "fuzz", "Fuzz", 6.0f } } },
@@ -20,6 +21,9 @@ inline const std::vector<PedalDef>& pedalDefs()
         { "boost", "Silver Boost", { { "boost", "Boost", 3.0f } } },
         { "ds",   "Orange One", { { "level", "Level", 5.0f }, { "tone", "Tone", 5.0f }, { "dist", "Dist", 5.0f } } },
         { "fet",  "FET 76",     { { "input", "Input", 5.0f }, { "output", "Output", 5.0f }, { "attack", "Attack", 5.0f }, { "release", "Release", 5.0f } } },
+        { "klon", "Gold Horse", { { "gain", "Gain", 4.0f }, { "treble", "Treble", 5.0f }, { "output", "Output", 5.0f } } },
+        { "muff", "Big Pi",     { { "volume", "Volume", 5.0f }, { "tone", "Tone", 5.0f }, { "sustain", "Sustain", 6.0f } } },
+        { "delay", "Pink Echo", { { "rate", "Repeat Rate", 5.0f }, { "echo", "Echo", 4.0f }, { "intensity", "Intensity", 3.0f } } },
     };
     return defs;
 }
@@ -87,9 +91,17 @@ public:
     juce::String getIRName() const { return irFile.getFileNameWithoutExtension(); }
     bool hasIR() const { return irLoaded.load(); }
 
+    // NAM Capture amp: load a .nam model (message thread). Returns an error text, empty on success.
+    // Picks Line Out when the capture includes a cabinet, the 4x12 when it doesn't.
+    juce::String loadNamModel (const juce::File& file, bool chooseCabinet = true);
+    juce::String getNamName() const { return namName; }
+    bool hasNamSupport() const;
+
     // ---- Tuner ----
     // Copies the most recent n samples of the (decimated) input into dest.
     void readTunerSamples (float* dest, int n) const;
+    // MIDI footswitch control (standalone app only; nullptr in the plug-ins).
+    MidiControl* getMidiControl() const { return midiControl.get(); }
     // Gain reduction (dB) / output level (RMS dBFS) of a FET 76 in stomp slot i, for its meter.
     float getSlotOutputDb (int i) const { return juce::isPositiveAndBelow (i, amp::PedalBoard::kSlots) ? slotOut[i].load (std::memory_order_relaxed) : -120.0f; }
     float getSlotGainReduction (int i) const { return juce::isPositiveAndBelow (i, amp::PedalBoard::kSlots) ? slotGr[i].load (std::memory_order_relaxed) : 0.0f; }
@@ -121,6 +133,7 @@ private:
     {
         std::unique_ptr<amp::AmpModel> model;
         std::vector<std::atomic<float>*> values;
+        bool fullRig = false; // NAM Capture: Line Out skips the line-out filter (captures carry their own cab)
     };
     std::vector<Slot> slots;
     std::vector<AmpInfo> ampInfo;
@@ -136,6 +149,8 @@ private:
     juce::dsp::Convolution convolution { juce::dsp::Convolution::NonUniform { 256 } };
     std::atomic<bool> irLoaded { false };
     juce::File irFile;
+    juce::String namName, loadedNamPath;
+    amp::AmpModel* findAmp (const juce::String& id) const;
     float irGain = 1.0f;
 
     std::unique_ptr<std::atomic<float>[]> tunerBuf { new std::atomic<float>[tunerBufferSize] };
@@ -154,6 +169,7 @@ private:
     void pushPedals();
     struct SlotParams { std::atomic<float>* type = nullptr; std::atomic<float>* on = nullptr; std::atomic<float>* k[kPedalKnobs] {}; std::atomic<float>* ratio = nullptr; };
     SlotParams slotParams[amp::PedalBoard::kSlots];
+    std::unique_ptr<MidiControl> midiControl;
     std::atomic<float> slotGr[amp::PedalBoard::kSlots] {};
     std::atomic<float> slotOut[amp::PedalBoard::kSlots] {};
     std::atomic<float>* pBright = nullptr; // Silver Boost "Bright" switch (shared)

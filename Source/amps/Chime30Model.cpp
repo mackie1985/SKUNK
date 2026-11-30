@@ -22,21 +22,23 @@ std::vector<ParamSpec> Chime30Model::params() const
         ParamSpec::knob ("volume", "VOLUME", 5.0f),
         ParamSpec::knob ("treble", "TREBLE", 6.0f),
         ParamSpec::knob ("bass",   "BASS",   5.0f),
-        ParamSpec::knob ("cut",    "CUT",    3.0f),
-        ParamSpec::choice ("ch",   "CHANNEL", { "NORMAL", "BOOST" }, 1),
+        ParamSpec::knob ("cut",    "TONE CUT", 3.0f),
+        ParamSpec::choice ("ch",   "CHANNEL", { "NORMAL", "TOP BOOST" }, 1),
     };
 }
 
 PanelTheme Chime30Model::theme() const
 {
     PanelTheme t;
-    t.tolexTop = 0xff2a2420; t.tolexBottom = 0xff100d0b;  // dark diamond tolex
-    t.faceTop  = 0xffd49a62; t.faceBottom  = 0xff94603a;  // copper control panel
-    t.faceInk  = 0xff1d120a;
-    t.plateInk = 0xfff1e6d6;
-    t.knobCap  = 0xffeee4cf;                              // cream caps
-    t.piping   = 0x90e6c9a4;
+    t.tolexTop = 0xff222222; t.tolexBottom = 0xff0c0c0c;  // black tolex
+    t.faceTop  = 0xff9e1a1c; t.faceBottom  = 0xff6a0e10;  // deep red control panel
+    t.faceInk  = 0xffe6e3df;                              // silver printing
+    t.plateInk = 0xfff1ede8;
+    t.knobCap  = 0xff1d1d1f;                              // black chicken heads
+    t.piping   = 0x90d8d4ce;
     t.knob     = KnobStyle::ChickenHead;
+    t.groupStyle = GroupStyle::Outline;
+    t.groups = { { 0, 2, "TOP BOOST" }, { 3, 3, "MASTER" } };
     return t;
 }
 

@@ -1,6 +1,12 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 #include <tuple>
+#if SKUNK_WITH_NAM
+ #include "amps/NamModel.h"
+ #include "get_dsp.h"
+ #include "json.hpp"
+ #include <fstream>
+#endif
 
 using namespace juce;
 
@@ -114,6 +120,7 @@ SkunkProcessor::SkunkProcessor()
     for (auto& f : amp::ampFactories())
     {
         Slot s; s.model = f();
+        s.fullRig = s.model->id() == "nam";
         AmpInfo info { s.model->id(), s.model->name(), s.model->description(), s.model->params(), s.model->theme(), s.model->preferredCabinet() };
         for (auto& spec : info.specs)
             s.values.push_back (apvts.getRawParameterValue (paramId (info.id, spec.id)));
@@ -154,6 +161,10 @@ SkunkProcessor::SkunkProcessor()
     // new one in the same process. That second (or later) standalone instance is a reset:
     // start from the factory defaults (amp, cabinet, mics...) and forget the last preset,
     // so the next launch also starts clean. A normal launch is the first instance.
+    // Footswitch control over MIDI: standalone only (in a DAW the host routes MIDI).
+    if (wrapperType == wrapperType_Standalone)
+        midiControl = std::make_unique<MidiControl> (*this);
+
     static std::atomic<int> standaloneInstances { 0 };
     if (wrapperType == wrapperType_Standalone && standaloneInstances.fetch_add (1) > 0)
     {
@@ -301,6 +312,15 @@ void SkunkProcessor::applyStateXml (const XmlElement& xmlIn, bool keepBypass)
     if (keepBypass)
         if (auto* b = apvts.getParameter ("bypass")) b->setValueNotifyingHost (bypassNow > 0.5f ? 1.0f : 0.0f);
 
+    {   // NAM capture saved with the state: reload it (keep the saved cabinet choice)
+        const File nf (apvts.state.getProperty ("namPath").toString());
+        if (nf.existsAsFile() && nf.getFullPathName() != loadedNamPath)
+        {
+            if (loadNamModel (nf, false).isEmpty()) loadedNamPath = nf.getFullPathName();
+        }
+        else if (! nf.existsAsFile() && apvts.state.getProperty ("namPath").toString().isNotEmpty())
+            namName = nf.getFileNameWithoutExtension() + " (missing)";
+    }
     const File ir (apvts.state.getProperty ("irPath").toString());
     if (ir.existsAsFile())
     {
@@ -386,6 +406,71 @@ bool SkunkProcessor::loadImpulseResponse (const File& file)
         p->endChangeGesture();
     }
     return true;
+}
+
+amp::AmpModel* SkunkProcessor::findAmp (const String& id) const
+{
+    for (auto& s : slots) if (String (s.model->id()) == id) return s.model.get();
+    return nullptr;
+}
+
+bool SkunkProcessor::hasNamSupport() const
+{
+   #if SKUNK_WITH_NAM
+    return true;
+   #else
+    return false;
+   #endif
+}
+
+String SkunkProcessor::loadNamModel (const File& file, bool chooseCabinet)
+{
+   #if SKUNK_WITH_NAM
+    auto* namAmp = dynamic_cast<amp::NamModel*> (findAmp ("nam"));
+    if (namAmp == nullptr) return "NAM is not available in this build.";
+    if (! file.existsAsFile()) return "File not found: " + file.getFullPathName();
+    try
+    {
+        auto dsp = nam::get_dsp (std::filesystem::path (file.getFullPathName().toStdString()));
+        if (dsp == nullptr) return "Could not read this model.";
+        double rate = dsp->GetExpectedSampleRate();
+        if (rate < 8000.0 || rate > 96000.0) rate = 48000.0;
+        dsp->ResetAndPrewarm (rate, amp::NamModel::kMaxModelBlock);
+        const double loudness = dsp->HasLoudness() ? dsp->GetLoudness() : std::numeric_limits<double>::quiet_NaN();
+
+        // capture with or without a cabinet? (metadata "gear_type": amp, amp_cab, pedal, ...)
+        String gear;
+        {
+            std::ifstream in (file.getFullPathName().toStdString());
+            const auto j = nlohmann::json::parse (in, nullptr, false);
+            if (! j.is_discarded() && j.contains ("metadata") && j["metadata"].is_object()
+                && j["metadata"].contains ("gear_type") && j["metadata"]["gear_type"].is_string())
+                gear = String (j["metadata"]["gear_type"].get<std::string>());
+        }
+        namAmp->setModel (std::move (dsp), loudness);
+        namName = file.getFileNameWithoutExtension();
+        loadedNamPath = file.getFullPathName();
+        apvts.state.setProperty ("namPath", file.getFullPathName(), nullptr);
+
+        if (chooseCabinet && gear.isNotEmpty())
+            if (auto* cab = apvts.getParameter ("cab"))
+                if ((int) apvts.getRawParameterValue ("cab")->load() != amp::Cab::CustomIR)
+                {
+                    const int want = gear.containsIgnoreCase ("cab") ? amp::Cab::LineOut : amp::Cab::Closed4x12;
+                    cab->beginChangeGesture();
+                    cab->setValueNotifyingHost (cab->convertTo0to1 ((float) want));
+                    cab->endChangeGesture();
+                }
+        return {};
+    }
+    catch (const std::exception& e)
+    {
+        return "Could not load this model: " + String (e.what());
+    }
+   #else
+    ignoreUnused (file, chooseCabinet);
+    return "NAM is not available in this build.";
+   #endif
 }
 
 void SkunkProcessor::readTunerSamples (float* dest, int n) const
@@ -567,7 +652,13 @@ void SkunkProcessor::processChunk (float* L, float* R, int len)
                               : (cabSel == amp::Cab::CustomIR ? amp::Cab::Closed4x12 : cabSel); // no IR yet -> 4x12
     cabL.setType (cabType);
     cabR.setType (cabType);
-    for (int i = 0; i < len; ++i) { L[i] = cabL.process (L[i]); R[i] = cabR.process (R[i]); }
+    if (cabType == amp::Cab::LineOut && slots[(size_t) current].fullRig)
+    {   // NAM capture: same level as Line Out, without its filter
+        FloatVectorOperations::multiply (L, 0.5f, len);
+        FloatVectorOperations::multiply (R, 0.5f, len);
+    }
+    else
+        for (int i = 0; i < len; ++i) { L[i] = cabL.process (L[i]); R[i] = cabR.process (R[i]); }
 
     // Mic placement (built-in speaker cabinets only). Skipped entirely at the
     // defaults, so the cabinet sound is exactly as before.

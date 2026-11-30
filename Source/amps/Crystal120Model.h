@@ -72,7 +72,7 @@ private:
 class Crystal120Model : public AmpModel
 {
 public:
-    enum Param { Volume, Treble, Middle, Bass, Distortion, Reverb, Speed, Depth, Bright, Effect, NumParams };
+    enum Param { Volume, Treble, Middle, Bass, Distortion, Reverb, Speed, Depth, Effect, Bright, NumParams };
     enum EffectType { Off = 0, Chorus = 1, Vibrato = 2 };
 
     std::string id() const override          { return "crystal120"; }

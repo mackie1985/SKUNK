@@ -27,6 +27,7 @@ PanelTheme Super59Model::theme() const
     t.plateInk = 0xfff3ead2;
     t.knobCap  = 0xffe2c36f;
     t.piping   = 0xccf3ead2;                              // cream piping
+    t.numberedScale = 2;
     return t;
 }
 

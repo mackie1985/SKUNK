@@ -26,21 +26,24 @@ std::vector<ParamSpec> Crystal120Model::params() const
         ParamSpec::knob ("reverb",     "REVERB",     3.0f),
         ParamSpec::knob ("speed",      "SPEED",      3.0f),
         ParamSpec::knob ("depth",      "DEPTH",      5.0f),
+        ParamSpec::choice ("effect",   "EFFECT", { "OFF", "CHORUS", "VIBRATO" }, 1).asRotary(),
         ParamSpec::choice ("bright",   "BRIGHT", { "OFF", "ON" }, 1),
-        ParamSpec::choice ("effect",   "EFFECT", { "OFF", "CHORUS", "VIBRATO" }, 1),
     };
 }
 
 PanelTheme Crystal120Model::theme() const
 {
     PanelTheme t;
-    t.tolexTop = 0xff222224; t.tolexBottom = 0xff0c0c0d;  // black
-    t.faceTop  = 0xff55585d; t.faceBottom  = 0xff36383c;  // graphite panel
+    t.tolexTop = 0xff1f1f21; t.tolexBottom = 0xff0a0a0b;  // black
+    t.faceTop  = 0xff2b2d30; t.faceBottom  = 0xff1c1d20;  // dark charcoal panel
     t.faceInk  = 0xfff1f2f3;                              // white lettering
     t.plateInk = 0xfff1f2f3;
     t.knobCap  = 0xffc9ccd1;
     t.piping   = 0xa0c8ccd2;                              // silver edge
     t.knob     = KnobStyle::RibbedSilver;
+    t.chromeTrim = true;
+    t.groupStyle = GroupStyle::Header;
+    t.groups = { { 0, 5, "CHANNEL" }, { 6, 8, "CHORUS", 0xff8e8052, 0xff16140e } };   // gold-olive chorus section
     return t;
 }
 

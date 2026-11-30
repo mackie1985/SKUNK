@@ -13,7 +13,7 @@ namespace amp {
 class Hot100Model : public AmpModel
 {
 public:
-    enum Param { Presence, Bass, Middle, Treble, Master, PreAmp, Channel, NumParams };
+    enum Param { PreAmp, Bass, Middle, Treble, Master, Presence, Channel, NumParams };   // panel order
     enum ChannelType { Clean = 0, Crunch = 1, Overdrive = 2 };
 
     std::string id() const override          { return "hot100"; }

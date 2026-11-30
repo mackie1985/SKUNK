@@ -4,7 +4,8 @@
 //
 //   Squeeze (OTA compressor, "Dyna Comp" style), Round Fuzz (germanium "Fuzz Face" style),
 //   Green 808 (TS-808 style overdrive), Silver Boost (EP Booster style JFET boost),
-//   Orange One (DS-1 style distortion), FET 76 (1176LN style FET compressor).
+//   Orange One (DS-1 style distortion), FET 76 (1176LN style FET compressor), Gold Horse
+//   (Klon Centaur style overdrive), Big Pi (Big Muff Pi style fuzz), Pink Echo (DM-2 style delay).
 //   The board's slots (left to right) decide the order.
 //
 // Signal scale: 1.0 = 0 dBFS. A guitar DI peaking around -12 dBFS is treated as roughly
@@ -15,6 +16,7 @@
 #include <cmath>
 #include <algorithm>
 #include <array>
+#include <vector>
 
 namespace amp {
 
@@ -332,16 +334,165 @@ private:
     float slope = 0.75f, kneeDb = 10.0f, over = 1.0f, grit = 0.035f, inGain = 1, outGain = 1;
 };
 
+// Klon Centaur style overdrive. The GAIN pot is dual-ganged: as it goes up, the clean
+// path is turned down and the mid-focused, germanium-diode clipped path up, so it stays
+// open and touch-sensitive at low gain and gets thick at high gain. TREBLE is an active
+// treble control, OUTPUT has lots of level on tap (a favourite clean boost too).
+class GoldHorse : public Pedal
+{
+public:
+    float gain = 4.0f, treble = 5.0f, output = 5.0f;
+    void prepare (double fs) override
+    {
+        sr = fs;
+        inHp.setup (OnePole::Kind::HighPass, fs, 20.0);
+        driveHp.setup (OnePole::Kind::HighPass, fs, 380.0);    // the drive leg skips the lows
+        driveLp.setup (OnePole::Kind::LowPass, fs, 3200.0);
+        postLp.setup (OnePole::Kind::LowPass, fs, 5200.0);
+        update(); reset();
+    }
+    void reset() override { inHp.reset(); driveHp.reset(); driveLp.reset(); postLp.reset(); trebleShelf.reset(); }
+    void update() override
+    {
+        const float k = gain / 10.0f;
+        driveGain = pedalmath::dB (8.0f + 34.0f * std::pow (k, 1.2f));
+        driveMix = 0.25f + 0.75f * k;
+        cleanMix = 1.0f - 0.85f * k;
+        trebleShelf.setup (Biquad::Type::HighShelf, sr, 1800.0, 0.0, (treble - 5.0f) * 2.4f);
+        outGain = pedalmath::dB ((output - 5.0f) * 4.0f) * kCal;
+    }
+    float process (float x) noexcept override
+    {
+        const float in = inHp.process (x);
+        float d = driveLp.process (driveHp.process (in) * driveGain);
+        d = pedalmath::knee (d + 0.02f, 0.32f, 2.2f) - pedalmath::knee (0.02f, 0.32f, 2.2f); // germanium diodes
+        const float y = in * cleanMix * 1.6f + d * driveMix;
+        return postLp.process (trebleShelf.process (y)) * outGain;
+    }
+    static inline const float kCal = pedalmath::dB (-6.9f); // output knob at 5 = bypass loudness (measured)
+private:
+    double sr = 48000;
+    OnePole inHp, driveHp, driveLp, postLp;
+    Biquad trebleShelf;
+    float driveGain = 10, driveMix = 0.5f, cleanMix = 0.6f, outGain = 1;
+};
+
+// Big Muff Pi style fuzz: two cascaded clipping stages for the long, thick sustain, and
+// the passive TONE control that crossfades a low-pass and a high-pass (the famous mid
+// scoop at 12 o'clock). SUSTAIN sets the gain, VOLUME the level.
+class BigPi : public Pedal
+{
+public:
+    float volume = 5.0f, tone = 5.0f, sustain = 6.0f;
+    void prepare (double fs) override
+    {
+        sr = fs;
+        inHp.setup (OnePole::Kind::HighPass, fs, 70.0);
+        s1Hp.setup (OnePole::Kind::HighPass, fs, 110.0);
+        s1Lp.setup (OnePole::Kind::LowPass, fs, 4000.0);
+        s2Hp.setup (OnePole::Kind::HighPass, fs, 90.0);
+        s2Lp.setup (OnePole::Kind::LowPass, fs, 3000.0);
+        toneLp.setup (OnePole::Kind::LowPass, fs, 450.0);
+        toneHp.setup (OnePole::Kind::HighPass, fs, 1100.0);
+        update(); reset();
+    }
+    void reset() override { for (auto* f : { &inHp, &s1Hp, &s1Lp, &s2Hp, &s2Lp, &toneLp, &toneHp }) f->reset(); }
+    void update() override
+    {
+        g1 = pedalmath::dB (8.0f + 36.0f * pedalmath::audioTaper (sustain / 10.0f) + 6.0f * sustain / 10.0f);
+        t = tone / 10.0f;
+        outGain = pedalmath::dB ((volume - 5.0f) * 4.0f) * kCal;
+    }
+    float process (float x) noexcept override
+    {
+        float v = s1Hp.process (inHp.process (x) * g1);
+        v = s1Lp.process (pedalmath::knee (v, 0.5f, 2.5f));                    // stage 1 diodes
+        v = s2Hp.process (v * 18.0f);
+        v = s2Lp.process (pedalmath::knee (v + 0.04f, 0.55f, 3.0f) - pedalmath::knee (0.04f, 0.55f, 3.0f)); // stage 2
+        const float y = toneLp.process (v) * (1.0f - t) * 1.25f + toneHp.process (v) * t;   // tone crossfade
+        return y * outGain;
+    }
+    static inline const float kCal = pedalmath::dB (-8.7f); // volume knob at 5 = bypass loudness (measured)
+private:
+    double sr = 48000;
+    OnePole inHp, s1Hp, s1Lp, s2Hp, s2Lp, toneLp, toneHp;
+    float g1 = 10, t = 0.5f, outGain = 1;
+};
+
+// BOSS DM-2 style analog (bucket-brigade) delay: 20-300 ms, warm, darkening repeats.
+// REPEAT RATE sets the time (turning it while repeats ring makes the pitch sweep, as on the
+// original), ECHO the level of the repeats, INTENSITY the feedback (near the top it runs away
+// into self-oscillation). The bandwidth narrows as the delay gets longer, like a BBD's clock,
+// with a little wow and soft saturation in the loop. The dry signal passes unchanged.
+class PinkEcho : public Pedal
+{
+public:
+    float rate = 5.0f, echo = 4.0f, intensity = 3.0f;
+    void prepare (double fs) override
+    {
+        sr = fs;
+        int size = 1;
+        while (size < (int) (0.34 * fs) + 8) size <<= 1;
+        buf.assign ((size_t) size, 0.0f);
+        mask = size - 1;
+        dcHp.setup (OnePole::Kind::HighPass, fs, 60.0);
+        update(); reset();
+        delaySamples = targetDelay;
+    }
+    void reset() override
+    {
+        std::fill (buf.begin(), buf.end(), 0.0f);
+        lp1.reset(); lp2.reset(); outLp.reset(); dcHp.reset();
+        wPos = 0; wow = 0.0;
+        delaySamples = targetDelay;
+    }
+    void update() override
+    {
+        const double ms = 20.0 + 280.0 * std::pow (rate / 10.0f, 1.3);
+        targetDelay = ms * 0.001 * sr;
+        const double bw = std::clamp (5200.0 * std::pow (20.0 / ms, 0.32), 1800.0, 5200.0);   // BBD clock
+        lp1.setup (OnePole::Kind::LowPass, sr, bw);
+        lp2.setup (OnePole::Kind::LowPass, sr, bw * 1.3);
+        outLp.setup (OnePole::Kind::LowPass, sr, bw * 1.1);
+        wet = 1.1f * std::pow (echo / 10.0f, 1.4f);
+        fb = 1.08f * std::pow (intensity / 10.0f, 0.8f);
+        glide = (float) (1.0 - std::exp (-1.0 / (0.12 * sr)));   // delay time follows the knob smoothly
+        wowInc = 2.0 * kPi * 0.55 / sr;
+    }
+    float process (float x) noexcept override
+    {
+        delaySamples += (targetDelay - delaySamples) * glide;
+        wow += wowInc; if (wow > 2.0 * kPi) wow -= 2.0 * kPi;
+        const double d = std::clamp (delaySamples * (1.0 + 0.0025 * std::sin (wow)), 2.0, (double) mask - 2.0);
+        const double rp = (double) wPos - d;
+        const int i0 = (int) std::floor (rp);
+        const float fr = (float) (rp - i0);
+        const float a = buf[(size_t) (i0 & mask)], b = buf[(size_t) ((i0 + 1) & mask)];
+        const float tap = lp2.process (lp1.process (a + (b - a) * fr));
+        buf[(size_t) wPos] = dcHp.process (std::tanh ((x + tap * fb) * 0.9f) / 0.9f);   // compander / BBD headroom
+        wPos = (wPos + 1) & mask;
+        return x + outLp.process (tap) * wet;
+    }
+private:
+    double sr = 48000, delaySamples = 0, targetDelay = 0, wow = 0, wowInc = 0;
+    std::vector<float> buf;
+    int mask = 0, wPos = 0;
+    OnePole lp1, lp2, outLp, dcHp;
+    float wet = 0.4f, fb = 0.3f, glide = 0.001f;
+};
+
 //==============================================================================
 // The board: up to 4 slots, wired left to right. Each slot holds one pedal type (or is
 // empty), can be switched on/off without clicks (10 ms fade), and crossfades when its
 // pedal type changes.
-namespace PedalType { constexpr int Empty = 0, Comp = 1, Fuzz = 2, OD = 3, Boost = 4, Dist = 5, Fet = 6, Count = 7; }
+namespace PedalType { constexpr int Empty = 0, Comp = 1, Fuzz = 2, OD = 3, Boost = 4, Dist = 5, Fet = 6,
+                      Klon = 7, Muff = 8, Delay = 9, Count = 10; }
 
 class PedalSlot
 {
 public:
     SqueezeComp comp; RoundFuzz fuzz; Green808 od; SilverBoost boost; OrangeOne ds; FetComp fet;
+    GoldHorse klon; BigPi muff; PinkEcho delay;
 
     void prepare (double fs)
     {
@@ -368,6 +519,9 @@ public:
         boost.boost = k[0]; boost.bright = bright;
         ds.level = k[0]; ds.tone = k[1]; ds.dist = k[2];
         fet.input = k[0]; fet.output = k[1]; fet.attack = k[2]; fet.release = k[3]; fet.ratio = ratio;
+        klon.gain = k[0]; klon.treble = k[1]; klon.output = k[2];
+        muff.volume = k[0]; muff.tone = k[1]; muff.sustain = k[2];
+        delay.rate = k[0]; delay.echo = k[1]; delay.intensity = k[2];
         for (auto* p : all()) p->update();
     }
 
@@ -401,11 +555,12 @@ public:
     }
 
 private:
-    std::array<Pedal*, 6> all() { return { &comp, &fuzz, &od, &boost, &ds, &fet }; }
+    std::array<Pedal*, 9> all() { return { &comp, &fuzz, &od, &boost, &ds, &fet, &klon, &muff, &delay }; }
     Pedal* get (int t)
     {
         switch (t) { case PedalType::Comp: return &comp; case PedalType::Fuzz: return &fuzz; case PedalType::OD: return &od;
                      case PedalType::Boost: return &boost; case PedalType::Dist: return &ds; case PedalType::Fet: return &fet;
+                     case PedalType::Klon: return &klon; case PedalType::Muff: return &muff; case PedalType::Delay: return &delay;
                      default: return nullptr; }
     }
     int type = PedalType::Empty, prevType = PedalType::Empty;

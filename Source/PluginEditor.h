@@ -23,6 +23,7 @@ public:
     SegmentedChoice (juce::RangedAudioParameter& p, juce::StringArray items, bool toggle = false);
     // Draw the toggle as a small white rocker with its name beside it (in a knob row).
     void setRocker (juce::String name, juce::Colour ink) { rockerName = std::move (name); rockerInk = ink; repaint(); }
+    juce::String getRockerName() const { return rockerName; }
     void paint (juce::Graphics&) override;
     void mouseDown (const juce::MouseEvent&) override;
     int preferredWidth() const { return toggle ? 64 : items.size() * 104; }
@@ -44,7 +45,14 @@ public:
     ~AmpPanel() override;
     void paint (juce::Graphics&) override;
     void resized() override;
+    // NAM Capture: "LOAD MODEL..." button and the loaded model's name
+    bool isNamPanel() const { return namBtn != nullptr; }
+    std::function<void()> onLoadNam;
+    void setNamText (const juce::String& t) { if (t != namText) { namText = t; repaint(); } }
 private:
+    std::unique_ptr<juce::TextButton> namBtn;
+    juce::String namText;
+    juce::Rectangle<int> namArea;
     struct Knob // one cell of the knob row: a knob, or a stack of small rocker switches
     {
         bool centre = false; // flat at 12 o'clock (arrows under the label)
@@ -62,6 +70,7 @@ private:
     amp::PanelTheme theme;
     std::vector<Knob> knobs;
     std::vector<Switch> switches;
+    std::vector<juce::Rectangle<int>> cells;   // knob-row cells (for printed sections)
     juce::Rectangle<int> face;
     juce::TextButton bypassBtn { "BYPASS" };
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> bypassAtt;
@@ -76,9 +85,15 @@ public:
     void mouseDown (const juce::MouseEvent&) override;
     bool isOn() const { return on; }
     std::function<void()> onChange;
+    // BOSS compact style: the whole lower half is a hinged treadle with a rubber pad.
+    void setTreadle (juce::Colour bodyColour) { treadle = true; treadleColour = bodyColour; repaint(); }
+    // Ibanez TS style: a wide rectangular switch plate.
+    void setPlate() { plate = true; repaint(); }
 private:
     std::unique_ptr<juce::ParameterAttachment> att;
     bool on = false;
+    bool treadle = false, plate = false;
+    juce::Colour treadleColour;
 };
 
 // FET 76 push buttons stacked like the hardware, bound to a choice parameter.
@@ -132,6 +147,16 @@ private:
     std::unique_ptr<VuMeter> meter;                // FET 76
     void timerCallback() override;
     void paintFet (juce::Graphics&);
+    void paintBoss (juce::Graphics&);   // BOSS compact (Orange One, Pink Echo)
+    void paintKlon (juce::Graphics&);
+    void paintMuff (juce::Graphics&);
+    void paintMxr (juce::Graphics&);
+    void paintTs (juce::Graphics&);
+    void paintEp (juce::Graphics&);
+    void paintFuzzFace (juce::Graphics&);
+    bool isBoss() const;
+    float plateY = 0.0f, tsBoxY = 0.0f, mxrLogoY = 0.0f, bossStepY = 0.0f, epNameY = 0.0f;
+    int bossCentreKnob = 0;
     juce::TextButton addBtn { "+  ADD PEDAL" }, leftBtn { "<" }, rightBtn { ">" }, removeBtn { "x" };
     juce::Rectangle<float> shell, led;
     void rebuild();
@@ -231,6 +256,23 @@ private:
     juce::Rectangle<int> refArea;
 };
 
+// MIDI footswitch settings (standalone): learn a CC for each action.
+class MidiSettingsView : public juce::Component, private juce::Timer
+{
+public:
+    explicit MidiSettingsView (MidiControl&);
+    void paint (juce::Graphics&) override;
+    void resized() override;
+private:
+    void timerCallback() override;
+    void refresh();
+    MidiControl& midi;
+    struct Row { juce::Label name, assigned; juce::TextButton learn { "Learn" }, clear { "Clear" }; };
+    std::vector<std::unique_ptr<Row>> rows;
+    juce::ToggleButton toggleMode { "My footswitch alternates 127 / 0 (toggle type)" };
+    juce::Label info, devices, last;
+};
+
 class SkunkEditor : public juce::AudioProcessorEditor, private juce::Timer
 {
 public:
@@ -241,6 +283,14 @@ public:
 private:
     void timerCallback() override;
     void rebuildAmp();
+
+    // The UI is laid out at kBaseW x kBaseH and scaled to the window (drag the corner).
+    static constexpr int kBaseW = 1100, kBaseH = 540;
+    float uiScale() const { return (float) getWidth() / (float) kBaseW; }
+    juce::Rectangle<int> toWindow (juce::Rectangle<int> r) const { return r.toFloat().transformedBy (juce::AffineTransform::scale (uiScale())).getSmallestIntegerContainer(); }
+    juce::Point<int> toBase (juce::Point<float> p) const { return (p / uiScale()).toInt(); }
+    static float loadSavedScale();
+    static void saveScale (float);
 
     SkunkProcessor& proc;
     AmpLookAndFeel lnf;
@@ -253,6 +303,10 @@ private:
     juce::ComboBox ampBox, presetBox, cabBox;
     juce::TextButton stompTab { "STOMP" }, ampTab { "AMP" }, cabTab { "CAB" }, tunerTab { "TUNER" }, irBtn { "Load IR..." };
     juce::TextButton saveBtn { "Save" }, deleteBtn { "Delete" };
+    juce::TextButton midiBtn { "MIDI" };   // standalone only
+    void showMidiSettings();
+    int seenTunerPresses = 0, pageBeforeTuner = 1;
+    void selectPage (int);
     void refreshPresetList();
     void savePresetDialog();
     void deletePresetDialog();
