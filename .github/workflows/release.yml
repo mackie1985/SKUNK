@@ -30,7 +30,7 @@ jobs:
       fail-fast: true
       matrix:
         include:
-          - os: macos-latest
+          - os: macos-15-inte
             pkg: macOS
           - os: windows-latest
             pkg: Windows
