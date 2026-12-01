@@ -60,6 +60,7 @@ jobs:
             lipo -info "$f"
             lipo "$f" -verify_arch arm64 x86_64   # fails the build if either Apple Silicon or Intel is missing
           done
+          
       - name: Package
         shell: bash
         run: |
