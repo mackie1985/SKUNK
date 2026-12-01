@@ -60,7 +60,7 @@ if((SKUNK_AAX OR AAX_SDK_PATH) AND (APPLE OR WIN32))
 endif()
 
 juce_add_plugin(Skunk
-    COMPANY_NAME                  "Skunk Audio"
+    COMPANY_NAME                  "Studio Doreddo"
     COMPANY_COPYRIGHT             "Copyright (C) 2026 mackie1985. AGPLv3."
     COMPANY_WEBSITE               "https://github.com/mackie1985/SKUNK"
     BUNDLE_ID                     "com.skunkaudio.skunk"
