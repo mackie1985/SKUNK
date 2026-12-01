@@ -659,6 +659,14 @@ int main (int argc, char** argv)
         proc->prepareToPlay (44100.0, 16);
         auto starved = render (*proc, input, 16);
         check (proc->isNamPaused(), "a starved audio thread pauses the capture");
+        {   // it must react within a few blocks: some drivers drop the device after a handful of late ones
+            proc->prepareToPlay (44100.0, 16);
+            AudioBuffer<float> b (2, 16); MidiBuffer mb;
+            int blocks = 0;
+            while (! proc->isNamPaused() && blocks < 100) { b.clear(); proc->processBlock (b, mb); ++blocks; }
+            std::printf ("NAM guard tripped after %d late blocks\n", blocks);
+            check (blocks <= 4, "the overload guard reacts within a few late blocks");
+        }
         check (rmsDb (std::vector<float> (starved.end() - 44100, starved.end())) < -100.0, "a paused capture outputs silence");
         if (argc > 3)
         {
