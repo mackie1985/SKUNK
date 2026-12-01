@@ -1730,7 +1730,7 @@ void SlotView::paintFuzzFace (Graphics& g)
     strip.addCentredArc (c.x, c.y, R * 0.86f, R * 0.86f, 0.0f, MathConstants<float>::pi * 0.80f, MathConstants<float>::pi * 1.20f, true);
     g.setColour (Colour (0xffd9dcdf)); g.strokePath (strip, PathStrokeType (R * 0.07f, PathStrokeType::curved, PathStrokeType::butt));
     g.setColour (ink); g.setFont (uiFont (6.5f));
-    g.drawText ("SKUNK AUDIO", Rectangle<float> (c.x - 40.0f, c.y + R * 0.82f, 80.0f, 10.0f), Justification::centred);
+    g.drawText ("STUDIO DOREDDO", Rectangle<float> (c.x - 40.0f, c.y + R * 0.82f, 80.0f, 10.0f), Justification::centred);
     g.restoreState();
 
     drawLed (g, led, foot != nullptr && foot->isOn());
