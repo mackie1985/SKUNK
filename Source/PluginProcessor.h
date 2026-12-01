@@ -156,7 +156,7 @@ private:
     juce::String namName, loadedNamPath;
     std::atomic<bool> namPaused { false };
     double namLoadAvg = 0.0;     // smoothed audio-thread load (time used / time available)
-    int namLoadBlocks = 0;
+    int namLoadBlocks = 0, namLateRun = 0;   // blocks measured / consecutive late blocks
     void resetNamGuard();
     void updateNamGuard (juce::int64 startTicks, int numSamples);
     amp::AmpModel* findAmp (const juce::String& id) const;

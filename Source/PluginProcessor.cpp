@@ -413,6 +413,7 @@ void SkunkProcessor::resetNamGuard()
 {
     namLoadAvg = 0.0;
     namLoadBlocks = 0;
+    namLateRun = 0;
     namPaused.store (false);
    #if SKUNK_WITH_NAM
     if (auto* nam = dynamic_cast<amp::NamModel*> (findAmp ("nam"))) nam->setPaused (false);
@@ -431,12 +432,17 @@ void SkunkProcessor::updateNamGuard (int64 startTicks, int numSamples)
     {
         namLoadAvg = 0.0;
         namLoadBlocks = 0;
+        namLateRun = 0;
         return;
     }
     const double used = Time::highResolutionTicksToSeconds (Time::getHighResolutionTicks() - startTicks);
     const double load = jmin (1.5, used * sr / numSamples + namGuardExtraLoad.load());   // capped: one late block (preemption) is not an overload
+    // Two ways to trip: a few late blocks in a row (some drivers, e.g. Avid HD, drop the device
+    // after only a handful), or a sustained load just under the limit. A single late block (the OS
+    // preempting the audio thread) resets the run and is absorbed by the average.
+    namLateRun = load > 0.95 ? namLateRun + 1 : 0;
     namLoadAvg += 0.1 * (load - namLoadAvg);
-    if (++namLoadBlocks > 32 && namLoadAvg > 0.9)
+    if (namLateRun >= 3 || (++namLoadBlocks > 32 && namLoadAvg > 0.9))
     {
         namPaused.store (true);
         nam->setPaused (true);
