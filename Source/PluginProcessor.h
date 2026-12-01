@@ -95,6 +95,10 @@ public:
     // Picks Line Out when the capture includes a cabinet, the 4x12 when it doesn't.
     juce::String loadNamModel (const juce::File& file, bool chooseCabinet = true);
     juce::String getNamName() const { return namName; }
+    // True when the NAM capture was paused because the audio thread could not keep up
+    // (buffer too small for this CPU). Cleared by a new buffer size / sample rate or a model load.
+    bool isNamPaused() const { return namPaused.load(); }
+    std::atomic<double> namGuardExtraLoad { 0.0 };   // tests only: pretend the audio thread is this much busier
     bool hasNamSupport() const;
 
     // ---- Tuner ----
@@ -150,6 +154,11 @@ private:
     std::atomic<bool> irLoaded { false };
     juce::File irFile;
     juce::String namName, loadedNamPath;
+    std::atomic<bool> namPaused { false };
+    double namLoadAvg = 0.0;     // smoothed audio-thread load (time used / time available)
+    int namLoadBlocks = 0;
+    void resetNamGuard();
+    void updateNamGuard (juce::int64 startTicks, int numSamples);
     amp::AmpModel* findAmp (const juce::String& id) const;
     float irGain = 1.0f;
 

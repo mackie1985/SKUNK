@@ -73,9 +73,15 @@ public:
     // with the previous model before deleting it.
     void setModel (std::unique_ptr<nam::DSP> model, double loudnessDb);
     bool hasModel() const { return active.load() != nullptr; }
+    // Overload guard: while paused the capture is not run (silence), so the host's
+    // audio driver is not starved when the buffer is too small for this CPU.
+    void setPaused (bool shouldPause) { paused.store (shouldPause); }
+    bool isPaused() const { return paused.load(); }
     double modelRate() const { return namRate; }
 
-    static constexpr int kMaxModelBlock = 4096;
+    // Largest block handed to the capture per call. NAM sizes its internal buffers to this and
+    // part of its per-call work scales with it, so keep it small (4096 cost ~10x at 16-sample buffers).
+    static constexpr int kMaxModelBlock = 256;
 
 private:
     void updateTargets();
@@ -87,6 +93,7 @@ private:
 
     std::atomic<nam::DSP*> active { nullptr };
     std::atomic<bool> inUse { false };
+    std::atomic<bool> paused { false };
     std::atomic<float> normGain { 1.0f };
 
     Biquad aaLp1, aaLp2, imLp1, imLp2;             // anti-alias before / anti-image after resampling

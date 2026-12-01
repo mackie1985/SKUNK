@@ -623,6 +623,59 @@ int main (int argc, char** argv)
             std::printf ("NAM at %.0f Hz: rms %.1f dB\n", rate, rmsDb (o));
             check (ok && rmsDb (o) > -40.0, "NAM capture works at other sample rates (resampled)");
         }
+        if (std::getenv ("SKUNK_BENCH") != nullptr) // where does the time go at small buffers?
+        {
+            std::vector<float> clip (input.begin(), input.begin() + 44100 * 3);
+            auto bench = [&] (const char* what, int ampIdx, int cab)
+            {
+                setParam (*proc, "amp", (float) ampIdx); setParam (*proc, "cab", (float) cab);
+                for (int b : { 16, 32, 64, 128 })
+                {
+                    proc->namGuardExtraLoad.store (-10.0);   // never pause while measuring
+                    proc->prepareToPlay (44100.0, b);
+                    const auto t0 = Time::getHighResolutionTicks();
+                    render (*proc, clip, b);
+                    const double secs = Time::highResolutionTicksToSeconds (Time::getHighResolutionTicks() - t0);
+                    std::printf ("BENCH %-22s %4d: %5.1f%% of real time\n", what, b, 100.0 * secs / 3.0);
+                }
+                proc->namGuardExtraLoad.store (0.0);
+            };
+            bench ("NAM + Line Out", namIdx, amp::Cab::LineOut);
+            bench ("NAM + 4x12", namIdx, amp::Cab::Closed4x12);
+            bench ("Lead 22/03 + 4x12", 3, amp::Cab::Closed4x12);
+            setParam (*proc, "amp", (float) namIdx); setParam (*proc, "cab", (float) amp::Cab::LineOut);
+        }
+        // overload guard: tiny buffers on a fast CPU keep running; a starved audio thread pauses the capture
+        for (int tiny : { 16, 32, 64 })
+        {
+            proc->prepareToPlay (44100.0, tiny);
+            const auto t0 = Time::getHighResolutionTicks();
+            auto o = render (*proc, input, tiny);
+            const double secs = Time::highResolutionTicksToSeconds (Time::getHighResolutionTicks() - t0);
+            std::printf ("NAM, %d-sample blocks: %.0f%% of real time, paused %d\n", tiny, 100.0 * secs / ((double) input.size() / 44100.0), (int) proc->isNamPaused());
+            check (! proc->isNamPaused() && rmsDb (o) > -40.0, "the overload guard leaves a capture alone when the CPU keeps up");
+        }
+        proc->namGuardExtraLoad.store (1.2);
+        proc->prepareToPlay (44100.0, 16);
+        auto starved = render (*proc, input, 16);
+        check (proc->isNamPaused(), "a starved audio thread pauses the capture");
+        check (rmsDb (std::vector<float> (starved.end() - 44100, starved.end())) < -100.0, "a paused capture outputs silence");
+        if (argc > 3)
+        {
+            std::unique_ptr<AudioProcessorEditor> ed (proc->createEditor());
+            ed->setVisible (true);
+            snapshot (*ed, cwd.getChildFile (String (argv[3]) + "nampaused.png"));
+        }
+        proc->namGuardExtraLoad.store (0.0);
+        proc->prepareToPlay (fs, bs);
+        check (! proc->isNamPaused(), "a new buffer size resumes the capture");
+        auto resumed = render (*proc, input, bs);
+        check (rmsDb (resumed) > -40.0, "the resumed capture plays again");
+        proc->namGuardExtraLoad.store (1.2);
+        proc->prepareToPlay (fs, 16);
+        render (*proc, input, 16);
+        proc->namGuardExtraLoad.store (0.0);
+        check (proc->loadNamModel (File (String (namPath))).isEmpty() && ! proc->isNamPaused(), "loading a model resumes a paused capture");
         proc->prepareToPlay (fs, bs);
         proc->savePreset ("NAM Test");
         setParam (*proc, "amp", 0.0f);

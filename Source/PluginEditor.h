@@ -49,9 +49,11 @@ public:
     bool isNamPanel() const { return namBtn != nullptr; }
     std::function<void()> onLoadNam;
     void setNamText (const juce::String& t) { if (t != namText) { namText = t; repaint(); } }
+    void setNamPaused (bool b) { if (b != namPaused) { namPaused = b; repaint(); } }
 private:
     std::unique_ptr<juce::TextButton> namBtn;
     juce::String namText;
+    bool namPaused = false;
     juce::Rectangle<int> namArea;
     struct Knob // one cell of the knob row: a knob, or a stack of small rocker switches
     {

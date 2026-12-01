@@ -356,6 +356,7 @@ void SkunkProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     osRate = sampleRate * (1 << osFactorLog2);
     const int osMax = maxChunk << osFactorLog2;
     for (auto& s : slots) s.model->prepare (osRate, osMax);
+    resetNamGuard();   // new buffer size / rate: give the capture another try
     pushPedals();
     board.prepare (osRate);
 
@@ -408,6 +409,43 @@ bool SkunkProcessor::loadImpulseResponse (const File& file)
     return true;
 }
 
+void SkunkProcessor::resetNamGuard()
+{
+    namLoadAvg = 0.0;
+    namLoadBlocks = 0;
+    namPaused.store (false);
+   #if SKUNK_WITH_NAM
+    if (auto* nam = dynamic_cast<amp::NamModel*> (findAmp ("nam"))) nam->setPaused (false);
+   #endif
+}
+
+// Measures how much of each block's time the audio thread uses while a capture runs. If it
+// stays near or above 100% the host's driver is being starved (on some interfaces the driver
+// then drops out entirely), so the capture is paused until the buffer size changes.
+void SkunkProcessor::updateNamGuard (int64 startTicks, int numSamples)
+{
+   #if SKUNK_WITH_NAM
+    auto* nam = dynamic_cast<amp::NamModel*> (slots[(size_t) current].model.get());
+    const double sr = getSampleRate();
+    if (nam == nullptr || ! nam->hasModel() || namPaused.load() || sr <= 0.0 || numSamples <= 0)
+    {
+        namLoadAvg = 0.0;
+        namLoadBlocks = 0;
+        return;
+    }
+    const double used = Time::highResolutionTicksToSeconds (Time::getHighResolutionTicks() - startTicks);
+    const double load = jmin (1.5, used * sr / numSamples + namGuardExtraLoad.load());   // capped: one late block (preemption) is not an overload
+    namLoadAvg += 0.1 * (load - namLoadAvg);
+    if (++namLoadBlocks > 32 && namLoadAvg > 0.9)
+    {
+        namPaused.store (true);
+        nam->setPaused (true);
+    }
+   #else
+    ignoreUnused (startTicks, numSamples);
+   #endif
+}
+
 amp::AmpModel* SkunkProcessor::findAmp (const String& id) const
 {
     for (auto& s : slots) if (String (s.model->id()) == id) return s.model.get();
@@ -448,6 +486,8 @@ String SkunkProcessor::loadNamModel (const File& file, bool chooseCabinet)
                 gear = String (j["metadata"]["gear_type"].get<std::string>());
         }
         namAmp->setModel (std::move (dsp), loudness);
+        namPaused.store (false);   // give it another try (the audio thread resets its own averages)
+        namAmp->setPaused (false);
         namName = file.getFileNameWithoutExtension();
         loadedNamPath = file.getFullPathName();
         apvts.state.setProperty ("namPath", file.getFullPathName(), nullptr);
@@ -484,6 +524,7 @@ void SkunkProcessor::readTunerSamples (float* dest, int n) const
 void SkunkProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&)
 {
     ScopedNoDenormals noDenormals;
+    const auto startTicks = Time::getHighResolutionTicks();
     const int n = buffer.getNumSamples();
     const int nIn = getTotalNumInputChannels(), nOut = getTotalNumOutputChannels();
 
@@ -571,6 +612,7 @@ void SkunkProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&)
     meterOut.store (jmax (peakOut, meterOut.load() * 0.8f));
     if (clippedIn)  clipIn.store (true);
     if (clippedOut) clipOut.store (true);
+    updateNamGuard (startTicks, n);
 }
 
 void SkunkProcessor::processChunk (float* L, float* R, int len)

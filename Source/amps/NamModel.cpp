@@ -114,6 +114,7 @@ void NamModel::setModel (std::unique_ptr<nam::DSP> model, double loudnessDb)
 void NamModel::process (float* s, int n) noexcept
 {
     updateTargets();
+    if (paused.load()) { std::fill (s, s + n, 0.0f); return; }
     inUse.store (true);
     nam::DSP* dsp = active.load();
     if (dsp == nullptr)

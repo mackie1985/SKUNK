@@ -711,6 +711,7 @@ AmpPanel::AmpPanel (SkunkProcessor& p, int ampIndex)
         namBtn->onClick = [this] { if (onLoadNam) onLoadNam(); };
         addAndMakeVisible (*namBtn);
         namText = p.getNamName();
+        namPaused = p.isNamPaused();
     }
 }
 
@@ -823,10 +824,22 @@ void AmpPanel::paint (Graphics& g)
     if (namBtn != nullptr) // loaded capture name
     {
         g.setColour (Colours::black.withAlpha (0.35f)); g.fillRoundedRectangle (namArea.toFloat(), 6.0f);
+        if (namPaused)
+        {
+            g.setColour (Colour (0xffe0483e).withAlpha (0.25f)); g.fillRoundedRectangle (namArea.toFloat(), 6.0f);
+            g.setColour (Colour (0xffff7a70)); g.drawRoundedRectangle (namArea.toFloat().reduced (0.5f), 6.0f, 1.2f);
+            g.setColour (Colour (0xffffd9d6));
+            g.setFont (uiFont (13.0f));
+            g.drawFittedText ("PAUSED to protect your audio driver: the CPU can't keep up at this buffer size. Choose a larger buffer size to resume.",
+                              namArea.reduced (12, 2), Justification::centredLeft, 2);
+        }
+        else
+        {
         g.setColour (namText.isEmpty() ? Colour (theme.faceInk).withAlpha (0.6f) : Colour (theme.faceInk));
         g.setFont (uiFont (15.0f, ! namText.isEmpty()));
         g.drawText (namText.isEmpty() ? String ("No model loaded: click LOAD MODEL and choose a .nam file") : namText,
                     namArea.reduced (12, 0), Justification::centredLeft, true);
+        }
     }
     if (theme.chromeTrim) // thin chrome frame around the control panel
     {
@@ -2639,6 +2652,7 @@ void SkunkEditor::timerCallback()
     }
     if (panel && panel->isNamPanel()) panel->setNamText (proc.getNamName());   // e.g. a preset loaded another capture
     seenStateLoads = proc.stateLoads.load();
+    if (panel && panel->isNamPanel()) panel->setNamPaused (proc.isNamPaused());
     mIn  = proc.meterIn.load();
     mOut = proc.meterOut.load();
     const auto now = Time::getMillisecondCounter();
