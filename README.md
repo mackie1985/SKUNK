@@ -239,6 +239,8 @@ The default (dynamic mic A near the cap edge, close, blend 0) sounds exactly lik
 
 The stomp boxes, tuner, presets and MIDI work as with the built-in amps; a preset remembers which `.nam` file it uses. Models at any sample rate work (most are 48 kHz); SKUNK resamples as needed.
 
+Captures use more CPU than the built-in amps. If the computer can't keep up at the current buffer size, SKUNK pauses the capture (so the audio interface's driver isn't starved) and says so on the panel; choose a larger buffer size to resume.
+
 ## MIDI footswitch (standalone app)
 
 Control the standalone app with a USB MIDI footswitch, for example when playing live. Click **MIDI** at the top of the window to see the assignments; click **Learn** and press a footswitch to change one.
