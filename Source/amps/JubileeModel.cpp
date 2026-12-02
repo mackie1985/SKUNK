@@ -23,6 +23,9 @@ std::vector<ParamSpec> JubileeModel::params() const
 
 void JubileeModel::prepare (double sampleRate, int)
 {
+    pa.prepare (sampleRate); pa.configure ({ -0.55f, 0.02f, 0.6f });
+    spk.prepare (sampleRate);
+    for (auto* g : { &gs1, &gs2 }) g->prepare (sampleRate);
     fs = sampleRate;
     using T = Biquad::Type;
     hp0.setup       (T::HighPass,  fs, 45,   0.7);
@@ -51,6 +54,8 @@ void JubileeModel::prepare (double sampleRate, int)
 
 void JubileeModel::reset()
 {
+    pa.reset(); spk.reset();
+    for (auto* g : { &gs1, &gs2 }) g->reset();
     for (auto* b : { &hp0, &c1, &bright, &midP, &c2, &lp1, &c3, &presence, &resonance })
         b->reset();
     toneStack.reset();
@@ -127,6 +132,7 @@ void JubileeModel::updateBlockFilters (int n)
 void JubileeModel::process (float* s, int numSamples) noexcept
 {
     updateTargets();
+    spk.setCabinet (speakerCab);
     constexpr int sub = 64;
     for (int start = 0; start < numSamples; start += sub)
     {
@@ -135,11 +141,11 @@ void JubileeModel::process (float* s, int numSamples) noexcept
         for (int i = start; i < start + n; ++i)
         {
             float x = hp0.process (s[i]);
-            x = tube (x * d1.next());
+            x = gs1.process (x * d1.next());
             x = c1.process (x);
             x = bright.process (x);
             x = midP.process (x);
-            x = tube (x * d2.next());
+            x = gs2.process (x * d2.next());
             x = c2.process (x);
             x = lp1.process (x);
 
@@ -149,10 +155,11 @@ void JubileeModel::process (float* s, int numSamples) noexcept
             x = c3.process (x);
             x = toneStack.process (x) * 3.0f * master.next();
             x = sag.process (x);
-            x = powerStage (x * pDrv.next());
+            x = pa.process (x * pDrv.next());
             x = presence.process (x);
             x = resonance.process (x);
-            s[i] = x * pOut.next();
+            x = spk.process (x);                                  // the speaker, pushed
+            s[i] = x * pOut.next() * 1.072f;   // +0.6 dB: makes up for the preamp bias shift
         }
     }
 }

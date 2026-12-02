@@ -353,6 +353,7 @@ void SkunkProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     oversampler->initProcessing ((size_t) maxChunk);
     setLatencySamples (roundToInt (oversampler->getLatencyInSamples()));
 
+    hostRate = sampleRate;
     osRate = sampleRate * (1 << osFactorLog2);
     const int osMax = maxChunk << osFactorLog2;
     for (auto& s : slots) s.model->prepare (osRate, osMax);
@@ -379,7 +380,27 @@ void SkunkProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     fadeLen = (int) (0.03 * osRate);
 
     convolution.prepare ({ sampleRate, (uint32) maxChunk, 2 });
-    irGain = amp::Cabinet::referenceEnergy (sampleRate) / 0.125f; // JUCE normalises IR energy to 0.125
+    for (int t = 0; t < (int) cabConv.size(); ++t)
+    {
+        if (cabConv[(size_t) t] == nullptr) cabConv[(size_t) t] = std::make_unique<dsp::Convolution> (dsp::Convolution::NonUniform { 256 });
+        const auto ir = amp::makeCabinetIR (t, sampleRate);
+        if (t == amp::Cab::Closed4x12)
+        {   // loaded IRs are level-matched to the built-in 4x12 (JUCE normalises IR energy to 0.125)
+            double e = 0; for (auto v : ir) e += (double) v * v;
+            irGain = (float) std::sqrt (e) / 0.125f;
+        }
+        AudioBuffer<float> b (1, (int) ir.size());
+        b.copyFrom (0, 0, ir.data(), (int) ir.size());
+        // load before prepare: prepare makes sure it is active from the first block
+        cabConv[(size_t) t]->loadImpulseResponse (std::move (b), sampleRate, dsp::Convolution::Stereo::no,
+                                                  dsp::Convolution::Trim::no, dsp::Convolution::Normalise::no);
+        cabConv[(size_t) t]->prepare ({ sampleRate, (uint32) maxChunk, 2 });
+    }
+    cabScratch.setSize (2, maxChunk);
+    speakerL.prepare (sampleRate); speakerR.prepare (sampleRate);
+    activeCabIR = prevCabIR = -1;
+    cabFadeLeft = 0;
+    cabFadeLen = jmax (1, (int) (0.02 * sampleRate));
 
     bypassMix.reset (sampleRate, 0.02);
     bypassMix.setCurrentAndTargetValue (pBypass->load() > 0.5f ? 1.0f : 0.0f);
@@ -414,6 +435,9 @@ void SkunkProcessor::resetNamGuard()
     namLoadAvg = 0.0;
     namLoadBlocks = 0;
     namLateRun = 0;
+    namPausedSamples = namStableSamples = 0;
+    namRetrySeconds = kNamFirstRetry;
+    namRetried = false;
     namPaused.store (false);
    #if SKUNK_WITH_NAM
     if (auto* nam = dynamic_cast<amp::NamModel*> (findAmp ("nam"))) nam->setPaused (false);
@@ -422,17 +446,35 @@ void SkunkProcessor::resetNamGuard()
 
 // Measures how much of each block's time the audio thread uses while a capture runs. If it
 // stays near or above 100% the host's driver is being starved (on some interfaces the driver
-// then drops out entirely), so the capture is paused until the buffer size changes.
+// then drops out entirely), so the capture is paused. It tries again on its own after 2 s
+// (a momentary stall of the computer is not a reason to stay off); every pause that follows
+// a retry at once doubles the wait, up to 30 s, so a real overload only costs a few blocks
+// now and then. A new buffer size, sample rate or model starts over.
 void SkunkProcessor::updateNamGuard (int64 startTicks, int numSamples)
 {
    #if SKUNK_WITH_NAM
     auto* nam = dynamic_cast<amp::NamModel*> (slots[(size_t) current].model.get());
-    const double sr = getSampleRate();
-    if (nam == nullptr || ! nam->hasModel() || namPaused.load() || sr <= 0.0 || numSamples <= 0)
+    const double sr = hostRate;
+    if (nam == nullptr || ! nam->hasModel() || sr <= 0.0 || numSamples <= 0)
     {
         namLoadAvg = 0.0;
         namLoadBlocks = 0;
         namLateRun = 0;
+        return;
+    }
+    if (namPaused.load())
+    {
+        namLoadAvg = 0.0;
+        namLoadBlocks = 0;
+        namLateRun = 0;
+        namPausedSamples += numSamples;
+        if ((double) namPausedSamples >= namRetrySeconds * sr)
+        {   // try again
+            namPausedSamples = namStableSamples = 0;
+            namRetried = true;
+            namPaused.store (false);
+            nam->setPaused (false);
+        }
         return;
     }
     const double used = Time::highResolutionTicksToSeconds (Time::getHighResolutionTicks() - startTicks);
@@ -444,9 +486,15 @@ void SkunkProcessor::updateNamGuard (int64 startTicks, int numSamples)
     namLoadAvg += 0.1 * (load - namLoadAvg);
     if (namLateRun >= 3 || (++namLoadBlocks > 32 && namLoadAvg > 0.9))
     {
+        // tripped again soon after a retry: wait longer next time; otherwise the short wait
+        namRetrySeconds = namRetried ? jmin (kNamMaxRetry, namRetrySeconds * 2.0) : kNamFirstRetry;
+        namPausedSamples = 0;
         namPaused.store (true);
         nam->setPaused (true);
+        return;
     }
+    namStableSamples += numSamples;
+    if (namRetried && (double) namStableSamples >= kNamStableSeconds * sr) namRetried = false;   // the retry held
    #else
     ignoreUnused (startTicks, numSamples);
    #endif
@@ -640,6 +688,11 @@ void SkunkProcessor::processChunk (float* L, float* R, int len)
         slots[(size_t) current].model->reset();
     }
     auto push = [] (Slot& s) { for (size_t i = 0; i < s.values.size(); ++i) s.model->setParam ((int) i, s.values[i]->load()); };
+    {   // the speaker the amps play into (the loaded IR counts as a 4x12; Line Out = none)
+        const int sel = (int) pCab->load();
+        const int spk = sel == amp::Cab::CustomIR ? amp::Cab::Closed4x12 : sel;
+        for (auto& sl : slots) sl.model->setSpeaker (spk);
+    }
     auto run = [] (Slot& s, float* l, float* r, int num)
     {
         if (s.model->isStereo()) s.model->processStereo (l, r, num);
@@ -700,13 +753,60 @@ void SkunkProcessor::processChunk (float* L, float* R, int len)
                               : (cabSel == amp::Cab::CustomIR ? amp::Cab::Closed4x12 : cabSel); // no IR yet -> 4x12
     cabL.setType (cabType);
     cabR.setType (cabType);
+
+    // The power amp's output follows the speaker's impedance (resonance thump, treble rise).
+    // Not for Line Out (no speaker), DI amps or captures (outputDamping 0).
+    if (cabType != amp::Cab::LineOut)
+    {
+        const float damping = slots[(size_t) current].model->outputDamping();
+        if (speakerL.configure (damping, cabType) && speakerR.configure (damping, cabType))
+            for (int i = 0; i < len; ++i) { L[i] = speakerL.process (L[i]); R[i] = speakerR.process (R[i]); }
+    }
     if (cabType == amp::Cab::LineOut && slots[(size_t) current].fullRig)
     {   // NAM capture: same level as Line Out, without its filter
         FloatVectorOperations::multiply (L, 0.5f, len);
         FloatVectorOperations::multiply (R, 0.5f, len);
     }
+    else if (amp::cabHasIR (cabType))
+    {
+        if (cabType != activeCabIR)
+        {
+            prevCabIR = activeCabIR;
+            activeCabIR = cabType;
+            cabConv[(size_t) activeCabIR]->reset();
+            cabFadeLeft = prevCabIR >= 0 ? cabFadeLen : 0;
+        }
+        if (cabFadeLeft > 0 && prevCabIR >= 0)
+        {   // crossfade from the previous cabinet
+            for (int ch = 0; ch < 2; ++ch) cabScratch.copyFrom (ch, 0, ch == 0 ? L : R, len);
+            dsp::AudioBlock<float> old (cabScratch);
+            auto oldBlock = old.getSubBlock (0, (size_t) len);
+            dsp::ProcessContextReplacing<float> oldCtx (oldBlock);
+            cabConv[(size_t) prevCabIR]->process (oldCtx);
+            dsp::ProcessContextReplacing<float> ctx (block);
+            cabConv[(size_t) activeCabIR]->process (ctx);
+            const float* oL = cabScratch.getReadPointer (0);
+            const float* oR = cabScratch.getReadPointer (1);
+            for (int i = 0; i < len; ++i)
+            {
+                const float t = jlimit (0.0f, 1.0f, 1.0f - (float) (cabFadeLeft - i) / (float) cabFadeLen);
+                L[i] = L[i] * t + oL[i] * (1.0f - t);
+                R[i] = R[i] * t + oR[i] * (1.0f - t);
+            }
+            cabFadeLeft -= len;
+            if (cabFadeLeft <= 0) prevCabIR = -1;
+        }
+        else
+        {
+            dsp::ProcessContextReplacing<float> ctx (block);
+            cabConv[(size_t) activeCabIR]->process (ctx);
+        }
+    }
     else
+    {
+        activeCabIR = prevCabIR = -1;   // coming back to a speaker cab starts it fresh
         for (int i = 0; i < len; ++i) { L[i] = cabL.process (L[i]); R[i] = cabR.process (R[i]); }
+    }
 
     // Mic placement (built-in speaker cabinets only). Skipped entirely at the
     // defaults, so the cabinet sound is exactly as before.

@@ -5,6 +5,8 @@
 // (top end lift), a 12AX7 / 12AU7 drive section (GAIN) and the 6550 power amp (MASTER).
 // Clean and round at low gain, the classic growl when pushed.
 #include "AmpModel.h"
+#include "../dsp/TubeMath.h"
+#include "../dsp/PowerAmp.h"
 #include "../dsp/Filters.h"
 #include "../dsp/Dynamics.h"
 
@@ -23,6 +25,7 @@ public:
     PanelTheme theme() const override;
     int preferredCabinet() const override { return Cab::Bass8x10; }
 
+    float outputDamping() const override { return 5.0f; }   // 6550s with negative feedback
     void prepare (double fs, int maxBlockSize) override;
     void reset() override;
     void setParam (int index, float value) override;
@@ -36,6 +39,9 @@ private:
     bool dirty = true;
     int midFreqIdx = -1;
 
+    GridStage gs1, gs2;   // preamp tubes with grid conduction (bloom / touch)
+    PushPullStage pa;   // output tubes + transformer
+    SpeakerDrive spk;   // the speaker, pushed
     Biquad hpIn, c1, bassSh, trebSh, mid, uloLow, uloMid, uhi, c2, lp2, c3, outHp, outLp;
     Compressor sag;
     Smoother drive, master, bassDb, trebDb, midDb, uloLowDb, uloMidDb, uhiDb;

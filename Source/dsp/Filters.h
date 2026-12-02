@@ -4,6 +4,7 @@
 // (lowpass/highpass Q is in dB, shelves use S = 1) so the plugin matches the
 // browser prototype that was voiced by ear.
 #include <cmath>
+#include <complex>
 
 namespace amp {
 
@@ -25,6 +26,14 @@ public:
     void setGainDb (double gdb) { if (gdb != g) { g = gdb; design(); } }
 
     void reset() { z1 = z2 = 0.0; }
+
+    // |H| at a frequency (for level matching).
+    double magnitudeAt (double hz) const
+    {
+        const double w = 2.0 * 3.14159265358979323846 * hz / sampleRate;
+        const std::complex<double> z1i = std::polar (1.0, -w), z2i = std::polar (1.0, -2.0 * w);
+        return std::abs ((b0 + b1 * z1i + b2 * z2i) / (1.0 + a1 * z1i + a2 * z2i));
+    }
 
     inline float process (float xin) noexcept
     {

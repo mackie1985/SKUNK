@@ -39,6 +39,10 @@ PanelTheme Dual100Model::theme() const
 
 void Dual100Model::prepare (double sampleRate, int)
 {
+    pa.prepare (sampleRate); pa.configure ({ -0.6f, 0.02f, 0.6f });
+    spk.prepare (sampleRate);
+    for (auto* g : { &gs1, &gs2, &gs3 }) g->prepare (sampleRate);
+    for (auto* g : { &cs1 }) g->prepare (sampleRate);
     fs = sampleRate;
     using T = Biquad::Type;
     hpIn.setup      (T::HighPass,  fs, 30,   0.0);
@@ -69,6 +73,9 @@ void Dual100Model::prepare (double sampleRate, int)
 
 void Dual100Model::reset()
 {
+    pa.reset(); spk.reset();
+    for (auto* g : { &gs1, &gs2, &gs3 }) g->reset();
+    for (auto* g : { &cs1 }) g->reset();
     for (auto* b : { &hpIn, &c1, &bright, &v2Shelf, &c2, &c3, &lp3, &c4, &lp4, &c5, &scoop, &presence, &resonance, &fizz }) b->reset();
     stack.reset();
     sag.reset();
@@ -120,6 +127,7 @@ void Dual100Model::updateTargets()
 void Dual100Model::process (float* s, int numSamples) noexcept
 {
     updateTargets();
+    spk.setCabinet (speakerCab);
     constexpr int sub = 64;
     for (int start = 0; start < numSamples; start += sub)
     {
@@ -133,17 +141,17 @@ void Dual100Model::process (float* s, int numSamples) noexcept
         for (int i = start; i < start + n; ++i)
         {
             float x = hpIn.process (s[i]);
-            x = tube (x * 2.8184f);                               // V1a, +9 dB
+            x = gs1.process (x * 2.8184f);                               // V1a, +9 dB
             x = c1.process (x);
             x = bright.process (x) * preGain.next();              // GAIN pot
-            x = tube (v2Shelf.process (x) * 2.5119f);             // V1b, +8 dB
+            x = gs2.process (v2Shelf.process (x) * 2.5119f);             // V1b, +8 dB
             x = c2.process (x);
 
-            float y = coldClip (x * 3.9811f);                     // V2a cold clipper, +12 dB
+            float y = cs1.process (x * 3.9811f);                     // V2a cold clipper, +12 dB
             x = lp3.process (c3.process (y));
 
             const float w4 = s4Wet.next();                        // V2b (modern)
-            float z = tube (x * 3.1623f);                         // +10 dB
+            float z = gs3.process (x * 3.1623f);                         // +10 dB
             z = lp4.process (c4.process (z));
             x = z * w4 + x * (1.0f - w4);
 
@@ -151,11 +159,12 @@ void Dual100Model::process (float* s, int numSamples) noexcept
             x = stack.process (x) * 3.2f * master.next();
             x = scoop.process (c5.process (x));
             x = sag.process (x);
-            x = powerStage (x * 1.25f);                           // 4 x 6L6
+            x = pa.process (x * 1.25f);                           // 4 x 6L6
             x = presence.process (x);
             x = resonance.process (x);
             x = fizz.process (x);
-            s[i] = x * 0.5f * outTrim.next();
+            x = spk.process (x);                                  // the speaker, pushed
+            s[i] = x * 0.533f * outTrim.next();   // +0.55 dB: makes up for the preamp bias shift
         }
     }
 }

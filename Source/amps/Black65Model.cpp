@@ -38,6 +38,9 @@ PanelTheme Black65Model::theme() const
 
 void Black65Model::prepare (double sampleRate, int)
 {
+    pa.prepare (sampleRate); pa.configure ({ -0.55f, 0.03f, 1.0f });
+    spk.prepare (sampleRate);
+    for (auto* g : { &gs1, &gs2 }) g->prepare (sampleRate);
     fs = sampleRate;
     using T = Biquad::Type;
     hpIn.setup   (T::HighPass, fs, 20,    0.0);
@@ -62,6 +65,8 @@ void Black65Model::prepare (double sampleRate, int)
 
 void Black65Model::reset()
 {
+    pa.reset(); spk.reset();
+    for (auto* g : { &gs1, &gs2 }) g->reset();
     for (auto* b : { &hpIn, &c1, &c2, &miller, &c3, &nfb }) b->reset();
     stack.reset();
     spring.reset();
@@ -91,6 +96,7 @@ void Black65Model::updateTargets()
 void Black65Model::process (float* s, int numSamples) noexcept
 {
     updateTargets();
+    spk.setCabinet (speakerCab);
     constexpr int sub = 64;
     for (int start = 0; start < numSamples; start += sub)
     {
@@ -99,10 +105,10 @@ void Black65Model::process (float* s, int numSamples) noexcept
         for (int i = start; i < start + n; ++i)
         {
             float x = hpIn.process (s[i]);
-            x = tube (x * 1.6f);                        // V1: clean with most guitars
+            x = gs1.process (x * 1.6f);                        // V1: clean with most guitars
             x = c1.process (x);
             x = stack.process (x) * 3.2f * vol.next();  // stack before VOLUME (Fender layout)
-            x = tube (x * 3.2f);                        // V2: breaks up when VOLUME is high
+            x = gs2.process (x * 3.2f);                        // V2: breaks up when VOLUME is high
             x = c2.process (x);
             x = miller.process (x);
 
@@ -112,8 +118,9 @@ void Black65Model::process (float* s, int numSamples) noexcept
             x *= trem.gain();                           // tremolo
             x = c3.process (x);
             x = sag.process (x);
-            x = powerStage (x * 1.5f);                  // two 6V6s
+            x = pa.process (x * 1.5f);                  // two 6V6s
             x = nfb.process (x);
+            x = spk.process (x);                                  // the speaker, pushed
             s[i] = x * 0.42f;
         }
     }

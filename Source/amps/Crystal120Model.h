@@ -80,6 +80,7 @@ public:
     std::string description() const override { return "Solid-state 2x60W stereo combo: crystal clean, stereo chorus, spring reverb"; }
     std::vector<ParamSpec> params() const override;
     PanelTheme theme() const override;
+    float outputDamping() const override { return 40.0f; }   // solid-state power amp
     int preferredCabinet() const override { return Cab::Open2x12Clean; }
     bool isStereo() const override { return true; }
 

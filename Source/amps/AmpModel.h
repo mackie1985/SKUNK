@@ -115,6 +115,15 @@ public:
     virtual PanelTheme theme() const { return {}; }
     // Cabinet (index into cabinetNames()) selected when the user picks this amp.
     virtual int preferredCabinet() const { return Cab::Closed4x12; }
+    // How stiffly the power amp holds its output against the speaker's impedance swings:
+    // nominal load / output impedance. Low = little or no negative feedback (the speaker's
+    // resonance and treble rise come through), high = solid state. 0 = no power amp (DI,
+    // captures): the speaker interaction is skipped.
+    virtual float outputDamping() const { return 0.0f; }
+
+    // The speaker the amp is playing into (Cab::...), set by the processor every block; amps
+    // with a SpeakerDrive use it to push that speaker type (Line Out = no speaker).
+    void setSpeaker (int cab) noexcept { speakerCab = cab; }
 
     // fs is the *oversampled* rate the model runs at.
     virtual void prepare (double fs, int maxBlockSize) = 0;
@@ -135,6 +144,9 @@ public:
         process (left, numSamples);
         for (int i = 0; i < numSamples; ++i) right[i] = left[i];
     }
+
+protected:
+    int speakerCab = Cab::Closed4x12;
 };
 
 using AmpFactory = std::unique_ptr<AmpModel> (*)();

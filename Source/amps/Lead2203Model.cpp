@@ -33,6 +33,10 @@ PanelTheme Lead2203Model::theme() const
 
 void Lead2203Model::prepare (double sampleRate, int)
 {
+    pa.prepare (sampleRate); pa.configure ({ -0.55f, 0.02f, 0.6f });
+    spk.prepare (sampleRate);
+    for (auto* g : { &gs1, &gs2 }) g->prepare (sampleRate);
+    for (auto* g : { &cs1 }) g->prepare (sampleRate);
     fs = sampleRate;
     using T = Biquad::Type;
     hpIn.setup      (T::HighPass,  fs, 30,   0.0);
@@ -60,6 +64,9 @@ void Lead2203Model::prepare (double sampleRate, int)
 
 void Lead2203Model::reset()
 {
+    pa.reset(); spk.reset();
+    for (auto* g : { &gs1, &gs2 }) g->reset();
+    for (auto* g : { &cs1 }) g->reset();
     for (auto* b : { &hpIn, &v1Shelf, &c1, &bright, &v2Shelf, &c2, &c3hp, &miller, &c4, &presence, &resonance })
         b->reset();
     stack.reset();
@@ -94,6 +101,7 @@ void Lead2203Model::updateTargets()
 void Lead2203Model::process (float* s, int numSamples) noexcept
 {
     updateTargets();
+    spk.setCabinet (speakerCab);
     constexpr int sub = 64;
     for (int start = 0; start < numSamples; start += sub)
     {
@@ -105,22 +113,23 @@ void Lead2203Model::process (float* s, int numSamples) noexcept
         for (int i = start; i < start + n; ++i)
         {
             float x = hpIn.process (s[i]) * inGain.next();
-            x = tube (v1Shelf.process (x) * 2.8184f);      // V1a
+            x = gs1.process (v1Shelf.process (x) * 2.8184f);      // V1a
             x = c1.process (x);
             x = bright.process (x) * preGain.next();               // PRE-AMP pot
-            x = tube (v2Shelf.process (x) * 1.9953f);      // V1b
+            x = gs2.process (v2Shelf.process (x) * 1.9953f);      // V1b
             x = c2.process (x);
-            x = coldClip (x * 3.1623f);                   // V2a cold clipper
+            x = cs1.process (x * 3.1623f);                   // V2a cold clipper
             x = c3hp.process (x);
             x = miller.process (x);
             x = std::tanh (x * 1.1f) / 1.1f;                       // cathode follower
             x = stack.process (x) * 3.0f * master.next();
             x = c4.process (x);
             x = sag.process (x);
-            x = powerStage (x * 1.3f);
+            x = pa.process (x * 1.3f);
             x = presence.process (x);
             x = resonance.process (x);
-            s[i] = x * 0.5f;
+            x = spk.process (x);                                  // the speaker, pushed
+            s[i] = x * 0.542f;   // +0.7 dB: makes up for the preamp bias shift (grid conduction)
         }
     }
 }

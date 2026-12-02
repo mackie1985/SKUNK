@@ -1,5 +1,7 @@
 #pragma once
-// Speaker cabinet stage, shared by every amp model.
+// Speaker cabinet voicings (EQ bands), shared by every amp model. The built-in speaker cabinets
+// are played as impulse responses built on these voicings (see CabinetIR.h); Line Out uses the
+// bands directly.
 // Add new cabinet voicings to cabinetNames() and Cabinet::configure().
 // Cab::CustomIR is a pass-through; the plugin applies the loaded IR.
 #include "Filters.h"
@@ -33,16 +35,6 @@ public:
     void setType (int t)
     {
         if (t != type) { type = t; configure(); }
-    }
-
-    // Energy of the built-in 4x12 impulse response at the current rate
-    // (used to level-match loaded IRs).
-    static float referenceEnergy (double fs)
-    {
-        Cabinet c; c.prepare (fs); c.setType (Cab::Closed4x12);
-        double e = 0;
-        for (int i = 0; i < (int) fs; ++i) { const float y = c.process (i == 0 ? 1.0f : 0.0f); e += (double) y * y; }
-        return (float) std::sqrt (e);
     }
 
     inline float process (float x) noexcept

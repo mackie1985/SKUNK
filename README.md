@@ -9,7 +9,7 @@ SKUNK is a free, open-source guitar amp simulator. It runs as a VST3 or AU plugi
 
 **Download:** [⬇ macOS (.pkg)](https://github.com/mackie1985/SKUNK/releases/latest/download/SKUNK-macOS.pkg) · [⬇ Windows (Setup.exe)](https://github.com/mackie1985/SKUNK/releases/latest/download/SKUNK-Windows-Setup.exe) · [⬇ Linux (.tar.gz)](https://github.com/mackie1985/SKUNK/releases/latest/download/SKUNK-Linux.tar.gz) · [All releases](https://github.com/mackie1985/SKUNK/releases) · [Code signing policy](CODE_SIGNING_POLICY.md)
 
-[Install](#install) · [Support SKUNK](#support-skunk) · [Discussions](https://github.com/mackie1985/SKUNK/discussions) · [Report a bug](https://github.com/mackie1985/SKUNK/issues/new/choose) · [Contributing](CONTRIBUTING.md) · [𝕏 @SKUNKAUDIO](https://x.com/SKUNKAUDIO)
+[Install](#install) · [Support SKUNK](#support-skunk) · [Discussions](https://github.com/mackie1985/SKUNK/discussions) · [Report a bug](https://github.com/mackie1985/SKUNK/issues/new/choose) · [Contributing](CONTRIBUTING.md) · [𝕏 @StudioDoreddo](https://x.com/StudioDoreddo)
 
 ![SKUNK with the Lead 22/03 amp](docs/lead2203.png)
 
@@ -39,8 +39,8 @@ You can swap amp models in and out. It currently has ten built-in models: eight 
 - **Dual 100:** four cascaded gain stages into a post-gain tone stack and four 6L6s. Modern adds a gain stage, looser lows, scooped mids and more top end; the tube rectifier adds sag and bloom, the diode rectifier is tight and immediate
 - **Bass 300:** clean, round low end that growls when you turn up the Gain; six 6550s, active bass and treble, a midrange control with a 5-way frequency selector, Ultra Lo (deep lows up, mids scooped) and Ultra Hi (top end lift). It picks the **8x10 Bass** cabinet, and the tuner reads down to a 5-string's low B
 - **Rack DI:** a tube-amp emulation with its own speaker voicing, so it goes "direct to the desk" and picks **Line Out** (no cabinet). Drive sets the gain and grit, Presence the attack and upper harmonics, Blend mixes in the clean DI (at 0 only the clean signal and the EQ remain), and the active Bass (80 Hz), Mid (1 kHz) and Treble (3.2 kHz) cut or boost ±12 dB, flat at 12 o'clock
-- **Tube amps:** passive TMB tone stack calculated from each amp's real component values, EL34 power amp with supply sag
-- **Cabinet:** built-in 1x12 open back, 2x12 alnico, 2x12 clean (for Crystal 120), 4x12 closed back and 8x10 bass voicings, with **mic placement** on the CAB page (two mics, dynamic / ribbon / condenser, position on the speaker, distance and blend) (each amp selects its natural cab when you pick it), a line-out setting, or **your own impulse response** (WAV / AIFF / FLAC). IRs are level-matched to the built-in cab, and the file location is saved with your session.
+- **Tube amps:** passive TMB tone stack calculated from each amp's real component values, EL34 power amp with supply sag. Preamp tubes model grid conduction, so a hard pick briefly pushes the stage colder and it blooms back (the touch response of a real amp), and the power amp's output follows the speaker's impedance: amps with little or no negative feedback (Chime 30 most of all) get the cone-resonance thump and the treble lift of a real speaker, solid-state ones stay flat. The power amp is a push-pull pair (class A on the Chime 30, class AB elsewhere, with a little mismatch between the tubes) into an output transformer whose core saturates on big low notes, and the speaker itself compresses, its lows run out of excursion and its upper mids get gritty when the amp really pushes it (vintage low-wattage speakers first)
+- **Cabinet:** built-in 1x12 open back, 2x12 alnico, 2x12 clean (for Crystal 120), 4x12 closed back and 8x10 bass cabinets, played as impulse responses SKUNK builds itself (each speaker type's cone break-up, the back-panel or wall reflection, neighbouring cones), with **mic placement** on the CAB page (two mics, dynamic / ribbon / condenser, position on the speaker, distance and blend) (each amp selects its natural cab when you pick it), a line-out setting, or **your own impulse response** (WAV / AIFF / FLAC). IRs are level-matched to the built-in cab, and the file location is saved with your session.
 - **Tuner page:** switch between AMP and TUNER at the top right. Chromatic, accurate to about 1 cent (drop tunings included), A4 = 420–460 Hz, optional output mute while tuning
 - **Resizable window:** drag the bottom-right corner to make the whole UI bigger or smaller (60–200%). SKUNK remembers the size, and starts smaller if the window wouldn't fit the screen
 - **Bypass:** sends your untouched input to the output (latency-aligned, click-free). DAWs use it as the plugin's own bypass switch
@@ -239,7 +239,7 @@ The default (dynamic mic A near the cap edge, close, blend 0) sounds exactly lik
 
 The stomp boxes, tuner, presets and MIDI work as with the built-in amps; a preset remembers which `.nam` file it uses. Models at any sample rate work (most are 48 kHz); SKUNK resamples as needed.
 
-Captures use more CPU than the built-in amps. If the computer can't keep up at the current buffer size, SKUNK pauses the capture (so the audio interface's driver isn't starved) and says so on the panel; choose a larger buffer size to resume.
+Captures use more CPU than the built-in amps. If the computer can't keep up at the current buffer size, SKUNK pauses the capture (so the audio interface's driver isn't starved), says so on the panel and tries again after a moment; a larger buffer size fixes it for good.
 
 ## MIDI footswitch (standalone app)
 
@@ -313,7 +313,7 @@ tests/
 ```
 
 Signal chain:
-`input (summed to mono) → input gain → noise gate → 4x upsample → amp model → downsample → cabinet or IR (per side) → output gain → stereo-linked limiter → L/R`
+`input (summed to mono) → input gain → noise gate → 4x upsample → amp model → downsample → speaker load → cabinet or IR (per side) → output gain → stereo-linked limiter → L/R`
 (mono amps feed the same signal to both sides; Crystal 120 produces a real stereo pair)
 (the tuner listens to the raw input)
 
@@ -346,7 +346,7 @@ private:
 2. Add it to the list in `AmpRegistry.cpp`. The list order is the menu order, and saved presets store the amp by its position, so the safe choice is to append. To insert it elsewhere, bump `kStateLayout` and add a migration in `SkunkProcessor::applyStateXml` (as was done once for the pre-release re-sort).
 3. Add the `.cpp` file to `AMP_SOURCES` in `CMakeLists.txt`.
 
-The amp selector, control panel, host automation and panel colours (`theme()`) are created automatically. Pick the knob family with `theme().knob` (`amp::KnobStyle`). Shared tube curves are in `dsp/TubeMath.h`, and the tone stack (with component values per amp) is in `dsp/ToneStack.h`. Cabinet voicings live in `dsp/Cabinet.h`.
+The amp selector, control panel, host automation and panel colours (`theme()`) are created automatically. Pick the knob family with `theme().knob` (`amp::KnobStyle`). Shared tube curves are in `dsp/TubeMath.h`, and the tone stack (with component values per amp) is in `dsp/ToneStack.h`. Cabinet voicings live in `dsp/Cabinet.h` (the impulse responses built from them in `dsp/CabinetIR.h`); give a new amp its power-amp stiffness with `outputDamping()` (see `dsp/SpeakerLoad.h`), and use `PushPullStage` / `SpeakerDrive` from `dsp/PowerAmp.h` for its power amp and speaker.
 
 Once SKUNK is released, only add parameters. Don't rename or remove existing parameter IDs, or saved DAW sessions will break.
 

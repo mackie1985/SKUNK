@@ -10,11 +10,6 @@ static constexpr ToneStackParts kStackTopBoost { 1e6, 1e6, 10e3, 100e3, 50e-12, 
 
 // Cathode-biased class A EL84s without feedback: soft knee, a touch
 // asymmetric (even harmonics), compresses early.
-static inline float el84 (float x)
-{
-    x = clampR (x, 5.0f);
-    return x >= 0.0f ? std::tanh (x * 1.05f) : std::tanh (x * 0.92f) * 0.94f;
-}
 
 std::vector<ParamSpec> Chime30Model::params() const
 {
@@ -44,6 +39,9 @@ PanelTheme Chime30Model::theme() const
 
 void Chime30Model::prepare (double sampleRate, int)
 {
+    pa.prepare (sampleRate); pa.configure ({ -0.2f, 0.04f, 0.9f });
+    spk.prepare (sampleRate);
+    for (auto* g : { &gs1, &gs2, &gs3 }) g->prepare (sampleRate);
     fs = sampleRate;
     using T = Biquad::Type;
     hpIn.setup  (T::HighPass, fs, 25,   0.0);
@@ -68,6 +66,8 @@ void Chime30Model::prepare (double sampleRate, int)
 
 void Chime30Model::reset()
 {
+    pa.reset(); spk.reset();
+    for (auto* g : { &gs1, &gs2, &gs3 }) g->reset();
     for (auto* b : { &hpIn, &c1, &tbC, &nDark, &c2, &cut, &c3, &body }) b->reset();
     stack.reset();
     sag.reset();
@@ -99,6 +99,7 @@ void Chime30Model::updateTargets()
 void Chime30Model::process (float* s, int numSamples) noexcept
 {
     updateTargets();
+    spk.setCabinet (speakerCab);
     constexpr int sub = 64;
     for (int start = 0; start < numSamples; start += sub)
     {
@@ -108,11 +109,11 @@ void Chime30Model::process (float* s, int numSamples) noexcept
         for (int i = start; i < start + n; ++i)
         {
             float x = hpIn.process (s[i]);
-            x = tube (x * 1.4f);                               // V1
+            x = gs1.process (x * 1.4f);                               // V1
             x = c1.process (x);
 
             // Top Boost: extra ECC83 stage + cathode follower + treble/bass stack
-            float t = tube (x * 1.8f);
+            float t = gs2.process (x * 1.8f);
             t = tbC.process (t);
             t = std::tanh (t * 1.1f) / 1.1f;
             t = stack.process (t) * 3.4f;
@@ -120,14 +121,15 @@ void Chime30Model::process (float* s, int numSamples) noexcept
             const float nr = nDark.process (x) * 1.15f;
 
             x = (t * tbMix.next() + nr * nMix.next()) * vol.next();
-            x = tube (x * 3.5f);                               // second stage / PI drive
+            x = gs3.process (x * 3.5f);                               // second stage / PI drive
             x = c2.process (x);
             x = cut.process (x);                               // CUT
             x = c3.process (x);
             x = sag.process (x);
-            x = el84 (x * 1.8f);                               // 4 x EL84, class A, no NFB
+            x = pa.process (x * 1.8f);                               // 4 x EL84, class A, no NFB
             x = body.process (x);
-            s[i] = x * 0.42f;
+            x = spk.process (x);                                  // the speaker, pushed
+            s[i] = x * 0.513f;   // +1.75 dB: makes up for the preamp bias shift and the speaker compression
         }
     }
 }

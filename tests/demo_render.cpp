@@ -3,7 +3,10 @@
 // spec.txt: one setting per line: "<name> <paramId>=<value> ..." (amp and cab are parameters too;
 // nam=/path/to/model.nam loads a NAM capture).
 // Writes <outPrefix><name>_L.f32, _R.f32 and <outPrefix><name>.png.
+#include <cstdlib>
 #include "../Source/PluginProcessor.h"
+#include "../Source/dsp/TubeMath.h"
+#include "../Source/dsp/PowerAmp.h"
 #include "../Source/PluginEditor.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -18,6 +21,14 @@ int main (int argc, char** argv)
     std::vector<float> input (mb.getSize() / sizeof (float));
     std::memcpy (input.data(), mb.getData(), input.size() * sizeof (float));
     const double fs = 48000; const int bs = 512;
+    if (std::getenv ("SKUNK_NO_BIAS_SHIFT") != nullptr) amp::biasShiftEnabled = false;   // before/after demos
+    if (std::getenv ("SKUNK_LEGACY_SOUND") != nullptr)   // v1.4 sound: no bias shift, EQ-band cabinets, no speaker load
+    {
+        amp::biasShiftEnabled = false; amp::legacyCabinets = true; amp::speakerLoadEnabled = false;
+        amp::pushPullEnabled = false; amp::speakerDriveEnabled = false;
+    }
+    if (std::getenv ("SKUNK_NO_PUSH_PULL") != nullptr) amp::pushPullEnabled = false;
+    if (std::getenv ("SKUNK_NO_SPEAKER_DRIVE") != nullptr) amp::speakerDriveEnabled = false;
 
     SkunkProcessor::getDataFolder().getChildFile ("LastPreset.txt").deleteFile();
     StringArray lines; lines.addLines (cwd.getChildFile (argv[1]).loadFileAsString());

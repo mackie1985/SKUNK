@@ -4,6 +4,8 @@
 // cathode, tight bass) -> V2a cold clipper (10k unbypassed) -> cathode follower
 // -> TMB tone stack -> MASTER -> EL34 power amp.
 #include "AmpModel.h"
+#include "../dsp/TubeMath.h"
+#include "../dsp/PowerAmp.h"
 #include "../dsp/Filters.h"
 #include "../dsp/Dynamics.h"
 #include "../dsp/ToneStack.h"
@@ -21,6 +23,7 @@ public:
     std::vector<ParamSpec> params() const override;
     PanelTheme theme() const override;
 
+    float outputDamping() const override { return 4.0f; }   // EL34s with negative feedback
     void prepare (double fs, int maxBlockSize) override;
     void reset() override;
     void setParam (int index, float value) override;
@@ -33,6 +36,10 @@ private:
     float p[NumParams] {};
     bool dirty = true;
 
+    HotGridStage gs1, gs2;   // preamp tubes with grid conduction (bloom / touch)
+    ColdStage cs1;
+    PushPullStage pa;   // output tubes + transformer
+    SpeakerDrive spk;   // the speaker, pushed
     Biquad hpIn, v1Shelf, c1, bright, v2Shelf, c2, c3hp, miller, c4, presence, resonance;
     ToneStack stack;
     Compressor sag;

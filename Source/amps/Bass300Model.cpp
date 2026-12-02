@@ -37,6 +37,9 @@ PanelTheme Bass300Model::theme() const
 
 void Bass300Model::prepare (double sampleRate, int)
 {
+    pa.prepare (sampleRate); pa.configure ({ -0.6f, 0.01f, 0.4f });
+    spk.prepare (sampleRate);
+    for (auto* g : { &gs1, &gs2 }) g->prepare (sampleRate);
     fs = sampleRate;
     using T = Biquad::Type;
     hpIn.setup   (T::HighPass,  fs, 18,    -3.0);
@@ -66,6 +69,8 @@ void Bass300Model::prepare (double sampleRate, int)
 
 void Bass300Model::reset()
 {
+    pa.reset(); spk.reset();
+    for (auto* g : { &gs1, &gs2 }) g->reset();
     for (auto* b : { &hpIn, &c1, &bassSh, &trebSh, &mid, &uloLow, &uloMid, &uhi, &c2, &lp2, &c3, &outHp, &outLp }) b->reset();
     sag.reset();
     dirty = true;
@@ -101,6 +106,7 @@ void Bass300Model::updateTargets()
 void Bass300Model::process (float* s, int numSamples) noexcept
 {
     updateTargets();
+    spk.setCabinet (speakerCab);
     constexpr int sub = 64;
     for (int start = 0; start < numSamples; start += sub)
     {
@@ -114,18 +120,19 @@ void Bass300Model::process (float* s, int numSamples) noexcept
         for (int i = start; i < start + n; ++i)
         {
             float x = hpIn.process (s[i]);
-            x = tube (x * 1.7783f) ;                              // V1 12AX7, +5 dB (clean on a DI)
+            x = gs1.process (x * 1.7783f);                              // V1 12AX7, +5 dB (clean on a DI)
             x = c1.process (x);
             x = uhi.process (uloMid.process (uloLow.process (x)));
             x = mid.process (trebSh.process (bassSh.process (x)));
             x = x * drive.next();                                 // GAIN
-            x = tube (x * 2.2387f);                               // V2 12AX7, +7 dB
+            x = gs2.process (x * 2.2387f);                               // V2 12AX7, +7 dB
             x = lp2.process (c2.process (x));
             x = std::tanh (x * 0.9f) / 0.9f;                      // 12AU7 driver
             x = c3.process (x) * 2.6f * master.next();
             x = sag.process (x);
-            x = powerStage (x * 1.1f);                            // 6 x 6550
+            x = pa.process (x * 1.1f);                            // 6 x 6550
             x = outLp.process (outHp.process (x));
+            x = spk.process (x);                                  // the speaker, pushed
             s[i] = x * 1.15f;                                    // level-matched to the guitar amps (measured)
         }
     }

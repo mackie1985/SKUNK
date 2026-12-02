@@ -5,6 +5,8 @@
 // stage and a cathode-follower driven treble/bass stack; CUT is a high-cut in
 // the phase inverter.
 #include "AmpModel.h"
+#include "../dsp/TubeMath.h"
+#include "../dsp/PowerAmp.h"
 #include "../dsp/Filters.h"
 #include "../dsp/Dynamics.h"
 #include "../dsp/ToneStack.h"
@@ -24,6 +26,7 @@ public:
     PanelTheme theme() const override;
     int preferredCabinet() const override { return Cab::Open2x12; } // 2x12 alnico
 
+    float outputDamping() const override { return 1.2f; }   // EL84 class A, no negative feedback
     void prepare (double fs, int maxBlockSize) override;
     void reset() override;
     void setParam (int index, float value) override;
@@ -36,6 +39,9 @@ private:
     float p[NumParams] {};
     bool dirty = true;
 
+    GridStage gs1, gs2, gs3;   // preamp tubes with grid conduction (bloom / touch)
+    PushPullStage pa;   // output tubes + transformer
+    SpeakerDrive spk;   // the speaker, pushed
     Biquad hpIn, c1, tbC, nDark, c2, cut, c3, body;
     ToneStack stack;
     Compressor sag;

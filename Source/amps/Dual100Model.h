@@ -5,6 +5,8 @@
 // (MODERN: more gain, looser lows, scooped mids, more top sizzle). The RECTIFIER switch
 // picks silicon diodes (tight, punchy) or a tube rectifier (sag, bloom, softer attack).
 #include "AmpModel.h"
+#include "../dsp/TubeMath.h"
+#include "../dsp/PowerAmp.h"
 #include "../dsp/Filters.h"
 #include "../dsp/Dynamics.h"
 #include "../dsp/ToneStack.h"
@@ -24,6 +26,7 @@ public:
     PanelTheme theme() const override;
     int preferredCabinet() const override { return Cab::Closed4x12; }
 
+    float outputDamping() const override { return 3.0f; }   // 6L6s, modest feedback
     void prepare (double fs, int maxBlockSize) override;
     void reset() override;
     void setParam (int index, float value) override;
@@ -37,6 +40,10 @@ private:
     bool dirty = true;
     int sagMode = -1;
 
+    HotGridStage gs1, gs2, gs3;   // preamp tubes with grid conduction (bloom / touch)
+    ColdStage cs1;
+    PushPullStage pa;   // output tubes + transformer
+    SpeakerDrive spk;   // the speaker, pushed
     Biquad hpIn, c1, bright, v2Shelf, c2, c3, lp3, c4, lp4, c5, scoop, presence, resonance, fizz;
     ToneStack stack;
     Compressor sag;

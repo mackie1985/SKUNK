@@ -6,6 +6,8 @@
 // The tone stack sits before the volume pot, so the amp stays clean and
 // sparkly at low volume and breaks up in the power stage when turned up.
 #include "AmpModel.h"
+#include "../dsp/TubeMath.h"
+#include "../dsp/PowerAmp.h"
 #include "../dsp/Filters.h"
 #include "../dsp/Dynamics.h"
 #include "../dsp/ToneStack.h"
@@ -25,6 +27,7 @@ public:
     PanelTheme theme() const override;
     int preferredCabinet() const override { return Cab::Open1x12; } // 1x12 open back
 
+    float outputDamping() const override { return 4.0f; }   // 6V6 pair with negative feedback
     void prepare (double fs, int maxBlockSize) override;
     void reset() override;
     void setParam (int index, float value) override;
@@ -37,6 +40,9 @@ private:
     float p[NumParams] {};
     bool dirty = true;
 
+    GridStage gs1, gs2;   // preamp tubes with grid conduction (bloom / touch)
+    PushPullStage pa;   // output tubes + transformer
+    SpeakerDrive spk;   // the speaker, pushed
     Biquad hpIn, c1, c2, miller, c3, nfb;
     ToneStack stack;
     SpringReverb spring;

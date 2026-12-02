@@ -4,6 +4,8 @@
 // cathode follower and TMB stack, master volume, 6L6-family power amp.
 // CLEAN / CRUNCH / OVERDRIVE switch how many gain stages are in the path.
 #include "AmpModel.h"
+#include "../dsp/TubeMath.h"
+#include "../dsp/PowerAmp.h"
 #include "../dsp/Filters.h"
 #include "../dsp/Dynamics.h"
 #include "../dsp/ToneStack.h"
@@ -22,6 +24,7 @@ public:
     std::vector<ParamSpec> params() const override;
     PanelTheme theme() const override;
 
+    float outputDamping() const override { return 4.0f; }   // EL34s with negative feedback
     void prepare (double fs, int maxBlockSize) override;
     void reset() override;
     void setParam (int index, float value) override;
@@ -34,6 +37,10 @@ private:
     float p[NumParams] {};
     bool dirty = true;
 
+    HotGridStage gs1, gs2, gs3;   // preamp tubes with grid conduction (bloom / touch)
+    ColdStage cs1;
+    PushPullStage pa;   // output tubes + transformer
+    SpeakerDrive spk;   // the speaker, pushed
     Biquad hpIn, c1, bright, v2Shelf, c2, c3, lp3, c4, lp4, c5, presence, resonance;
     ToneStack stack;
     Compressor sag;

@@ -2,6 +2,8 @@
 // "Silver 25/55" – a model voiced after the 1987 Silver Jubilee (2555) head.
 // Direct port of the browser prototype that was approved by ear.
 #include "AmpModel.h"
+#include "../dsp/TubeMath.h"
+#include "../dsp/PowerAmp.h"
 #include "../dsp/Filters.h"
 #include "../dsp/Dynamics.h"
 
@@ -19,6 +21,7 @@ public:
     std::vector<ParamSpec> params() const override;
     PanelTheme theme() const override { PanelTheme t; t.numberedScale = 1; return t; }   // default silver face, printed 0-10 scale
 
+    float outputDamping() const override { return 4.0f; }   // EL34s with negative feedback
     void prepare (double fs, int maxBlockSize) override;
     void reset() override;
     void setParam (int index, float value) override;
@@ -35,6 +38,9 @@ private:
     float p[NumParams] {};
     bool dirty = true;
 
+    HotGridStage gs1, gs2;   // preamp tubes with grid conduction (bloom / touch)
+    PushPullStage pa;   // output tubes + transformer
+    SpeakerDrive spk;   // the speaker, pushed
     Biquad hp0, c1, bright, midP, c2, lp1, c3, presence, resonance;
     ThirdOrderIIR toneStack;
     Compressor sag;

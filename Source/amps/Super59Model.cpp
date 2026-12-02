@@ -33,6 +33,9 @@ PanelTheme Super59Model::theme() const
 
 void Super59Model::prepare (double sampleRate, int)
 {
+    pa.prepare (sampleRate); pa.configure ({ -0.5f, 0.02f, 0.8f });
+    spk.prepare (sampleRate);
+    for (auto* g : { &gs1, &gs2, &gs3 }) g->prepare (sampleRate);
     fs = sampleRate;
     using T = Biquad::Type;
     hpIn.setup      (T::HighPass,  fs, 20,   0.0);
@@ -61,6 +64,8 @@ void Super59Model::prepare (double sampleRate, int)
 
 void Super59Model::reset()
 {
+    pa.reset(); spk.reset();
+    for (auto* g : { &gs1, &gs2, &gs3 }) g->reset();
     for (auto* b : { &hpIn, &nShelf, &nC, &nDark, &bShelf, &bC, &bCap, &c2, &miller, &c3, &presence, &resonance })
         b->reset();
     stack.reset();
@@ -98,6 +103,7 @@ void Super59Model::updateTargets()
 void Super59Model::process (float* s, int numSamples) noexcept
 {
     updateTargets();
+    spk.setCabinet (speakerCab);
     constexpr int sub = 64;
     for (int start = 0; start < numSamples; start += sub)
     {
@@ -110,23 +116,24 @@ void Super59Model::process (float* s, int numSamples) noexcept
         {
             const float in = hpIn.process (s[i]);
 
-            float nrm = tube (nShelf.process (in) * 2.5119f);   // V1a, +8 dB
+            float nrm = gs1.process (nShelf.process (in) * 2.5119f);   // V1a, +8 dB
             nrm = nDark.process (nC.process (nrm));
-            float brt = tube (bShelf.process (in) * 2.5119f);   // V1b, +8 dB
+            float brt = gs2.process (bShelf.process (in) * 2.5119f);   // V1b, +8 dB
             brt = bCap.process (bC.process (brt));
 
             float x = nrm * volN.next() + brt * volB.next();
-            x = tube (x * 4.4668f);                             // V2a, +13 dB
+            x = gs3.process (x * 4.4668f);                             // V2a, +13 dB
             x = c2.process (x);
             x = miller.process (x);
             x = std::tanh (x * 1.1f) / 1.1f;                    // cathode follower
             x = stack.process (x) * 3.0f;
             x = c3.process (x);
             x = sag.process (x);
-            x = powerStage (x * 1.8f);                          // no master: driven hard
+            x = pa.process (x * 1.8f);                          // no master: driven hard
             x = presence.process (x);
             x = resonance.process (x);
-            s[i] = x * 0.3f;
+            x = spk.process (x);                                  // the speaker, pushed
+            s[i] = x * 0.346f;   // +1.2 dB: makes up for the preamp bias shift and the speaker compression
         }
     }
 }

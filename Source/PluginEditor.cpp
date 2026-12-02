@@ -830,7 +830,7 @@ void AmpPanel::paint (Graphics& g)
             g.setColour (Colour (0xffff7a70)); g.drawRoundedRectangle (namArea.toFloat().reduced (0.5f), 6.0f, 1.2f);
             g.setColour (Colour (0xffffd9d6));
             g.setFont (uiFont (13.0f));
-            g.drawFittedText ("PAUSED to protect your audio driver: the CPU can't keep up at this buffer size. Choose a larger buffer size to resume.",
+            g.drawFittedText ("PAUSED to protect your audio driver: the CPU can't keep up at this buffer size. Retrying shortly; a larger buffer size fixes it.",
                               namArea.reduced (12, 2), Justification::centredLeft, 2);
         }
         else

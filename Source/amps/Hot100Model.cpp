@@ -37,6 +37,10 @@ PanelTheme Hot100Model::theme() const
 
 void Hot100Model::prepare (double sampleRate, int)
 {
+    pa.prepare (sampleRate); pa.configure ({ -0.55f, 0.02f, 0.6f });
+    spk.prepare (sampleRate);
+    for (auto* g : { &gs1, &gs2, &gs3 }) g->prepare (sampleRate);
+    for (auto* g : { &cs1 }) g->prepare (sampleRate);
     fs = sampleRate;
     using T = Biquad::Type;
     hpIn.setup      (T::HighPass,  fs, 35,   0.0);
@@ -65,6 +69,9 @@ void Hot100Model::prepare (double sampleRate, int)
 
 void Hot100Model::reset()
 {
+    pa.reset(); spk.reset();
+    for (auto* g : { &gs1, &gs2, &gs3 }) g->reset();
+    for (auto* g : { &cs1 }) g->reset();
     for (auto* b : { &hpIn, &c1, &bright, &v2Shelf, &c2, &c3, &lp3, &c4, &lp4, &c5, &presence, &resonance }) b->reset();
     stack.reset();
     sag.reset();
@@ -103,6 +110,7 @@ void Hot100Model::updateTargets()
 void Hot100Model::process (float* s, int numSamples) noexcept
 {
     updateTargets();
+    spk.setCabinet (speakerCab);
     constexpr int sub = 64;
     for (int start = 0; start < numSamples; start += sub)
     {
@@ -113,21 +121,21 @@ void Hot100Model::process (float* s, int numSamples) noexcept
         for (int i = start; i < start + n; ++i)
         {
             float x = hpIn.process (s[i]);
-            x = tube (x * 2.8184f);                               // V1a, +9 dB
+            x = gs1.process (x * 2.8184f);                               // V1a, +9 dB
             x = c1.process (x);
             x = bright.process (x) * preGain.next();              // PREAMP pot
-            x = tube (v2Shelf.process (x) * 2.2387f);             // V1b, +7 dB
+            x = gs2.process (v2Shelf.process (x) * 2.2387f);             // V1b, +7 dB
             x = c2.process (x);
 
             // V2a cold clipper (crunch + overdrive)
             const float w3 = s3Wet.next();
-            float y = coldClip (x * 3.5481f);                     // +11 dB
+            float y = cs1.process (x * 3.5481f);                     // +11 dB
             y = lp3.process (c3.process (y));
             x = y * w3 + x * (1.0f - w3);
 
             // V2b extra stage (overdrive)
             const float w4 = s4Wet.next();
-            float z = tube (x * 2.8184f);                         // +9 dB
+            float z = gs3.process (x * 2.8184f);                         // +9 dB
             z = lp4.process (c4.process (z));
             x = z * w4 + x * (1.0f - w4);
 
@@ -135,10 +143,11 @@ void Hot100Model::process (float* s, int numSamples) noexcept
             x = stack.process (x) * 3.0f * chGain.next() * master.next();
             x = c5.process (x);
             x = sag.process (x);
-            x = powerStage (x * 1.2f);                            // 6L6-family pair-of-pairs
+            x = pa.process (x * 1.2f);                            // 6L6-family pair-of-pairs
             x = presence.process (x);
             x = resonance.process (x);
-            s[i] = x * 0.5f;
+            x = spk.process (x);                                  // the speaker, pushed
+            s[i] = x * 0.542f;   // +0.7 dB: makes up for the preamp bias shift (grid conduction)
         }
     }
 }
