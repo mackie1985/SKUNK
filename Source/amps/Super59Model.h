@@ -25,6 +25,7 @@ public:
     std::vector<ParamSpec> params() const override;
     PanelTheme theme() const override;
 
+    int preferredCabinet() const override { return Cab::Closed4x12Vintage; }   // a plexi into vintage 25 W speakers
     float outputDamping() const override { return 3.0f; }   // EL34s, modest feedback
     void prepare (double fs, int maxBlockSize) override;
     void reset() override;

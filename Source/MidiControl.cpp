@@ -14,14 +14,16 @@ String MidiControl::actionName (int a)
         case Slot3:      return "Pedal 3 on/off";
         case Slot4:      return "Pedal 4 on/off";
         case Tuner:      return "Tuner";
+        case WahPedal:   return "Wah pedal (expression)";
         default:         return {};
     }
 }
 
 MidiControl::MidiControl (SkunkProcessor& p) : proc (p)
 {
-    // Defaults: pedal 1-4 = CC 80-83, tuner = CC 84, previous / next preset = CC 85 / 86.
-    static const int defaults[NumActions] { 86, 85, 80, 81, 82, 83, 84 };
+    // Defaults: pedal 1-4 = CC 80-83, tuner = CC 84, previous / next preset = CC 85 / 86,
+    // wah = CC 11 (expression).
+    static const int defaults[NumActions] { 86, 85, 80, 81, 82, 83, 84, 11 };
     for (int i = 0; i < NumActions; ++i) cc[i] = defaults[i];
     for (auto& v : lastValue) v = -1;
     load();
@@ -89,9 +91,12 @@ void MidiControl::handle (const MidiMessage& m)
 
     if (learning >= 0)
     {
-        if (value >= 64 || toggleMode) { setCC (learning, number); learning = -1; }
+        // an expression pedal is learnt from any movement, a footswitch from its press
+        if (value >= 64 || toggleMode || isContinuous (learning)) { setCC (learning, number); learning = -1; }
         return;
     }
+    for (int a = 0; a < NumActions; ++a)
+        if (isContinuous (a) && cc[a] == number) { run (a, value); return; }
     const int prev = lastValue[number];
     lastValue[number] = value;
     // momentary switches: act on each press (value >= 64; the release is ignored, and
@@ -102,7 +107,7 @@ void MidiControl::handle (const MidiMessage& m)
         if (cc[a] == number) run (a, value);
 }
 
-void MidiControl::run (int action, int)
+void MidiControl::run (int action, int value)
 {
     switch (action)
     {
@@ -117,6 +122,12 @@ void MidiControl::run (int action, int)
             }
             break;
         case Tuner: ++tunerPresses; break;
+        case WahPedal:   // every Black Wah on the board follows the expression pedal
+            for (int sl = 1; sl <= amp::PedalBoard::kSlots; ++sl)
+                if (roundToInt (proc.apvts.getRawParameterValue ("slot" + String (sl) + ".type")->load()) == amp::PedalType::Wah)
+                    if (auto* p = proc.apvts.getParameter ("slot" + String (sl) + ".k1"))
+                        p->setValueNotifyingHost ((float) value / 127.0f);
+            break;
         default: break;
     }
 }

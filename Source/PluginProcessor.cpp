@@ -182,7 +182,8 @@ void SkunkProcessor::pushPedals()
     for (int i = 0; i < amp::PedalBoard::kSlots; ++i)
     {
         const auto& sp = slotParams[i];
-        const float k[kPedalKnobs] { sp.k[0]->load(), sp.k[1]->load(), sp.k[2]->load(), sp.k[3]->load() };
+        float k[kPedalKnobs];
+        for (int j = 0; j < kPedalKnobs; ++j) k[j] = sp.k[j]->load();
         board.slot[i].set ((int) sp.type->load(), sp.on->load() > 0.5f, k, (int) pBright->load(), (int) sp.ratio->load());
     }
 }
@@ -282,6 +283,21 @@ static void migrateFromLayout3 (XmlElement& xml)
                       [] (int v) { return v >= 4 ? v + 1 : v; });
 }
 
+// Layout 4 -> 5: "4x12 Closed Back (Vintage)" inserted at cab 4.
+static void migrateFromLayout4 (XmlElement& xml)
+{
+    remapParams (xml, [] (int v) { return v; },
+                      [] (int v) { return v >= 4 ? v + 1 : v; });
+}
+
+// Layout 5 -> 6: Super 92 70's inserted at amp 3, Super 92 80's after Lead 22/03, Bass 800
+// after Bass 300; "4x12 Bass (British)" and "4x10 Bass + Horn" inserted at cab 6.
+static void migrateFromLayout5 (XmlElement& xml)
+{
+    remapParams (xml, [] (int v) { return v < 3 ? v : v <= 4 ? v + 1 : v <= 8 ? v + 2 : v + 3; },
+                      [] (int v) { return v >= 6 ? v + 2 : v; });
+}
+
 void SkunkProcessor::applyStateXml (const XmlElement& xmlIn, bool keepBypass)
 {
     ++stateLoads;
@@ -291,6 +307,8 @@ void SkunkProcessor::applyStateXml (const XmlElement& xmlIn, bool keepBypass)
     if (layout < 2) migrateFromLayout1 (xml);
     if (layout < 3) migrateFromLayout2 (xml);
     if (layout < 4) migrateFromLayout3 (xml);
+    if (layout < 5) migrateFromLayout4 (xml);
+    if (layout < 6) migrateFromLayout5 (xml);
 
     // Parameters added after the state was saved (e.g. mic placement) get their
     // defaults, not whatever value is currently set.

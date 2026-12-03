@@ -19,11 +19,14 @@ set(AMP_SOURCES
     Source/amps/JubileeModel.cpp
     Source/amps/Lead2203Model.cpp
     Source/amps/Super59Model.cpp
+    Source/amps/SuperBass70Model.cpp
+    Source/amps/SuperBass80Model.cpp
     Source/amps/Black65Model.cpp
     Source/amps/Chime30Model.cpp
     Source/amps/Hot100Model.cpp
     Source/amps/Dual100Model.cpp
     Source/amps/Bass300Model.cpp
+    Source/amps/Bass800Model.cpp
     Source/amps/RackDiModel.cpp
     Source/amps/Crystal120Model.cpp
 )

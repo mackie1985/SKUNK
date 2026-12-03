@@ -38,6 +38,8 @@ inline CabDetail cabDetailFor (int cab)
     {
         // closed 4x12, modern British 12"s: jagged, aggressive break-up, tight boxy back panel
         case Cab::Closed4x12:    return { 16, 1300.0f, 6000.0f, 1.5f, 5.0f, 5.0f, 12.0f, 0.12f, 0.15f,  1.0f,  0.22f, 1500.0f, 0x4a12u };
+        // closed 4x12, vintage 25 W "green" speakers: smoother, warmer break-up, same box
+        case Cab::Closed4x12Vintage: return { 12, 1200.0f, 5000.0f, 1.5f, 3.5f, 4.0f, 9.0f, 0.12f, 0.15f, 1.0f, 0.20f, 1500.0f, 0x4b25u };
         // open 1x12 blackface combo, ceramic 12": scooped, glassy, a few smoother modes
         case Cab::Open1x12:      return { 10, 1500.0f, 6500.0f, 1.5f, 4.0f, 4.0f, 10.0f, 0.0f,  0.0f,   3.2f, -0.09f, 1200.0f, 0x1b12u };
         // open 2x12, alnico "blue" speakers: chimey, sparkly top
@@ -46,6 +48,10 @@ inline CabDetail cabDetailFor (int cab)
         case Cab::Open2x12Clean: return {  8, 1500.0f, 7000.0f, 1.0f, 2.5f, 4.0f,  8.0f, 0.08f, 0.10f, 3.4f, -0.07f, 1200.0f, 0x2c1eu };
         // sealed 8x10 bass cab: 10"s break up lower, eight cones, boxy
         case Cab::Bass8x10:      return { 12,  600.0f, 4000.0f, 2.0f, 4.0f, 5.0f, 10.0f, 0.20f, 0.20f,  0.9f,  0.20f,  800.0f, 0x8a10u };
+        // British 4x12 bass cab: heavy 12"s, few smooth modes, a sealed box
+        case Cab::Bass4x12:      return { 10,  800.0f, 4000.0f, 1.5f, 3.5f, 4.0f,  9.0f, 0.12f, 0.15f,  1.0f,  0.20f, 1100.0f, 0x4b12u };
+        // ported 4x10 with a horn: 10"s break up low, the horn keeps the top smooth
+        case Cab::Bass4x10Horn:  return { 10,  700.0f, 4500.0f, 1.5f, 3.5f, 4.0f,  9.0f, 0.15f, 0.18f,  0.8f,  0.18f, 1000.0f, 0x410au };
         default:                 return {  0, 1000.0f, 5000.0f, 0.0f, 0.0f, 1.0f,  1.0f, 0.0f,  0.0f,   0.0f,  0.0f,  1000.0f, 1u };
     }
 }
@@ -55,8 +61,8 @@ inline bool legacyCabinets = false;   // for before/after comparisons only (demo
 inline bool cabHasIR (int cab)
 {
     if (legacyCabinets) return false;
-    return cab == Cab::Closed4x12 || cab == Cab::Open1x12 || cab == Cab::Open2x12
-        || cab == Cab::Open2x12Clean || cab == Cab::Bass8x10;
+    return cab == Cab::Closed4x12 || cab == Cab::Closed4x12Vintage || cab == Cab::Open1x12 || cab == Cab::Open2x12
+        || cab == Cab::Open2x12Clean || cab == Cab::Bass8x10 || cab == Cab::Bass4x12 || cab == Cab::Bass4x10Horn;
 }
 
 // Length of the generated IRs: about 23 ms (1024 taps at 44.1/48 kHz). A close-miked speaker's

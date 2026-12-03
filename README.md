@@ -13,19 +13,22 @@ SKUNK is a free, open-source guitar amp simulator. It runs as a VST3 or AU plugi
 
 ![SKUNK with the Lead 22/03 amp](docs/lead2203.png)
 
-You can swap amp models in and out. It currently has ten built-in models: eight guitar amps, listed by era (which also runs from clean to high gain), a bass amp and a bass preamp / DI. **NAM Capture** plays any Neural Amp Modeler capture you load (see [below](#nam-captures)).
+You can swap amp models in and out. It currently has thirteen built-in models: ten guitar amps, listed by era (which also runs from clean to high gain), two bass amps and a bass preamp / DI. **NAM Capture** plays any Neural Amp Modeler capture you load (see [below](#nam-captures)).
 
 | Amp | Modelled after | Controls |
 |---|---|---|
 | **Black 65** | 1965 blackface Deluxe Reverb (AB763), 22W | Volume, Treble, Bass, Reverb, Speed, Intensity |
 | **Chime 30** | AC30 with Top Boost, class A EL84 | Volume, Treble, Bass, Cut; Normal / Boost |
 | **Super 59** | 1959 Super Lead "plexi" 100W, no master volume | Presence, Bass, Middle, Treble, Volume I, Volume II; Normal / High Treble / Jumped |
+| **Super 92 70's** | 70s (JMP) 1992 Super Bass 100W, the plexi's bass sibling | Presence, Bass, Middle, Treble, Volume I, Volume II; I / II / Jumped |
 | **Crystal 120** | 2x60W solid-state stereo chorus combo (JC-120 style) | Volume, Treble, Middle, Bass, Distortion, Reverb, Speed, Depth; Bright; Effect Off / Chorus / Vibrato |
 | **Lead 22/03** | 2203 (JCM800 era) 100W master volume | Presence, Bass, Middle, Treble, Master, Pre-Amp; High / Low input |
+| **Super 92 80's** | JCM800-era (1981) 1992 Super Bass 100W | Slope, Bass, Middle, Mid Sweep, Treble, Volume; High / Low input |
 | **Silver 25/55** | 1987 Silver Jubilee (2555) 100W | Presence, Bass, Middle, Treble, Output Master, Lead Master, Input Gain; Clean / Rhythm Clip / Lead; 100W / 50W |
 | **Hot 100** | SLO-100 Super Lead Overdrive | Presence, Bass, Middle, Treble, Master, Preamp; Clean / Crunch / Overdrive |
 | **Dual 100** | Early-90s Dual Rectifier, 100W | Gain, Treble, Mid, Bass, Presence, Master; Vintage / Modern; Diode / Tube rectifier |
 | **Bass 300** | Ampeg SVT style 300W bass head | Gain, Bass, Midrange, Treble, Master; Ultra Hi / Ultra Lo rocker switches; Frequency selector 220 / 450 / 800 / 1.6k / 3k |
+| **Bass 800** | Gallien-Krueger 800RB style solid-state bass head | Volume; Lo Cut / Mid Contour / Hi Boost buttons; Treble, Hi-Mid, Lo-Mid, Bass; Boost Level; Master |
 | **Rack DI** | SansAmp RBI style rackmount bass preamp / DI | Drive, Presence, Blend, Bass, Mid, Treble, Level |
 | **NAM Capture** | Any `.nam` capture (Neural Amp Modeler) | Input, Bass, Mid, Treble, Output; Load Model |
 
@@ -37,10 +40,13 @@ You can swap amp models in and out. It currently has ten built-in models: eight 
 - **Silver 25/55:** diode clipping in Rhythm Clip and Lead, the core of the Jubilee sound
 - **Hot 100:** cascaded gain stages with a cold clipper; the channel switch changes how many stages are in the path
 - **Dual 100:** four cascaded gain stages into a post-gain tone stack and four 6L6s. Modern adds a gain stage, looser lows, scooped mids and more top end; the tube rectifier adds sag and bloom, the diode rectifier is tight and immediate
+- **Super 92 70's:** the Super Lead circuit with the Super Bass changes: both channels share one fully bypassed V1 cathode (a little less gain, full lows), no bright cap, 0.1 µF coupling caps and a smoother tone stack. Fatter and warmer than the Super 59, with more headroom; also great for guitar. Both Super 92s pick the **4x12 Bass (British)** cabinet.
+- **Super 92 80's:** the JCM800-era redesign: one channel, no presence or master volume, and a tone section with a swept **Middle** (Mid Sweep, 400 Hz – 1 kHz) and **Slope** (low: round and full; high: tighter lows and more drive) instead of the classic tone stack. Punchier and more modern than the 70's.
+- **Bass 800:** a stiff, fast solid-state bass head. Lo Cut rolls off stage rumble, Mid Contour puts a notch around 500 Hz for a round sound, Hi Boost adds edge; the active 4-band EQ works at 60 Hz, 250 Hz, 1 kHz and 4 kHz. **Boost Level** is a gain stage after the EQ that adds the growl as you turn it up. It picks the **4x10 Bass + Horn** cabinet.
 - **Bass 300:** clean, round low end that growls when you turn up the Gain; six 6550s, active bass and treble, a midrange control with a 5-way frequency selector, Ultra Lo (deep lows up, mids scooped) and Ultra Hi (top end lift). It picks the **8x10 Bass** cabinet, and the tuner reads down to a 5-string's low B
 - **Rack DI:** a tube-amp emulation with its own speaker voicing, so it goes "direct to the desk" and picks **Line Out** (no cabinet). Drive sets the gain and grit, Presence the attack and upper harmonics, Blend mixes in the clean DI (at 0 only the clean signal and the EQ remain), and the active Bass (80 Hz), Mid (1 kHz) and Treble (3.2 kHz) cut or boost ±12 dB, flat at 12 o'clock
 - **Tube amps:** passive TMB tone stack calculated from each amp's real component values, EL34 power amp with supply sag. Preamp tubes model grid conduction, so a hard pick briefly pushes the stage colder and it blooms back (the touch response of a real amp), and the power amp's output follows the speaker's impedance: amps with little or no negative feedback (Chime 30 most of all) get the cone-resonance thump and the treble lift of a real speaker, solid-state ones stay flat. The power amp is a push-pull pair (class A on the Chime 30, class AB elsewhere, with a little mismatch between the tubes) into an output transformer whose core saturates on big low notes, and the speaker itself compresses, its lows run out of excursion and its upper mids get gritty when the amp really pushes it (vintage low-wattage speakers first)
-- **Cabinet:** built-in 1x12 open back, 2x12 alnico, 2x12 clean (for Crystal 120), 4x12 closed back and 8x10 bass cabinets, played as impulse responses SKUNK builds itself (each speaker type's cone break-up, the back-panel or wall reflection, neighbouring cones), with **mic placement** on the CAB page (two mics, dynamic / ribbon / condenser, position on the speaker, distance and blend) (each amp selects its natural cab when you pick it), a line-out setting, or **your own impulse response** (WAV / AIFF / FLAC). IRs are level-matched to the built-in cab, and the file location is saved with your session.
+- **Cabinet:** built-in 1x12 open back, 2x12 alnico, 2x12 clean (for Crystal 120), 4x12 closed back in two flavours (Modern: tight, aggressive upper mids; Vintage: warm, woody 25 W speakers, the Super 59's natural match) and three bass cabinets (8x10; a British 4x12, the Super 92s' natural match; 4x10 with a horn, the Bass 800's), played as impulse responses SKUNK builds itself (each speaker type's cone break-up, the back-panel or wall reflection, neighbouring cones), with **mic placement** on the CAB page (two mics, dynamic / ribbon / condenser, position on the speaker, distance and blend) (each amp selects its natural cab when you pick it), a line-out setting, or **your own impulse response** (WAV / AIFF / FLAC). IRs are level-matched to the built-in cab, and the file location is saved with your session.
 - **Tuner page:** switch between AMP and TUNER at the top right. Chromatic, accurate to about 1 cent (drop tunings included), A4 = 420–460 Hz, optional output mute while tuning
 - **Resizable window:** drag the bottom-right corner to make the whole UI bigger or smaller (60–200%). SKUNK remembers the size, and starts smaller if the window wouldn't fit the screen
 - **Bypass:** sends your untouched input to the output (latency-aligned, click-free). DAWs use it as the plugin's own bypass switch
@@ -73,9 +79,16 @@ You can swap amp models in and out. It currently has ten built-in models: eight 
     <td><img src="docs/stomppage.png" alt="STOMP page"></td>
   </tr>
   <tr><td align="center">Dual 100</td><td align="center">Bass 300</td><td align="center">Rack DI</td><td align="center">STOMP</td></tr>
+  <tr>
+    <td><img src="docs/superbass70.png" alt="Super 92 70's"></td>
+    <td><img src="docs/superbass80.png" alt="Super 92 80's"></td>
+    <td><img src="docs/bass800.png" alt="Bass 800"></td>
+    <td></td>
+  </tr>
+  <tr><td align="center">Super 92 70's</td><td align="center">Super 92 80's</td><td align="center">Bass 800</td><td></td></tr>
 </table>
 
-> SKUNK is an independent project. It is not affiliated with, sponsored or endorsed by Marshall, Fender, Vox, Roland, Soldano, Mesa/Boogie, Ampeg, Tech 21, Universal Audio or any other amplifier or effects maker. All product names are trademarks of their respective owners and are used only to describe the sound each model is designed to resemble (see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)).
+> SKUNK is an independent project. It is not affiliated with, sponsored or endorsed by Marshall, Fender, Vox, Roland, Soldano, Mesa/Boogie, Ampeg, Gallien-Krueger, Tech 21, Universal Audio or any other amplifier or effects maker. All product names are trademarks of their respective owners and are used only to describe the sound each model is designed to resemble (see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)).
 
 ## Install
 
@@ -193,25 +206,30 @@ SKUNK remembers the preset you loaded or saved last (`LastPreset.txt` in the sam
 
 Open the **STOMP** tab to build a small pedal board in front of the amp: up to **4 pedals**, wired **left to right** into the amp.
 
-- **+ ADD PEDAL** in an empty slot picks a pedal (grouped into compressors, drives and delay); **<** / **>** move it earlier or later in the chain; **x** removes it.
+- **+ ADD PEDAL** in an empty slot picks a pedal (grouped into compressors, drives, filter / EQ, pitch and delay); **<** / **>** move it earlier or later in the chain; **x** removes it.
 - The **footswitch** turns a pedal on and off (click-free); the LED shows when it is on.
 - The same pedal can be used more than once (two drives stacked, for example).
 
 | Pedal | Modelled after | Controls |
 |---|---|---|
 | **Squeeze** | MXR Dyna Comp style compressor | Output, Sensitivity |
-| **Round Fuzz** | Fuzz Face style germanium fuzz | Volume, Fuzz |
-| **Green 808** | TS-808 style overdrive | Drive, Tone, Level |
-| **Silver Boost** | Xotic EP Booster style JFET boost | Boost; Normal / Bright |
-| **Orange One** | BOSS DS-1 style distortion | Level, Tone, Dist |
 | **FET 76** | UREI 1176LN style FET compressor | Input, Output, Attack, Release; Ratio 4 / 8 / 12 / 20 / ALL |
+| **Silver Boost** | Xotic EP Booster style JFET boost | Boost; Normal / Bright |
+| **Green 808** | TS-808 style overdrive | Drive, Tone, Level |
 | **Gold Horse** | Klon Centaur style overdrive | Gain, Treble, Output |
+| **Orange One** | BOSS DS-1 style distortion | Level, Tone, Dist |
 | **Big Pi** | Big Muff Pi style fuzz | Volume, Tone, Sustain |
+| **Round Fuzz** | Fuzz Face style germanium fuzz | Volume, Fuzz |
+| **Black Wah** | Dunlop Cry Baby style wah | Pedal (drag the treadle), Auto |
+| **White Seven** | BOSS GE-7 style graphic EQ | 100 / 200 / 400 / 800 / 1.6k / 3.2k / 6.4k Hz (±15 dB), Level |
+| **Blue Octave** | BOSS OC-2 style octaver | Oct 2, Direct Level, Oct 1 |
 | **Pink Echo** | BOSS DM-2 style analog delay | Repeat Rate, Echo, Intensity |
 
 Level / Volume / Output at 12 o'clock is about as loud as the pedal switched off (the Silver Boost is unity at 0 and up to about +20 dB).
 
 **Gold Horse:** as Gain goes up, the clean signal is turned down and the clipped one up, so it stays open at low settings and thickens as you turn it. **Big Pi:** Tone crossfades from dark to bright through the classic mid scoop at 12 o'clock. **Pink Echo:** 20–300 ms of warm, darkening repeats; turning Repeat Rate while it echoes bends the pitch, and Intensity near the top runs into self-oscillation. The dry signal passes unchanged.
+
+**White Seven:** sliders in the middle are flat (double-click one to reset it); a classic use is in front of a high-gain amp to cut lows and push the mids. **Black Wah:** drag the treadle up (toe) and down (heel). In a DAW, automate *Pedal N Knob 1* (or map a MIDI controller to it with the host's MIDI learn); in the standalone app, an expression pedal on CC 11 moves it (see MIDI below). **Auto** (0 = off) makes it an envelope wah that opens as you pick harder, starting from where the treadle is. **Blue Octave:** one and two octaves down, analog style; play single notes (chords and very high notes make it glitch, like the original).
 
 **FET 76:** as on the original, the threshold is fixed: turn **Input** up for more compression and use **Output** for level. **Attack** (20 µs – 0.8 ms) and **Release** (50 ms – 1.1 s) are fastest at 10. **ALL** is the "all buttons in" trick: harder, grittier compression that pumps on peaks. The release slows down after long, deep compression, like the hardware. The **meter** buttons choose what the VU meter shows: **GR** (gain reduction: the needle rests at 0 and swings left), **+4** or **+8** (output level; +8 reads 4 dB lower for hot signals). The board is empty by default, so presets saved earlier sound exactly as before.
 
@@ -243,13 +261,14 @@ Captures use more CPU than the built-in amps. If the computer can't keep up at t
 
 ## MIDI footswitch (standalone app)
 
-Control the standalone app with a USB MIDI footswitch, for example when playing live. Click **MIDI** at the top of the window to see the assignments; click **Learn** and press a footswitch to change one.
+Control the standalone app with a USB MIDI footswitch, for example when playing live. Click **MIDI** at the top of the window to see the assignments; click **Learn** and press a footswitch (or move the expression pedal) to change one.
 
 | Action | Default |
 |---|---|
 | Next / previous preset | CC 86 / CC 85 |
 | Pedal 1–4 on/off (STOMP page) | CC 80–83 |
 | Tuner (press again to go back; output muted while tuning) | CC 84 |
+| Black Wah treadle (expression pedal, 0–127) | CC 11 |
 | Load preset 1, 2, 3… | Program Change 1, 2, 3… |
 
 Presets are in name order, so names like "01 Clean", "02 Crunch" set the order. All MIDI inputs are used, and a controller plugged in later is picked up within a couple of seconds. In a DAW, use the host's own MIDI / automation instead (the plug-ins don't take MIDI).

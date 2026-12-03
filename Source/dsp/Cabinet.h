@@ -15,13 +15,17 @@ namespace amp {
 // then no cabinet. The index is what the "cab" parameter stores.
 namespace Cab
 {
-    constexpr int Open1x12 = 0, Open2x12 = 1, Open2x12Clean = 2, Closed4x12 = 3, Bass8x10 = 4, CustomIR = 5, LineOut = 6;
+    constexpr int Open1x12 = 0, Open2x12 = 1, Open2x12Clean = 2, Closed4x12 = 3, Closed4x12Vintage = 4, Bass8x10 = 5,
+                  Bass4x12 = 6, Bass4x10Horn = 7, CustomIR = 8, LineOut = 9;
+    constexpr int NumSpeakerCabs = 8;   // the speaker cabinets come first (0 .. 7)
 }
 
 inline const std::vector<std::string>& cabinetNames()
 {
     static const std::vector<std::string> names { "1x12 Open Back", "2x12 Open Back (Alnico)", "2x12 Open Back (Clean)",
-                                                   "4x12 Closed Back", "8x10 Bass", "Custom IR", "Line Out (No Cab)" };
+                                                   "4x12 Closed Back (Modern)", "4x12 Closed Back (Vintage)", "8x10 Bass",
+                                                   "4x12 Bass (British)", "4x10 Bass + Horn",
+                                                   "Custom IR", "Line Out (No Cab)" };
     return names;
 }
 
@@ -64,6 +68,16 @@ private:
                 add (T::LowPass, 6200, 0.5);
                 outGain = 1.0f;
                 break;
+            case Cab::Closed4x12Vintage: // late-60s 4x12 with 25 W ceramic "green" speakers: warm, woody
+                add (T::HighPass, 75, 0.8);   // mids, a gentler presence peak and an earlier, softer top
+                add (T::Peaking, 110, 1.2, 2.5);
+                add (T::Peaking, 450, 0.9, -1.5);
+                add (T::Peaking, 1500, 1.0, 2.5);
+                add (T::Peaking, 2800, 1.4, 2.0);
+                add (T::LowPass, 4300, 0.7);
+                add (T::LowPass, 5600, 0.5);
+                outGain = 1.0f;
+                break;
             case Cab::Open1x12: // blackface combo, ceramic 12"
                 add (T::HighPass, 70, 0.7);
                 add (T::Peaking, 125, 1.2, 2.0);
@@ -101,6 +115,26 @@ private:
                 add (T::Peaking, 2600, 1.4, 2.5);
                 add (T::LowPass, 4200, 0.7);
                 add (T::LowPass, 5200, 0.5);
+                outGain = 1.0f;
+                break;
+            case Cab::Bass4x12: // British 4x12 bass cabinet (heavy-duty 12"s, sealed): deep, round lows,
+                add (T::HighPass, 45, 0.7);    // smooth mids and an early, soft top (the Super 92's partner)
+                add (T::Peaking, 80, 1.0, 3.0);
+                add (T::Peaking, 400, 0.9, -2.0);
+                add (T::Peaking, 1200, 1.0, 1.5);
+                add (T::Peaking, 2500, 1.3, 2.0);
+                add (T::LowPass, 3800, 0.7);
+                add (T::LowPass, 5000, 0.5);
+                outGain = 1.0f;
+                break;
+            case Cab::Bass4x10Horn: // ported 4x10 with a horn tweeter: tight, punchy low mids and a
+                add (T::HighPass, 42, 0.7);    // bright, hi-fi top (the Bass 800's partner)
+                add (T::Peaking, 90, 1.0, 2.5);
+                add (T::Peaking, 350, 1.0, -2.5);
+                add (T::Peaking, 1000, 1.1, 2.0);
+                add (T::Peaking, 3000, 1.2, 1.5);
+                add (T::Peaking, 6500, 1.0, 3.0);
+                add (T::LowPass, 10000, 0.7);
                 outGain = 1.0f;
                 break;
             case Cab::LineOut:

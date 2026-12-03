@@ -12,6 +12,8 @@ public:
     void drawRotarySlider (juce::Graphics&, int x, int y, int w, int h, float pos,
                            float start, float end, juce::Slider&) override;
     void drawComboBox (juce::Graphics&, int w, int h, bool down, int, int, int, int, juce::ComboBox&) override;
+    void drawLinearSlider (juce::Graphics&, int x, int y, int w, int h, float pos, float minPos, float maxPos,
+                           juce::Slider::SliderStyle, juce::Slider&) override;
     void drawToggleButton (juce::Graphics&, juce::ToggleButton&, bool over, bool down) override;
 };
 
@@ -24,6 +26,8 @@ public:
     // Draw the toggle as a small white rocker with its name beside it (in a knob row).
     void setRocker (juce::String name, juce::Colour ink) { rockerName = std::move (name); rockerInk = ink; repaint(); }
     juce::String getRockerName() const { return rockerName; }
+    // Draw the toggle as a black push button with its name above it (latching: in = on).
+    void setPushButton (juce::String name, juce::Colour ink) { rockerName = std::move (name); rockerInk = ink; push = true; repaint(); }
     void paint (juce::Graphics&) override;
     void mouseDown (const juce::MouseEvent&) override;
     int preferredWidth() const { return toggle ? 64 : items.size() * 104; }
@@ -34,6 +38,7 @@ private:
     bool toggle = false;
     juce::String rockerName;
     juce::Colour rockerInk { 0xffeeeeee };
+    bool push = false;
     std::unique_ptr<juce::ParameterAttachment> attachment;
 };
 
@@ -91,10 +96,12 @@ public:
     void setTreadle (juce::Colour bodyColour) { treadle = true; treadleColour = bodyColour; repaint(); }
     // Ibanez TS style: a wide rectangular switch plate.
     void setPlate() { plate = true; repaint(); }
+    // Invisible click area (the wah's toe: press it to switch on / off).
+    void setHidden() { hidden = true; repaint(); }
 private:
     std::unique_ptr<juce::ParameterAttachment> att;
     bool on = false;
-    bool treadle = false, plate = false;
+    bool treadle = false, plate = false, hidden = false;
     juce::Colour treadleColour;
 };
 
@@ -156,8 +163,11 @@ private:
     void paintTs (juce::Graphics&);
     void paintEp (juce::Graphics&);
     void paintFuzzFace (juce::Graphics&);
+    void paintWah (juce::Graphics&);
+    void paintGeq (juce::Graphics&);    // the White Seven's slider panel (on a BOSS body)
     bool isBoss() const;
     float plateY = 0.0f, tsBoxY = 0.0f, mxrLogoY = 0.0f, bossStepY = 0.0f, epNameY = 0.0f;
+    juce::Rectangle<float> treadle, geqArea;
     int bossCentreKnob = 0;
     juce::TextButton addBtn { "+  ADD PEDAL" }, leftBtn { "<" }, rightBtn { ">" }, removeBtn { "x" };
     juce::Rectangle<float> shell, led;

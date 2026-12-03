@@ -2,7 +2,8 @@
 // MIDI footswitch control for the standalone app.
 //
 //   Program Change n      -> load the n-th preset (presets in name order, n = 0 is the first)
-//   CC (learnable)        -> next / previous preset, STOMP slot 1-4 on/off, tuner page
+//   CC (learnable)        -> next / previous preset, STOMP slot 1-4 on/off, tuner page,
+//                            Black Wah pedal position (an expression pedal, 0-127)
 //
 // All MIDI inputs are opened (and re-scanned every 2 s, so a controller can be plugged in
 // later). Messages are queued from the MIDI thread and handled on the message thread.
@@ -17,7 +18,8 @@ class SkunkProcessor;
 class MidiControl : private juce::MidiInputCallback, private juce::Timer
 {
 public:
-    enum Action { PresetNext, PresetPrev, Slot1, Slot2, Slot3, Slot4, Tuner, NumActions };
+    enum Action { PresetNext, PresetPrev, Slot1, Slot2, Slot3, Slot4, Tuner, WahPedal, NumActions };
+    static bool isContinuous (int a) { return a == WahPedal; }
     static juce::String actionName (int a);
 
     explicit MidiControl (SkunkProcessor&);

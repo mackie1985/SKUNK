@@ -15,7 +15,7 @@ struct PedalKnobDef { const char* id; const char* label; float def; };
 struct PedalDef { const char* id; const char* name; std::vector<PedalKnobDef> knobs; };
 inline const std::vector<PedalDef>& pedalDefs()
 {
-    // Pedal type t (1..9, amp::PedalType) is pedalDefs()[t - 1]; knobs map to slotN.k1..k4.
+    // Pedal type t (1..12, amp::PedalType) is pedalDefs()[t - 1]; knobs map to slotN.k1..k8.
     static const std::vector<PedalDef> defs {
         { "comp", "Squeeze",    { { "output", "Output", 5.0f }, { "sens", "Sensitivity", 5.0f } } },
         { "fuzz", "Round Fuzz", { { "volume", "Volume", 5.0f }, { "fuzz", "Fuzz", 6.0f } } },
@@ -26,6 +26,10 @@ inline const std::vector<PedalDef>& pedalDefs()
         { "klon", "Gold Horse", { { "gain", "Gain", 4.0f }, { "treble", "Treble", 5.0f }, { "output", "Output", 5.0f } } },
         { "muff", "Big Pi",     { { "volume", "Volume", 5.0f }, { "tone", "Tone", 5.0f }, { "sustain", "Sustain", 6.0f } } },
         { "delay", "Pink Echo", { { "rate", "Repeat Rate", 5.0f }, { "echo", "Echo", 4.0f }, { "intensity", "Intensity", 3.0f } } },
+        { "geq",  "White Seven", { { "b100", "100", 5.0f }, { "b200", "200", 5.0f }, { "b400", "400", 5.0f }, { "b800", "800", 5.0f },
+                                   { "b1k6", "1.6k", 5.0f }, { "b3k2", "3.2k", 5.0f }, { "b6k4", "6.4k", 5.0f }, { "level", "Level", 5.0f } } },
+        { "wah",  "Black Wah",  { { "pedal", "Pedal", 5.0f }, { "auto", "Auto", 0.0f } } },
+        { "oct",  "Blue Octave", { { "oct2", "Oct 2", 0.0f }, { "direct", "Direct Level", 5.0f }, { "oct1", "Oct 1", 5.0f } } },
     };
     return defs;
 }
@@ -33,7 +37,7 @@ inline const std::vector<PedalDef>& pedalDefs()
 class SkunkProcessor : public juce::AudioProcessor
 {
 public:
-    static constexpr int kPedalKnobs = 4; // knobs per stomp slot (slotN.k1..k4)
+    static constexpr int kPedalKnobs = 8; // knobs per stomp slot (slotN.k1..k8; only the White Seven uses 5-8)
     SkunkProcessor();
     ~SkunkProcessor() override = default;
 
@@ -130,7 +134,7 @@ public:
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
     void applyStateXml (const juce::XmlElement&, bool keepBypass);
-    static constexpr int kStateLayout = 4; // bump (with a migration) if menu orders change
+    static constexpr int kStateLayout = 6; // bump (with a migration) if menu orders change
     void rememberLastPreset (const juce::String& name);
     static juce::File lastPresetFile() { return getDataFolder().getChildFile ("LastPreset.txt"); }
     juce::uint32 createdAt = 0;
@@ -180,7 +184,7 @@ private:
     amp::SpeakerLoad speakerL, speakerR;   // power amp vs speaker impedance (before the cabinet)
     // Built-in speaker cabinets as impulse responses (one convolver per cabinet, generated in
     // prepareToPlay). Switching cabinets crossfades from the old one for cabFadeLen samples.
-    std::array<std::unique_ptr<juce::dsp::Convolution>, 5> cabConv;
+    std::array<std::unique_ptr<juce::dsp::Convolution>, amp::Cab::NumSpeakerCabs> cabConv;   // indexed by Cab:: (the speaker cabinets come first)
     juce::AudioBuffer<float> cabScratch;
     int activeCabIR = -1, prevCabIR = -1, cabFadeLeft = 0, cabFadeLen = 1;
     // Mic placement on the built-in cabinets: mic A and mic B per channel, blended.

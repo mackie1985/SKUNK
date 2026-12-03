@@ -364,6 +364,32 @@ void drawRibbedSilver (Graphics& g, Point<float> c, float d, float ang, float st
 }
 } // namespace
 
+void AmpLookAndFeel::drawLinearSlider (Graphics& g, int x, int y, int w, int h, float pos, float minPos, float maxPos,
+                                       Slider::SliderStyle style, Slider& s)
+{
+    const auto st = s.getProperties()["style"].toString();
+    if (st == "hidden") return;                       // drawn by its owner (the wah treadle)
+    if (st == "fader")                                // BOSS GE-7 slider: slot and a black cap with a white line
+    {
+        const float cx = (float) x + (float) w * 0.5f;
+        const float capH = 20.0f;
+        g.setColour (Colour (0xff0d0d0e));
+        g.fillRoundedRectangle (cx - 2.0f, (float) y - 6.0f, 4.0f, (float) h + 12.0f, 2.0f);
+        const float capW = jmin ((float) w * 0.80f, 18.0f);
+        auto cap = Rectangle<float> (capW, capH).withCentre ({ cx, pos });
+        g.setColour (Colours::black.withAlpha (0.35f)); g.fillRoundedRectangle (cap.translated (1.0f, 2.0f), 2.5f);
+        g.setGradientFill (ColourGradient (Colour (0xff3a3a3e), cap.getX(), cap.getY(), Colour (0xff0b0b0c), cap.getX(), cap.getBottom(), false));
+        g.fillRoundedRectangle (cap, 2.5f);
+        g.setColour (Colours::white.withAlpha (0.10f));
+        for (float ry = cap.getY() + 3.0f; ry < cap.getBottom() - 2.0f; ry += 3.0f)
+            g.drawHorizontalLine ((int) ry, cap.getX() + 2.0f, cap.getRight() - 2.0f);   // grip ribs
+        g.setColour (Colour (0xfff2f2ee));
+        g.fillRect (cap.getX() + 1.5f, pos - 1.0f, capW - 3.0f, 2.0f);
+        return;
+    }
+    LookAndFeel_V4::drawLinearSlider (g, x, y, w, h, pos, minPos, maxPos, style, s);
+}
+
 void AmpLookAndFeel::drawRotarySlider (Graphics& g, int x, int y, int w, int h, float pos,
                                        float start, float end, Slider& s)
 {
@@ -550,6 +576,24 @@ SegmentedChoice::SegmentedChoice (RangedAudioParameter& p, StringArray it, bool 
 
 void SegmentedChoice::paint (Graphics& g)
 {
+    if (toggle && push)
+    {
+        // latching push button: name printed above, the cap sits lower and darker when in
+        auto r = getLocalBounds().toFloat();
+        const bool on = index > 0;
+        g.setColour (rockerInk); g.setFont (uiFont (8.5f));
+        g.drawFittedText (rockerName.replace (" ", "\n"), r.withHeight (24.0f).expanded (6.0f, 0).toNearestInt(), Justification::centredBottom, 2, 0.6f);   // "MID\nCONTOUR", as printed
+        auto hole = Rectangle<float> (jmin (34.0f, r.getWidth() - 8.0f), 18.0f).withCentre ({ r.getCentreX(), r.getY() + 38.0f });
+        g.setColour (Colours::black.withAlpha (0.55f)); g.fillRoundedRectangle (hole.expanded (2.0f), 2.5f);   // bezel
+        auto cap = on ? hole.reduced (1.5f).translated (0, 1.0f) : hole.translated (0, -1.5f);
+        g.setGradientFill (ColourGradient (Colour (on ? 0xff1a1a1c : 0xff3a3a3e), cap.getX(), cap.getY(),
+                                           Colour (on ? 0xff070708 : 0xff121214), cap.getX(), cap.getBottom(), false));
+        g.fillRoundedRectangle (cap, 2.0f);
+        g.setColour (Colours::white.withAlpha (on ? 0.06f : 0.22f));
+        g.drawHorizontalLine ((int) cap.getY() + 1, cap.getX() + 2.0f, cap.getRight() - 2.0f);
+        if (on) { g.setColour (col::lamp.withAlpha (0.9f)); g.fillRect (cap.withSizeKeepingCentre (cap.getWidth() * 0.5f, 2.0f)); }
+        return;
+    }
     if (toggle && rockerName.isNotEmpty())
     {
         // small white rocker switch (pressed at the top when on) with its name beside it
@@ -642,7 +686,8 @@ AmpPanel::AmpPanel (SkunkProcessor& p, int ampIndex)
         if (s.inlineSwitch) // small rocker in the knob row; consecutive ones share a cell
         {
             auto r = std::make_unique<SegmentedChoice> (*param, StringArray { "OFF", "ON" }, true);
-            r->setRocker (String (s.name), ink);
+            if (theme.pushButtons) r->setPushButton (String (s.name), ink);
+            else r->setRocker (String (s.name), ink);
             addAndMakeVisible (*r);
             if (knobs.empty() || knobs.back().slider != nullptr) knobs.push_back (Knob());
             knobs.back().rockers.push_back (std::move (r));
@@ -691,6 +736,10 @@ AmpPanel::AmpPanel (SkunkProcessor& p, int ampIndex)
             knobs.push_back (std::move (k));
         }
     }
+    for (auto& grp : theme.groups) // a one-knob section named like its knob: the section name is enough
+        if (grp.first == grp.last && grp.first < (int) knobs.size() && knobs[(size_t) grp.first].label != nullptr
+            && knobs[(size_t) grp.first].label->getText() == String (grp.label))
+            knobs[(size_t) grp.first].label->setText ({}, dontSendNotification);
     for (auto& grp : theme.groups) // section ink (e.g. dark lettering on a coloured chorus section)
         if (grp.ink != 0)
             for (int i = grp.first; i <= grp.last && i < (int) knobs.size(); ++i)
@@ -964,6 +1013,14 @@ void AmpPanel::resized()
             if (knobs[(size_t) i].slider == nullptr) // stacked rockers, centred on the knob row
             {
                 auto& rk = knobs[(size_t) i].rockers;
+                if (theme.pushButtons) // side by side, level with the knobs
+                {
+                    const int bw = jmin (58, w / jmax (1, (int) rk.size()));
+                    int bx = cell.getCentreX() - bw * (int) rk.size() / 2;
+                    const int by = cell.getY() + 30 + (cell.getHeight() - 30 - 18) / 2 - 30;
+                    for (auto& r : rk) { r->setBounds (bx, by, bw, 52); bx += bw; }
+                    continue;
+                }
                 const int rh = 26, total = rh * (int) rk.size();
                 int y = cell.getY() + 30 + (cell.getHeight() - 30 - 18 - total) / 2;
                 for (auto& r : rk) { r->setBounds (cell.getX() + jmax (0, (w - 100) / 2), y, jmin (w, 100), rh - 4); y += rh; }
@@ -1120,6 +1177,9 @@ namespace stompui
         { 0xffc8a54e, 0xff2b1d0e, false, "OVERDRIVE" },    // Gold Horse
         { 0xffdcdddf, 0xffc0171d, false, "DISTORTION / SUSTAINER" }, // Big Pi
         { 0xffd2457f, 0xff141414, false, "ANALOG DELAY" },  // Pink Echo
+        { 0xffecebe4, 0xff141414, false, "EQUALIZER" },     // White Seven
+        { 0xff1b1b1d, 0xfff2f2ee, false, "WAH" },           // Black Wah
+        { 0xff2f62b8, 0xff141414, false, "OCTAVE" },        // Blue Octave
     };
 }
 
@@ -1132,6 +1192,7 @@ Footswitch::Footswitch (RangedAudioParameter& p)
 
 void Footswitch::paint (Graphics& g)
 {
+    if (hidden) return;
     if (plate)  // TS: small square chrome switch cap
     {
         auto r = getLocalBounds().toFloat();
@@ -1332,6 +1393,10 @@ void SlotView::choosePedal()
     m.addSectionHeader ("DRIVE");
     for (int t : { amp::PedalType::Boost, amp::PedalType::OD, amp::PedalType::Klon, amp::PedalType::Dist,
                    amp::PedalType::Muff, amp::PedalType::Fuzz }) add (t);
+    m.addSectionHeader ("FILTER / EQ");
+    for (int t : { amp::PedalType::Wah, amp::PedalType::Geq }) add (t);
+    m.addSectionHeader ("PITCH");
+    add (amp::PedalType::Octave);
     m.addSectionHeader ("DELAY");
     add (amp::PedalType::Delay);
     m.showMenuAsync (PopupMenu::Options().withTargetComponent (&addBtn), [this] (int t)
@@ -1363,6 +1428,25 @@ void SlotView::rebuild()
         for (int k = 0; k < (int) d.knobs.size(); ++k)
         {
             Knob kn;
+            const bool fader = type == amp::PedalType::Geq;                    // GE-7 sliders
+            const bool rocker = type == amp::PedalType::Wah && k == 0;         // the wah treadle itself
+            if (fader || rocker)
+            {
+                kn.s = std::make_unique<Slider> (Slider::LinearVertical, Slider::NoTextBox);
+                kn.s->setPopupDisplayEnabled (true, true, nullptr);
+                kn.s->getProperties().set ("style", fader ? "fader" : "hidden");
+                if (fader) kn.s->setDoubleClickReturnValue (true, 5.0);   // double-click = flat
+                if (rocker) { kn.s->setMouseDragSensitivity (180); kn.s->setVelocityBasedMode (false); kn.s->onValueChange = [this] { repaint(); }; }
+                kn.s->setMouseCursor (rocker ? MouseCursor::UpDownResizeCursor : MouseCursor::NormalCursor);
+                kn.label = d.knobs[(size_t) k].label;
+                addAndMakeVisible (*kn.s);
+                kn.att = std::make_unique<AudioProcessorValueTreeState::SliderAttachment> (proc.apvts, pre + ".k" + String (k + 1), *kn.s);
+                if (fader) kn.s->textFromValueFunction = [] (double v) { const double db = (v - 5.0) * 3.0; return (db > 0.05 ? "+" : "") + String (db, 1) + " dB"; };
+                if (rocker) kn.s->textFromValueFunction = [] (double v) { return v < 0.3 ? String ("Heel") : v > 9.7 ? String ("Toe") : String (v, 1); };
+                if (rocker) kn.s->setTooltip ("Drag the pedal up / down. Automate PEDAL in your DAW, or map a MIDI expression pedal to it.");
+                knobs.push_back (std::move (kn));
+                continue;
+            }
             kn.s = std::make_unique<Slider> (Slider::RotaryVerticalDrag, Slider::NoTextBox);
             kn.s->setRotaryParameters (MathConstants<float>::pi * 1.25f, MathConstants<float>::pi * 2.75f, true);
             kn.s->setPopupDisplayEnabled (true, true, nullptr);
@@ -1374,6 +1458,7 @@ void SlotView::rebuild()
             if (isBoss()) ks = amp::KnobStyle::RibbedSilver;   // BOSS: black skirt, silver cap
             if (type == amp::PedalType::Comp) ks = amp::KnobStyle::SmoothBlack;
             if (type == amp::PedalType::Boost) ks = amp::KnobStyle::ClearAcrylic;   // MXR: plain black knobs (TS keeps the knurled ones)
+            if (type == amp::PedalType::Wah) ks = amp::KnobStyle::SmoothBlack;      // AUTO: small knob on the side
             kn.s->getProperties().set ("kstyle", (int) ks);
             kn.label = d.knobs[(size_t) k].label;
             addAndMakeVisible (*kn.s);
@@ -1398,6 +1483,7 @@ void SlotView::rebuild()
         foot = std::make_unique<Footswitch> (*proc.apvts.getParameter (pre + ".on"));
         if (isBoss()) foot->setTreadle (Colour (stompui::looks[type - 1].body));
         if (type == amp::PedalType::OD) foot->setPlate();
+        if (type == amp::PedalType::Wah) { foot->setHidden(); }
         foot->onChange = [this] { repaint(); };
         addAndMakeVisible (*foot);
     }
@@ -1419,7 +1505,8 @@ void SlotView::paint (Graphics& g)
         return;
     }
     if (type == amp::PedalType::Fet) { paintFet (g); return; }
-    if (isBoss()) { paintBoss (g); return; }
+    if (type == amp::PedalType::Wah) { paintWah (g); return; }
+    if (isBoss()) { paintBoss (g); if (type == amp::PedalType::Geq) paintGeq (g); return; }
     if (type == amp::PedalType::Klon) { paintKlon (g); return; }
     if (type == amp::PedalType::Muff) { paintMuff (g); return; }
     if (type == amp::PedalType::Comp) { paintMxr (g); return; }
@@ -1458,7 +1545,7 @@ void SlotView::paint (Graphics& g)
 
 // FET 76: a 1176LN "blackface" front squeezed into a pedal: brushed black panel with rack
 // screws, big INPUT / OUTPUT, small ATTACK / RELEASE, GR meter and ratio buttons.
-bool SlotView::isBoss() const { return type == amp::PedalType::Dist || type == amp::PedalType::Delay; }
+bool SlotView::isBoss() const { return type == amp::PedalType::Dist || type == amp::PedalType::Delay || type == amp::PedalType::Geq || type == amp::PedalType::Octave; }
 
 static void drawLed (Graphics& g, Rectangle<float> led, bool on)
 {
@@ -1484,10 +1571,11 @@ void SlotView::paintBoss (Graphics& g)
 
     // CHECK LED
     g.setColour (ink); g.setFont (uiFont (7.5f, false));
-    g.drawText ("CHECK", led.withY (led.getY() - 11.0f).withHeight (10.0f).expanded (16, 0), Justification::centred);
+    if (type != amp::PedalType::Geq)   // the GE-7 has no CHECK label, its LED sits among the sliders
+        g.drawText ("CHECK", led.withY (led.getY() - 11.0f).withHeight (10.0f).expanded (16, 0), Justification::centred);
     drawLed (g, led, foot != nullptr && foot->isOn());
     g.setColour (ink); g.setFont (uiFont (10.0f));
-    for (size_t i = 0; i < knobs.size(); ++i)
+    for (size_t i = 0; i < knobs.size() && type != amp::PedalType::Geq; ++i)
     {
         const auto kb = knobs[i].s->getBounds().toFloat();
         const bool centre = (int) i == bossCentreKnob;
@@ -1677,6 +1765,136 @@ void SlotView::paintEp (Graphics& g)
     g.drawText ("OUT", Rectangle<float> (face.getX() + 3.0f, epNameY + 14.0f, 18.0f, 10.0f), Justification::centred);
 }
 
+// Tapered outline (wider at the toe), with rounded corners: the wah's housing, frame and pad.
+static Path taperShape (Rectangle<float> r, float bottomInset, float rTop, float rBottom)
+{
+    const float x0 = r.getX(), x1 = r.getRight(), y0 = r.getY(), y1 = r.getBottom();
+    const float bx0 = x0 + bottomInset, bx1 = x1 - bottomInset;
+    Path p;
+    p.startNewSubPath (x0 + rTop, y0);
+    p.lineTo (x1 - rTop, y0);
+    p.quadraticTo (x1, y0, x1, y0 + rTop);
+    p.lineTo (bx1, y1 - rBottom);
+    p.quadraticTo (bx1, y1, bx1 - rBottom, y1);
+    p.lineTo (bx0 + rBottom, y1);
+    p.quadraticTo (bx0, y1, bx0, y1 - rBottom);
+    p.lineTo (x0, y0 + rTop);
+    p.quadraticTo (x0, y0, x0 + rTop, y0);
+    p.closeSubPath();
+    return p;
+}
+
+// White Seven (GE-7 style): BOSS body (drawn by paintBoss) with the slider panel on top:
+// frequency labels, +15 / 0 / -15 dB lines and the LEVEL column.
+void SlotView::paintGeq (Graphics& g)
+{
+    if (knobs.size() < 8) return;
+    const Colour ink (0xff141414);
+    auto yOf = [this] (double v) { auto& sl = *knobs[0].s; return (float) sl.getY() + (float) sl.getPositionOfValue (v); };
+    const float x0 = geqArea.getX(), x1 = geqArea.getRight();
+    const char* marks[] { "+15", "0", "-15" };
+    const double vals[] { 10.0, 5.0, 0.0 };
+    for (int i = 0; i < 3; ++i)
+    {
+        const float y = yOf (vals[i]);
+        g.setColour (ink); g.setFont (uiFont (7.5f, false));
+        g.drawText (marks[i], Rectangle<float> (x0, y - 5.0f, 18.0f, 10.0f), Justification::centredLeft);
+        g.setColour (ink.withAlpha (i == 1 ? 0.8f : 0.45f));
+        g.fillRect (x0 + 18.0f, y - (i == 1 ? 0.75f : 0.5f), x1 - x0 - 18.0f, i == 1 ? 1.5f : 1.0f);
+    }
+    g.setColour (ink); g.setFont (uiFont (8.0f));
+    for (auto& k : knobs)
+    {
+        const auto kb = k.s->getBounds().toFloat();
+        g.drawText (k.label.toUpperCase(), Rectangle<float> (kb.getCentreX() - 18.0f, geqArea.getY(), 36.0f, 11.0f), Justification::centred);
+    }
+    const float lx = ((float) knobs[6].s->getRight() + (float) knobs[7].s->getX()) * 0.5f;
+    g.setColour (ink.withAlpha (0.4f));
+    g.drawVerticalLine ((int) lx, led.getBottom() + 4.0f, geqArea.getBottom());
+}
+
+// Black Wah, seen from above like a modern Cry Baby: black housing tapering toward the heel,
+// a brushed steel rocker frame and a rubber pad with V-shaped ribs. Drag the pad for the
+// pedal position; click the toe (where the LED is) to switch it on / off.
+void SlotView::paintWah (Graphics& g)
+{
+    const auto s = shell;
+    const float taper = s.getWidth() * 0.06f;
+    // side knob (AUTO) shaft, under the housing edge
+    if (knobs.size() >= 2)
+    {
+        const auto kb = knobs[1].s->getBounds().toFloat();
+        g.setColour (Colour (0xff7d8086)); g.fillRect (s.getRight() - 6.0f, kb.getCentreY() - 3.0f, kb.getX() - s.getRight() + 10.0f, 6.0f);
+    }
+    const Path housing = taperShape (s, taper, 16.0f, 10.0f);
+    DropShadow (Colours::black.withAlpha (0.6f), 16, { 4, 10 }).drawForPath (g, housing);
+    g.setGradientFill (ColourGradient (Colour (0xff2b2c2f), s.getX(), s.getY(), Colour (0xff111113), s.getRight(), s.getY(), false));
+    g.fillPath (housing);
+    g.setColour (Colours::white.withAlpha (0.10f)); g.strokePath (housing, PathStrokeType (1.0f));
+
+    // brushed steel rocker frame
+    const auto f = treadle;
+    const float ft = taper * f.getHeight() / s.getHeight();
+    const Path frame = taperShape (f, ft, 12.0f, 7.0f);
+    g.setGradientFill (ColourGradient (Colour (0xff9a9da2), f.getX(), f.getY(), Colour (0xffd9dbde), f.getCentreX(), f.getY(), true));
+    g.fillPath (frame);
+    g.saveState();
+    g.reduceClipRegion (frame);
+    for (float y = f.getY(); y < f.getBottom(); y += 1.0f)   // brushing
+    {
+        const float a = 0.02f + 0.04f * (float) (((int) (y * 5.7f)) % 7) / 7.0f;
+        g.setColour (((int) y % 2 == 0) ? Colours::white.withAlpha (a) : Colours::black.withAlpha (a));
+        g.drawHorizontalLine ((int) y, f.getX(), f.getRight());
+    }
+    g.restoreState();
+    g.setColour (Colours::black.withAlpha (0.35f)); g.strokePath (frame, PathStrokeType (1.0f));
+
+    // rubber pad: V-shaped ribs pointing to the toe, a smooth band with the name near the heel
+    const float topBar = 15.0f, botBar = 14.0f, side = 6.0f;
+    auto pr = Rectangle<float> (f.getX() + side, f.getY() + topBar, f.getWidth() - 2.0f * side, f.getHeight() - topBar - botBar);
+    const float ptaper = ft * pr.getHeight() / f.getHeight();
+    const Path pad = taperShape (pr, ptaper, 5.0f, 4.0f);
+    g.setColour (Colour (0xff242427)); g.fillPath (pad);
+    g.saveState();
+    g.reduceClipRegion (pad);
+    const auto band = Rectangle<float> (pr.getX(), pr.getBottom() - 46.0f, pr.getWidth(), 30.0f);
+    const float depth = pr.getWidth() * 0.16f, step = 8.0f;
+    for (float y = pr.getY() + 6.0f; y < pr.getBottom() + depth; y += step)
+    {
+        if (y > band.getY() - 3.0f && y - depth < band.getBottom() + 3.0f) continue;
+        Path v;
+        v.startNewSubPath (pr.getX() - 2.0f, y + depth);
+        v.lineTo (pr.getCentreX(), y);
+        v.lineTo (pr.getRight() + 2.0f, y + depth);
+        g.setColour (Colours::white.withAlpha (0.07f)); g.strokePath (v, PathStrokeType (1.0f), AffineTransform::translation (0, 1.3f));
+        g.setColour (Colour (0xff0c0c0e));             g.strokePath (v, PathStrokeType (2.4f, PathStrokeType::mitered));
+    }
+    g.setColour (Colour (0xff1b1b1e)); g.fillRect (band);
+    g.setColour (Colours::black.withAlpha (0.6f)); g.drawHorizontalLine ((int) band.getY(), band.getX(), band.getRight());
+    g.setColour (Colours::white.withAlpha (0.06f)); g.drawHorizontalLine ((int) band.getBottom(), band.getX(), band.getRight());
+    g.setFont (FontOptions (Font::getDefaultSansSerifFontName(), 13.0f, Font::bold));
+    g.setColour (Colours::black.withAlpha (0.8f)); g.drawText ("BLACK WAH", band.translated (0, 1.0f), Justification::centred);
+    g.setColour (Colours::white.withAlpha (0.22f)); g.drawText ("BLACK WAH", band, Justification::centred);   // moulded in the rubber
+    // rocking: the end that is pushed down falls into shadow
+    const float p = knobs.empty() ? 0.5f : (float) (knobs[0].s->getValue() / 10.0);
+    g.setGradientFill (ColourGradient (Colours::black.withAlpha (0.30f * p), pr.getX(), pr.getY(),
+                                       Colours::black.withAlpha (0.30f * (1.0f - p)), pr.getX(), pr.getBottom(), false));
+    g.fillPath (pad);
+    g.restoreState();
+    g.setColour (Colours::black.withAlpha (0.5f)); g.strokePath (pad, PathStrokeType (1.0f));
+
+    drawLed (g, led, foot != nullptr && foot->isOn());
+    g.setColour (Colour (0xff2a2b2e).withAlpha (0.8f)); g.setFont (uiFont (6.5f));
+    g.drawText ("STUDIO DOREDDO", Rectangle<float> (f.getX(), f.getBottom() - botBar, f.getWidth(), botBar), Justification::centred);
+
+    if (knobs.size() >= 2)
+    {
+        g.setColour (Colour (0xfff2f2ee).withAlpha (0.8f)); g.setFont (uiFont (7.5f));
+        const auto kb = knobs[1].s->getBounds().toFloat();
+        g.drawText ("AUTO", kb.withY (kb.getBottom() - 1.0f).withHeight (10.0f).expanded (8, 0), Justification::centred);
+    }
+}
+
 // Fuzz Face style: round grey hammertone shell on a black base ring; knobs as eyes,
 // the name as the nose, the footswitch as the mouth.
 void SlotView::paintFuzzFace (Graphics& g)
@@ -1830,6 +2048,7 @@ void SlotView::resized()
         shell = Rectangle<float> (d, d).withCentre ({ b.getCentreX(), b.getY() + d * 0.5f + (b.getHeight() - d) * 0.3f });
     }
     else if (type == amp::PedalType::Boost) shell = b.withSizeKeepingCentre (b.getWidth() * 0.62f, b.getHeight());   // mini pedal
+    else if (type == amp::PedalType::Wah) shell = b.withSizeKeepingCentre (jmin (b.getWidth() * 0.56f, b.getHeight() * 0.42f), b.getHeight());
     else shell = b;
     const auto s = shell;
     led = Rectangle<float> (12, 12).withCentre ({ s.getCentreX(), s.getY() + (round ? s.getHeight() * 0.09f : 18.0f) });
@@ -1885,9 +2104,34 @@ void SlotView::resized()
         }
         return;
     }
+    if (type == amp::PedalType::Wah) // Cry Baby: steel rocker over the housing, toe = on/off, side knob
+    {
+        treadle = s.reduced (5.0f, 0).withTrimmedTop (4.0f).withTrimmedBottom (6.0f);
+        const float toeZone = treadle.getHeight() * 0.16f;
+        if (foot) foot->setBounds (treadle.withHeight (toeZone).toNearestInt());
+        if (! knobs.empty()) knobs[0].s->setBounds (treadle.withTrimmedTop (toeZone).toNearestInt());
+        if (knobs.size() >= 2) knobs[1].s->setBounds (Rectangle<float> (30, 30).withCentre ({ s.getRight() + 20.0f, s.getY() + s.getHeight() * 0.62f }).toNearestInt());
+        led = Rectangle<float> (7, 7).withCentre ({ s.getCentreX(), treadle.getY() + 7.5f });
+        return;
+    }
+    if (type == amp::PedalType::Geq) // GE-7: CHECK LED top left, seven sliders and LEVEL on top, BOSS treadle below
+    {
+        led = Rectangle<float> (7, 7).withCentre ({ s.getX() + 24.0f, s.getY() + 20.0f });
+        geqArea = Rectangle<float> (s.getX() + 14.0f, s.getY() + 28.0f, s.getWidth() - 28.0f, 80.0f);
+        const float sx = geqArea.getX() + 18.0f, gap = 6.0f;
+        const float colW = (geqArea.getRight() - sx - gap) / 8.0f;
+        for (int i = 0; i < (int) knobs.size() && i < 8; ++i)
+            knobs[(size_t) i].s->setBounds (Rectangle<float> (sx + colW * (float) i + (i == 7 ? gap : 0.0f), geqArea.getY() + 12.0f,
+                                                              colW, geqArea.getHeight() - 12.0f).toNearestInt());
+        bossStepY = s.getY() + 116.0f;   // same body split (and treadle) as the other BOSS pedals
+        if (knobs.size() >= 8)            // CHECK LED between the 6.4k and LEVEL sliders, at the top of the slots
+            led = Rectangle<float> (6, 6).withCentre ({ ((float) knobs[6].s->getRight() + (float) knobs[7].s->getX()) * 0.5f, geqArea.getY() + 17.0f });
+        if (foot) foot->setBounds (Rectangle<float> (s.getX() + 14.0f, bossStepY + 66.0f, s.getWidth() - 28.0f, s.getBottom() - bossStepY - 78.0f).toNearestInt());
+        return;
+    }
     if (isBoss()) // BOSS compact: two outer knobs, a smaller centre knob a little lower, treadle below
     {
-        bossCentreKnob = type == amp::PedalType::Dist ? 0 : 1;   // DS-1: LEVEL in the middle; DM-2: ECHO
+        bossCentreKnob = type == amp::PedalType::Dist ? 0 : 1;   // DS-1: LEVEL in the middle; DM-2: ECHO; OC-2: DIRECT LEVEL
         led = Rectangle<float> (7, 7).withCentre ({ s.getCentreX(), s.getY() + 20.0f });
         const float big = 50.0f, small = 38.0f, rowY = s.getY() + 14.0f;
         int outer = 0;
@@ -1953,7 +2197,9 @@ void StompView::swapSlots (int a, int b)
 {
     if (! isPositiveAndBelow (a, amp::PedalBoard::kSlots) || ! isPositiveAndBelow (b, amp::PedalBoard::kSlots)) return;
     const String pa = "slot" + String (a + 1), pb = "slot" + String (b + 1);
-    for (auto suffix : { ".k1", ".k2", ".k3", ".k4", ".ratio", ".meter", ".on", ".type" })
+    StringArray suffixes { ".ratio", ".meter", ".on", ".type" };
+    for (int k = SkunkProcessor::kPedalKnobs; k >= 1; --k) suffixes.insert (0, ".k" + String (k));
+    for (auto& suffix : suffixes)
     {
         auto* x = proc.apvts.getParameter (pa + suffix);
         auto* y = proc.apvts.getParameter (pb + suffix);
@@ -2543,7 +2789,7 @@ MidiSettingsView::MidiSettingsView (MidiControl& m) : midi (m)
     addAndMakeVisible (toggleMode);
     info.setText ("Program Change 1, 2, 3... loads your presets in name order "
                   "(name them \"01 Clean\", \"02 Crunch\"... to choose the order). "
-                  "Click Learn, then press the footswitch.", dontSendNotification);
+                  "Click Learn, then press the footswitch (or move the expression pedal).", dontSendNotification);
     info.setFont (uiFont (13.0f, false));
     info.setColour (Label::textColourId, col::mute);
     info.setJustificationType (Justification::topLeft);

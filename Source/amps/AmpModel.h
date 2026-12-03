@@ -4,7 +4,8 @@
 //
 // To add an amp:
 //   1. Create Source/amps/YourAmp.h/.cpp deriving from AmpModel.
-//   2. Register it in AmpRegistry.cpp (append to the end of the list!).
+//   2. Register it in AmpRegistry.cpp. The list index is saved in presets: append it, or if
+//      it is inserted, bump kStateLayout and add a migration (PluginProcessor.cpp).
 //   3. Add the .cpp to AMP_SOURCES in CMakeLists.txt.
 // Parameters, host automation and the editor UI are generated automatically
 // from params(); panel colours from theme().
@@ -99,6 +100,7 @@ struct PanelTheme
     int numberedScale = 0;       // GoldCap knobs: printed numbers instead of dots. 1 = JCM800 style, 2 = plexi style (small knob, wide light scale)
     bool labelsBelow  = false;   // knob names under the knobs, value shown only while dragging (blackface)
     bool meshGrille   = false;   // expanded-metal grille across the top (Californian heads)
+    bool pushButtons  = false;   // inline switches drawn as square black push buttons side by side (80s bass heads)
     std::vector<PanelGroup> groups;
     GroupStyle groupStyle = GroupStyle::Outline;
 };

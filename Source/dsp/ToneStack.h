@@ -19,6 +19,8 @@ inline constexpr ToneStackParts kStack2555 { 220e3, 1e6, 22e3, 33e3, 470e-12, 22
 inline constexpr ToneStackParts kStack2203 { 220e3, 1e6, 25e3, 33e3, 470e-12, 22e-9, 22e-9 };
 // 1959 Super Lead (plexi era): 220k / 1M / 25k / 33k, 500p / 22n / 22n
 inline constexpr ToneStackParts kStack1959 { 220e3, 1e6, 25e3, 33e3, 500e-12, 22e-9, 22e-9 };
+// 1992 Super Bass: 220k / 1M / 25k / 56k, 250p / 22n / 22n (smoother top, a little less mid)
+inline constexpr ToneStackParts kStack1992 { 220e3, 1e6, 25e3, 56e3, 250e-12, 22e-9, 22e-9 };
 
 // t, m in 0..1 (linear pots), l = bass pot position after log taper.
 inline void toneStackCoefs (const ToneStackParts& p, double t, double m, double l, double sr,

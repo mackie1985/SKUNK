@@ -30,7 +30,10 @@ inline SpeakerImpedance speakerImpedanceFor (int cab)
         case Cab::Open2x12:      return {  80.0f, 4.5f, 4.0f, 3.0f };   // alnico 12"s
         case Cab::Open2x12Clean: return {  75.0f, 4.0f, 3.5f, 2.5f };
         case Cab::Bass8x10:      return {  60.0f, 3.5f, 2.5f, 2.0f };   // eight 10"s in a sealed box
+        case Cab::Bass4x12:      return {  75.0f, 4.0f, 3.0f, 2.3f };   // sealed 4x12 bass cab
+        case Cab::Bass4x10Horn:  return {  65.0f, 3.5f, 2.5f, 1.8f };   // ported 4x10, crossover to the horn
         case Cab::Closed4x12:
+        case Cab::Closed4x12Vintage: return { 95.0f, 4.5f, 3.0f, 2.4f };   // sealed 4x12, lighter vintage cones
         default:                 return { 105.0f, 4.0f, 3.0f, 2.5f };   // sealed 4x12 (also used with loaded IRs)
     }
 }

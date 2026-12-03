@@ -5,7 +5,8 @@
 //   Squeeze (OTA compressor, "Dyna Comp" style), Round Fuzz (germanium "Fuzz Face" style),
 //   Green 808 (TS-808 style overdrive), Silver Boost (EP Booster style JFET boost),
 //   Orange One (DS-1 style distortion), FET 76 (1176LN style FET compressor), Gold Horse
-//   (Klon Centaur style overdrive), Big Pi (Big Muff Pi style fuzz), Pink Echo (DM-2 style delay).
+//   (Klon Centaur style overdrive), Big Pi (Big Muff Pi style fuzz), Pink Echo (DM-2 style delay),
+//   White Seven (GE-7 style graphic EQ), Black Wah (Cry Baby style wah), Blue Octave (OC-2 style octaver).
 //   The board's slots (left to right) decide the order.
 //
 // Signal scale: 1.0 = 0 dBFS. A guitar DI peaking around -12 dBFS is treated as roughly
@@ -481,18 +482,178 @@ private:
     float wet = 0.4f, fb = 0.3f, glide = 0.001f;
 };
 
+// BOSS GE-7 style 7-band graphic EQ: 100 / 200 / 400 / 800 / 1.6k / 3.2k / 6.4k Hz, each
+// +-15 dB (slider at 5 = flat), and a LEVEL slider (+-15 dB). Clean and flat when centred.
+class WhiteSeven : public Pedal
+{
+public:
+    static constexpr int kBands = 7;
+    static constexpr double kFreq[kBands] { 100.0, 200.0, 400.0, 800.0, 1600.0, 3200.0, 6400.0 };
+    float band[kBands] { 5, 5, 5, 5, 5, 5, 5 };
+    float level = 5.0f;
+    static float toDb (float k) { return (k - 5.0f) * 3.0f; }   // slider 0..10 -> -15..+15 dB
+    void prepare (double fs) override { sr = fs; for (auto& b : last) b = 999.0f; update(); reset(); }
+    void reset() override { for (auto& f : eq) f.reset(); }
+    void update() override
+    {
+        for (int i = 0; i < kBands; ++i)
+            if (band[i] != last[i])
+            {
+                last[i] = band[i];
+                // the GE-7's gyrator bands get a little narrower as they are pushed further
+                const double dB = toDb (band[i]);
+                eq[i].setup (Biquad::Type::Peaking, sr, kFreq[i], 0.9 + 0.035 * std::abs (dB), dB);
+                active[i] = std::abs (dB) > 0.01;
+            }
+        outGain = pedalmath::dB (toDb (level));
+    }
+    float process (float x) noexcept override
+    {
+        for (int i = 0; i < kBands; ++i) if (active[i]) x = eq[i].process (x);
+        return x * outGain;
+    }
+private:
+    double sr = 48000;
+    Biquad eq[kBands];
+    bool active[kBands] {};
+    float last[kBands] {};
+    float outGain = 1;
+};
+
+// Cry Baby style wah: the inductor / transistor circuit is a resonant band-pass that sweeps
+// from about 420 Hz (heel down) to 2.2 kHz (toe down), narrow at the heel and wider at the
+// toe, with some low end leaking through. PEDAL = rocker position (automate it, or map a MIDI
+// expression pedal to it). AUTO (0 = off) turns it into an envelope wah: picking harder
+// opens it from where the PEDAL is set.
+class BlackWah : public Pedal
+{
+public:
+    float pedal = 5.0f, autoAmt = 0.0f;
+    void prepare (double fs) override
+    {
+        sr = fs;
+        inHp.setup (OnePole::Kind::HighPass, fs, 40.0);
+        outLp.setup (OnePole::Kind::LowPass, fs, 9000.0);
+        envAtt = (float) (1.0 - std::exp (-1.0 / (0.004 * fs)));
+        envRel = (float) (1.0 - std::exp (-1.0 / (0.12 * fs)));
+        posGlide = (float) (1.0 - std::exp (-1.0 / (0.012 * fs)));
+        update(); reset();
+        pos = target;
+        design (pos);
+    }
+    void reset() override { ic1 = ic2 = 0.0f; env = 0.0f; inHp.reset(); outLp.reset(); pos = target; counter = 0; }
+    void update() override { target = std::clamp (pedal / 10.0f, 0.0f, 1.0f); amt = std::clamp (autoAmt / 10.0f, 0.0f, 1.0f); }
+    float process (float xin) noexcept override
+    {
+        const float x = inHp.process (xin);
+        float want = target;
+        if (amt > 0.0f)
+        {
+            const float a = std::abs (x);
+            env += (a > env ? envAtt : envRel) * (a - env);
+            want = std::min (1.0f, target + amt * std::min (1.0f, env * 14.0f));
+        }
+        pos += posGlide * (want - pos);
+        if (++counter >= 8) { counter = 0; design (pos); }
+        // TPT state-variable filter
+        const float v3 = x - ic2;
+        const float v1 = a1 * ic1 + a2 * v3;
+        const float v2 = ic2 + a2 * ic1 + a3 * v3;
+        ic1 = 2.0f * v1 - ic1;
+        ic2 = 2.0f * v2 - ic2;
+        const float bp = v1, lp = v2;
+        float y = bp * peak + lp * kLeak;
+        y = std::tanh (y * 0.8f) / 0.8f;                      // the transistor stage when pushed
+        return outLp.process (y) * kCal;
+    }
+    static constexpr float kLeak = 0.28f;
+    static inline const float kCal = pedalmath::dB (4.5f); // mid position = about bypass loudness (measured)
+private:
+    void design (float p)
+    {
+        const double fc = 420.0 * std::pow (2200.0 / 420.0, (double) p);
+        const double q = 7.0 - 3.5 * p;                       // narrow heel, wider toe
+        const double g = std::tan (kPi * std::min (fc, sr * 0.45) / sr), k = 1.0 / q;
+        a1 = (float) (1.0 / (1.0 + g * (g + k)));
+        a2 = (float) (g * a1);
+        a3 = (float) (g * a2);
+        peak = (float) (k * (2.2 + 1.6 * p));                 // band-pass normalised to 0 dB, then the peak level
+    }
+    double sr = 48000;
+    OnePole inHp, outLp;
+    float ic1 = 0, ic2 = 0, a1 = 1, a2 = 0, a3 = 0, peak = 1;
+    float pos = 0.5f, target = 0.5f, amt = 0, env = 0, envAtt = 0, envRel = 0, posGlide = 0.001f;
+    int counter = 0;
+};
+
+// OC-2 style analog octaver: the input is low-passed, squared up (with hysteresis) and fed
+// to two flip-flops (one and two octaves down). Each flip-flop flips the polarity of the
+// low-passed signal, so the octaves keep the note's own envelope and a warm, slightly
+// synthy tone. Tracks single notes; chords and high notes make it glitch like the original.
+class BlueOctave : public Pedal
+{
+public:
+    float oct2 = 0.0f, oct1 = 5.0f, direct = 5.0f;
+    void prepare (double fs) override
+    {
+        trackHp.setup (OnePole::Kind::HighPass, fs, 60.0);
+        trackLp1.setup (Biquad::Type::LowPass, fs, 320.0, -3.0);
+        trackLp2.setup (Biquad::Type::LowPass, fs, 320.0, -3.0);
+        sub1Lp.setup (Biquad::Type::LowPass, fs, 900.0, -3.0);
+        sub2Lp.setup (Biquad::Type::LowPass, fs, 600.0, -3.0);
+        dcHp.setup (OnePole::Kind::HighPass, fs, 20.0);
+        envAtt = (float) (1.0 - std::exp (-1.0 / (0.002 * fs)));
+        envRel = (float) (1.0 - std::exp (-1.0 / (0.06 * fs)));
+        update(); reset();
+    }
+    void reset() override
+    {
+        trackHp.reset(); trackLp1.reset(); trackLp2.reset(); sub1Lp.reset(); sub2Lp.reset(); dcHp.reset();
+        env = 0.0f; sq = false; ff1 = ff2 = 1.0f; gate = 0.0f;
+    }
+    void update() override
+    {
+        auto lvl = [] (float k) { return 2.83f * std::pow (std::clamp (k / 10.0f, 0.0f, 1.0f), 1.5f); };   // 5 = unity
+        gDirect = lvl (direct); g1 = lvl (oct1) * kSubCal; g2 = lvl (oct2) * kSubCal;
+    }
+    float process (float x) noexcept override
+    {
+        const float t = trackLp2.process (trackLp1.process (trackHp.process (x)));
+        const float a = std::abs (t);
+        env += (a > env ? envAtt : envRel) * (a - env);
+        // Schmitt trigger; each rising edge clocks the first flip-flop, its rising edge the second
+        const float h = 0.25f * env;
+        if (! sq && t > h)       { sq = true; ff1 = -ff1; if (ff1 > 0.0f) ff2 = -ff2; }
+        else if (sq && t < -h)   sq = false;
+        // the octave output fades out on quiet signals instead of chattering
+        const float want = env > 0.004f ? 1.0f : 0.0f;
+        gate += (want > gate ? 0.01f : 0.0005f) * (want - gate);
+        const float s1 = sub1Lp.process (t * ff1) * gate;
+        const float s2 = sub2Lp.process (t * ff2) * gate;
+        return x * gDirect + dcHp.process (s1 * g1 + s2 * g2);
+    }
+    static inline const float kSubCal = pedalmath::dB (6.0f); // an octave knob at 5 about as loud as DIRECT at 5 (measured)
+private:
+    OnePole trackHp, dcHp;
+    Biquad trackLp1, trackLp2, sub1Lp, sub2Lp;
+    float env = 0, envAtt = 0, envRel = 0, ff1 = 1, ff2 = 1, gate = 0;
+    float gDirect = 1, g1 = 1, g2 = 0;
+    bool sq = false;
+};
+
 //==============================================================================
 // The board: up to 4 slots, wired left to right. Each slot holds one pedal type (or is
 // empty), can be switched on/off without clicks (10 ms fade), and crossfades when its
 // pedal type changes.
 namespace PedalType { constexpr int Empty = 0, Comp = 1, Fuzz = 2, OD = 3, Boost = 4, Dist = 5, Fet = 6,
-                      Klon = 7, Muff = 8, Delay = 9, Count = 10; }
+                      Klon = 7, Muff = 8, Delay = 9, Geq = 10, Wah = 11,
+                      Octave = 12, Count = 13; }
 
 class PedalSlot
 {
 public:
     SqueezeComp comp; RoundFuzz fuzz; Green808 od; SilverBoost boost; OrangeOne ds; FetComp fet;
-    GoldHorse klon; BigPi muff; PinkEcho delay;
+    GoldHorse klon; BigPi muff; PinkEcho delay; WhiteSeven geq; BlackWah wah; BlueOctave oct;
 
     void prepare (double fs)
     {
@@ -503,7 +664,7 @@ public:
     }
     void reset() { for (auto* p : all()) p->reset(); }
 
-    // Knobs in pedalDefs order (k[0..3]); bright = Silver Boost "Bright" switch;
+    // Knobs in pedalDefs order (k[0..7]); bright = Silver Boost "Bright" switch;
     // ratio = FET 76 ratio button (0..4).
     void set (int newType, bool isOn, const float* k, int bright, int ratio = 0)
     {
@@ -522,6 +683,10 @@ public:
         klon.gain = k[0]; klon.treble = k[1]; klon.output = k[2];
         muff.volume = k[0]; muff.tone = k[1]; muff.sustain = k[2];
         delay.rate = k[0]; delay.echo = k[1]; delay.intensity = k[2];
+        for (int b = 0; b < WhiteSeven::kBands; ++b) geq.band[b] = k[b];
+        geq.level = k[7];
+        wah.pedal = k[0]; wah.autoAmt = k[1];
+        oct.oct2 = k[0]; oct.direct = k[1]; oct.oct1 = k[2];
         for (auto* p : all()) p->update();
     }
 
@@ -555,12 +720,13 @@ public:
     }
 
 private:
-    std::array<Pedal*, 9> all() { return { &comp, &fuzz, &od, &boost, &ds, &fet, &klon, &muff, &delay }; }
+    std::array<Pedal*, 12> all() { return { &comp, &fuzz, &od, &boost, &ds, &fet, &klon, &muff, &delay, &geq, &wah, &oct }; }
     Pedal* get (int t)
     {
         switch (t) { case PedalType::Comp: return &comp; case PedalType::Fuzz: return &fuzz; case PedalType::OD: return &od;
                      case PedalType::Boost: return &boost; case PedalType::Dist: return &ds; case PedalType::Fet: return &fet;
                      case PedalType::Klon: return &klon; case PedalType::Muff: return &muff; case PedalType::Delay: return &delay;
+                     case PedalType::Geq: return &geq; case PedalType::Wah: return &wah; case PedalType::Octave: return &oct;
                      default: return nullptr; }
     }
     int type = PedalType::Empty, prevType = PedalType::Empty;
