@@ -71,6 +71,9 @@ def esc(s):
         elif c=='"': out.append('\\"')
         elif c=='\\': out.append('\\\\')
         else: out.append('\\%03o'%b)
+        # a digit right after an octal escape: close the literal so no compiler reads it as part of it
+        if b >= 128: pass
+        elif c.isdigit() and len(out) >= 2 and out[-2].startswith('\\') and out[-2][1:].isdigit(): out.insert(len(out)-1, '" "')
     return '"'+''.join(out)+'"'
 lines=[]
 for en,ja in JA:
