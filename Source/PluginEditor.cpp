@@ -1517,7 +1517,7 @@ void SlotView::choosePedal (Component* target)
     for (int t : { amp::PedalType::BassDI, amp::PedalType::B7K }) add (t);
     m.addSectionHeader (skunk::tr ("DELAY"));
     add (amp::PedalType::Delay);
-    constexpr int kRemove = 1000;
+    static constexpr int kRemove = 1000;   // static: usable in the lambda without capturing (MSVC)
     if (type > 0) { m.addSeparator(); m.addItem (kRemove, skunk::tr ("Remove pedal")); }
     m.showMenuAsync (PopupMenu::Options().withTargetComponent (target), [this] (int t)
     {
