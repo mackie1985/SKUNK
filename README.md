@@ -13,7 +13,7 @@ SKUNK is a free, open-source guitar amp simulator. It runs as a VST3 or AU plugi
 
 ![SKUNK with the Lead 22/03 amp](docs/lead2203.png)
 
-You can swap amp models in and out. It currently has thirteen built-in models: ten guitar amps, listed by era (which also runs from clean to high gain), two bass amps and a bass preamp / DI. **NAM Capture** plays any Neural Amp Modeler capture you load (see [below](#nam-captures)).
+You can swap amp models in and out. It currently has fourteen built-in models: eleven guitar amps, listed by era (which also runs from clean to high gain), two bass amps and a bass preamp / DI. **NAM Capture** plays any Neural Amp Modeler capture you load (see [below](#nam-captures)).
 
 | Amp | Modelled after | Controls |
 |---|---|---|
@@ -27,6 +27,7 @@ You can swap amp models in and out. It currently has thirteen built-in models: t
 | **Silver 25/55** | 1987 Silver Jubilee (2555) 100W | Presence, Bass, Middle, Treble, Output Master, Lead Master, Input Gain; Clean / Rhythm Clip / Lead; 100W / 50W |
 | **Hot 100** | SLO-100 Super Lead Overdrive | Presence, Bass, Middle, Treble, Master, Preamp; Clean / Crunch / Overdrive |
 | **Dual 100** | Early-90s Dual Rectifier, 100W | Gain, Treble, Mid, Bass, Presence, Master; Vintage / Modern; Diode / Tube rectifier |
+| **Block 120** | Original (1992) 5150 style 120W high gain | Rhythm Pre Gain, Bright, Crunch; Lead Pre Gain; Low, Mid, High; Rhythm / Lead Post Gain; Resonance, Presence; Rhythm / Lead |
 | **Bass 300** | Ampeg SVT style 300W bass head | Gain, Bass, Midrange, Treble, Master; Ultra Hi / Ultra Lo rocker switches; Frequency selector 220 / 450 / 800 / 1.6k / 3k |
 | **Bass 800** | Gallien-Krueger 800RB style solid-state bass head | Volume; Lo Cut / Mid Contour / Hi Boost buttons; Treble, Hi-Mid, Lo-Mid, Bass; Boost Level; Master |
 | **Rack DI** | SansAmp RBI style rackmount bass preamp / DI | Drive, Presence, Blend, Bass, Mid, Treble, Level |
@@ -40,13 +41,13 @@ You can swap amp models in and out. It currently has thirteen built-in models: t
 - **Silver 25/55:** diode clipping in Rhythm Clip and Lead, the core of the Jubilee sound
 - **Hot 100:** cascaded gain stages with a cold clipper; the channel switch changes how many stages are in the path
 - **Dual 100:** four cascaded gain stages into a post-gain tone stack and four 6L6s. Modern adds a gain stage, looser lows, scooped mids and more top end; the tube rectifier adds sag and bloom, the diode rectifier is tight and immediate
-- **Super 92 70's:** the Super Lead circuit with the Super Bass changes: both channels share one fully bypassed V1 cathode (a little less gain, full lows), no bright cap, 0.1 µF coupling caps and a smoother tone stack. Fatter and warmer than the Super 59, with more headroom; also great for guitar. Both Super 92s pick the **4x12 Bass (British)** cabinet.
+- **Super 92 70's:** the Super Lead circuit with the Super Bass changes: both channels share one fully bypassed V1 cathode (a little less gain, full lows), no bright cap, 0.1 µF coupling caps and a smoother tone stack. Fatter and warmer than the Super 59, with more headroom. Both Super 92s pick the **4x12 Bass (British)** cabinet.
 - **Super 92 80's:** the JCM800-era redesign: one channel, no presence or master volume, and a tone section with a swept **Middle** (Mid Sweep, 400 Hz – 1 kHz) and **Slope** (low: round and full; high: tighter lows and more drive) instead of the classic tone stack. Punchier and more modern than the 70's.
 - **Bass 800:** a stiff, fast solid-state bass head. Lo Cut rolls off stage rumble, Mid Contour puts a notch around 500 Hz for a round sound, Hi Boost adds edge; the active 4-band EQ works at 60 Hz, 250 Hz, 1 kHz and 4 kHz. **Boost Level** is a gain stage after the EQ that adds the growl as you turn it up. It picks the **4x10 Bass + Horn** cabinet.
 - **Bass 300:** clean, round low end that growls when you turn up the Gain; six 6550s, active bass and treble, a midrange control with a 5-way frequency selector, Ultra Lo (deep lows up, mids scooped) and Ultra Hi (top end lift). It picks the **8x10 Bass** cabinet, and the tuner reads down to a 5-string's low B
 - **Rack DI:** a tube-amp emulation with its own speaker voicing, so it goes "direct to the desk" and picks **Line Out** (no cabinet). Drive sets the gain and grit, Presence the attack and upper harmonics, Blend mixes in the clean DI (at 0 only the clean signal and the EQ remain), and the active Bass (80 Hz), Mid (1 kHz) and Treble (3.2 kHz) cut or boost ±12 dB, flat at 12 o'clock
 - **Tube amps:** passive TMB tone stack calculated from each amp's real component values, EL34 power amp with supply sag. Preamp tubes model grid conduction, so a hard pick briefly pushes the stage colder and it blooms back (the touch response of a real amp), and the power amp's output follows the speaker's impedance: amps with little or no negative feedback (Chime 30 most of all) get the cone-resonance thump and the treble lift of a real speaker, solid-state ones stay flat. The power amp is a push-pull pair (class A on the Chime 30, class AB elsewhere, with a little mismatch between the tubes) into an output transformer whose core saturates on big low notes, and the speaker itself compresses, its lows run out of excursion and its upper mids get gritty when the amp really pushes it (vintage low-wattage speakers first)
-- **Cabinet:** built-in 1x12 open back, 2x12 alnico, 2x12 clean (for Crystal 120), 4x12 closed back in two flavours (Modern: tight, aggressive upper mids; Vintage: warm, woody 25 W speakers, the Super 59's natural match) and three bass cabinets (8x10; a British 4x12, the Super 92s' natural match; 4x10 with a horn, the Bass 800's), played as impulse responses SKUNK builds itself (each speaker type's cone break-up, the back-panel or wall reflection, neighbouring cones), with **mic placement** on the CAB page (two mics, dynamic / ribbon / condenser, position on the speaker, distance and blend) (each amp selects its natural cab when you pick it), a line-out setting, or **your own impulse response** (WAV / AIFF / FLAC). IRs are level-matched to the built-in cab, and the file location is saved with your session.
+- **Cabinet:** built-in 1x12 open back, 2x12 alnico, 2x12 clean (for Crystal 120), 4x12 closed back in two flavours (Modern: tight, aggressive upper mids; Vintage: warm, woody 25 W speakers, the Super 59's natural match) and five bass cabinets (8x10; a British 4x12, the Super 92s' natural match; 4x10 with a horn, the Bass 800's; a vintage 1x15 flip-top style; a British 1x18 for the deepest lows), played as impulse responses SKUNK builds itself (each speaker type's cone break-up, the back-panel or wall reflection, neighbouring cones), with **mic placement** on the CAB page (two mics, dynamic / ribbon / condenser, position on the speaker, distance and blend) (each amp selects its natural cab when you pick it), a line-out setting, or **your own impulse response** (WAV / AIFF / FLAC). IRs are level-matched to the built-in cab, and the file location is saved with your session.
 - **Tuner page:** switch between AMP and TUNER at the top right. Chromatic, accurate to about 1 cent (drop tunings included), A4 = 420–460 Hz, optional output mute while tuning
 - **Resizable window:** drag the bottom-right corner to make the whole UI bigger or smaller (60–200%). SKUNK remembers the size, and starts smaller if the window wouldn't fit the screen
 - **Bypass:** sends your untouched input to the output (latency-aligned, click-free). DAWs use it as the plugin's own bypass switch
@@ -83,9 +84,9 @@ You can swap amp models in and out. It currently has thirteen built-in models: t
     <td><img src="docs/superbass70.png" alt="Super 92 70's"></td>
     <td><img src="docs/superbass80.png" alt="Super 92 80's"></td>
     <td><img src="docs/bass800.png" alt="Bass 800"></td>
-    <td></td>
+    <td><img src="docs/block120.png" alt="Block 120"></td>
   </tr>
-  <tr><td align="center">Super 92 70's</td><td align="center">Super 92 80's</td><td align="center">Bass 800</td><td></td></tr>
+  <tr><td align="center">Super 92 70's</td><td align="center">Super 92 80's</td><td align="center">Bass 800</td><td align="center">Block 120</td></tr>
 </table>
 
 > SKUNK is an independent project. It is not affiliated with, sponsored or endorsed by Marshall, Fender, Vox, Roland, Soldano, Mesa/Boogie, Ampeg, Gallien-Krueger, Tech 21, Universal Audio or any other amplifier or effects maker. All product names are trademarks of their respective owners and are used only to describe the sound each model is designed to resemble (see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)).
@@ -108,7 +109,7 @@ Restart your DAW after installing so it finds the plug-ins.
 
 Releases are not code-signed yet (Windows signing through the [SignPath Foundation](https://signpath.org) is planned). How releases are built, signed and approved, the team roles and the privacy policy are in [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md).
 
-**Privacy:** SKUNK does not send any information over the network unless you ask it to (the only such action is the About box's **Source code** button, which opens this page in your browser).
+**Privacy:** SKUNK sends nothing about you over the network. The only connections it makes are the once-a-day update check (see below, and you can turn it off) and the About box's **Source code** button, which opens this page in your browser.
 
 **macOS.** The installer is not signed by Apple, so double-clicking it may show "can't be opened". **Right-click (or Control-click) the .pkg → Open → Open**, or go to System Settings → Privacy & Security and click **Open Anyway**. Apps installed with the installer start normally. (If you copied files from the zip instead and macOS says they are damaged, run `xattr -dr com.apple.quarantine` on them.)
 
@@ -120,6 +121,17 @@ tccutil reset Microphone com.skunkaudio.skunk
 **Windows.** SmartScreen may warn about an unknown publisher. Click **More info → Run anyway**.
 
 Click the SKUNK logo in the app to see the version, licence and a link to the source code.
+
+## Update check
+
+Once a day SKUNK asks GitHub for the number of its latest release. If a newer version is out, a strip at the bottom of the window offers **Download** (opens the release page), **Later** or **Skip this version**. Nothing about you or your computer is sent; it is a plain request for public release information, and SKUNK works the same offline. To turn it off (or on again), use **Check for updates** in the settings menu (the gear button at the top).
+
+## Settings (gear button)
+
+- **Quality:** *High* (4x oversampling, the default) or *Eco* (2x oversampling: roughly half the CPU, a little less latency, and very slightly more aliasing on high-gain sounds). The choice applies to every SKUNK window and is remembered.
+- **Language:** *Automatic* (Japanese when your system is set to Japanese, English otherwise), *English* or *日本語*. Menus, buttons, dialogs and help text are translated; amp, pedal and knob names stay as on the real gear. A change applies the next time the SKUNK window opens (standalone: after a restart).
+- **Check for updates:** on / off.
+- **About SKUNK:** version, licence and a link to the source code (clicking the logo opens it too).
 
 ## Support SKUNK
 
@@ -204,9 +216,12 @@ SKUNK remembers the preset you loaded or saved last (`LastPreset.txt` in the sam
 
 ## Stomp boxes (STOMP page)
 
-Open the **STOMP** tab to build a small pedal board in front of the amp: up to **4 pedals**, wired **left to right** into the amp.
+Open the **STOMP** tab to build a pedal board in front of the amp, wired **left to right** into the amp. Four slots are on screen; **+ 4 SLOTS** (bottom right) adds four more, up to **16**, and you scroll right to reach them (**- 4 SLOTS** takes the last four away again when they are empty).
 
-- **+ ADD PEDAL** in an empty slot picks a pedal (grouped into compressors, drives, filter / EQ, pitch and delay); **<** / **>** move it earlier or later in the chain; **x** removes it.
+- **+ ADD PEDAL** in an empty slot picks a pedal (grouped into dynamics, drive, filter / EQ, modulation, bass, pitch and delay).
+- **Drag a pedal** by its body onto another slot to move it there (the two slots swap).
+- The **pedal name** at the top left of a slot opens the same menu: pick another pedal to swap it in place. **x** (top right) removes the pedal.
+- The MIDI footswitch actions *Pedal 1–4 on/off* (standalone) switch the first four slots.
 - The **footswitch** turns a pedal on and off (click-free); the LED shows when it is on.
 - The same pedal can be used more than once (two drives stacked, for example).
 
@@ -214,20 +229,36 @@ Open the **STOMP** tab to build a small pedal board in front of the amp: up to *
 |---|---|---|
 | **Squeeze** | MXR Dyna Comp style compressor | Output, Sensitivity |
 | **FET 76** | UREI 1176LN style FET compressor | Input, Output, Attack, Release; Ratio 4 / 8 / 12 / 20 / ALL |
+| **White Hush** | BOSS NS-2 style noise suppressor | Threshold, Decay |
 | **Silver Boost** | Xotic EP Booster style JFET boost | Boost; Normal / Bright |
 | **Green 808** | TS-808 style overdrive | Drive, Tone, Level |
+| **Yellow One** | BOSS SD-1 style overdrive | Level, Tone, Drive |
+| **Blue Drive** | BOSS BD-2 style overdrive | Level, Tone, Gain |
 | **Gold Horse** | Klon Centaur style overdrive | Gain, Treble, Output |
 | **Orange One** | BOSS DS-1 style distortion | Level, Tone, Dist |
+| **Rodent** | ProCo RAT style distortion | Distortion, Filter, Volume |
+| **Heavy Two** | BOSS HM-2 style distortion | Level, Low, High, Dist |
 | **Big Pi** | Big Muff Pi style fuzz | Volume, Tone, Sustain |
 | **Round Fuzz** | Fuzz Face style germanium fuzz | Volume, Fuzz |
 | **Black Wah** | Dunlop Cry Baby style wah | Pedal (drag the treadle), Auto |
+| **Chrome Filter** | Mu-Tron III style envelope filter | Mode (LP / BP / HP), Peak, Gain; Range Low / High and Drive Down / Up switches |
 | **White Seven** | BOSS GE-7 style graphic EQ | 100 / 200 / 400 / 800 / 1.6k / 3.2k / 6.4k Hz (±15 dB), Level |
+| **Aqua Chorus** | BOSS CE-2 style chorus | Rate, Depth |
+| **Purple Flange** | BOSS BF-2 style flanger | Manual, Depth, Rate, Res |
+| **Orange Phase** | MXR Phase 90 style phaser | Speed |
+| **Swirl Vibe** | Uni-Vibe style | Volume, Intensity; Chorus / Vibrato switch; Speed on the foot control (drag it) |
+| **Steel Bass** | SansAmp Bass Driver DI style | Level, Blend, Treble, Bass, Drive, Presence |
+| **Dark 7** | Darkglass B7K style bass overdrive | Level, Blend, Drive, Bass, Lo Mids, Hi Mids, Treble, Grunt |
 | **Blue Octave** | BOSS OC-2 style octaver | Oct 2, Direct Level, Oct 1 |
 | **Pink Echo** | BOSS DM-2 style analog delay | Repeat Rate, Echo, Intensity |
 
 Level / Volume / Output at 12 o'clock is about as loud as the pedal switched off (the Silver Boost is unity at 0 and up to about +20 dB).
 
 **Gold Horse:** as Gain goes up, the clean signal is turned down and the clipped one up, so it stays open at low settings and thickens as you turn it. **Big Pi:** Tone crossfades from dark to bright through the classic mid scoop at 12 o'clock. **Pink Echo:** 20–300 ms of warm, darkening repeats; turning Repeat Rate while it echoes bends the pitch, and Intensity near the top runs into self-oscillation. The dry signal passes unchanged.
+
+**Rodent:** Filter works backwards from a tone knob: turning it up makes it darker. **Heavy Two:** Low and High are the Color Mix; both full up is the classic Swedish death-metal setting. **Steel Bass / Dark 7:** Blend mixes the clean signal back in under the drive; on Dark 7, Grunt sets how much low end goes into the distortion.
+
+**White Hush:** put it right after the drives (or last) to clean up hiss and hum between phrases; Threshold sets where it starts to close, Decay how gently. **Chrome Filter:** an auto-wah that follows your picking; turn Gain up until it opens on your hardest notes; Drive Down sweeps the other way. **Swirl Vibe:** the lamp-and-photocell throb of the original, lopsided rather than a smooth sine.
 
 **White Seven:** sliders in the middle are flat (double-click one to reset it); a classic use is in front of a high-gain amp to cut lows and push the mids. **Black Wah:** drag the treadle up (toe) and down (heel). In a DAW, automate *Pedal N Knob 1* (or map a MIDI controller to it with the host's MIDI learn); in the standalone app, an expression pedal on CC 11 moves it (see MIDI below). **Auto** (0 = off) makes it an envelope wah that opens as you pick harder, starting from where the treadle is. **Blue Octave:** one and two octaves down, analog style; play single notes (chords and very high notes make it glitch, like the original).
 

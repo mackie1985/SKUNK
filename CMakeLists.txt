@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.22)
 # macOS version of the build machine (e.g. "requires macOS 26.0").
 set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS version")
 set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "Universal binary")
-project(Skunk VERSION 1.6.0 LANGUAGES C CXX)
+project(Skunk VERSION 1.7.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -25,6 +25,7 @@ set(AMP_SOURCES
     Source/amps/Chime30Model.cpp
     Source/amps/Hot100Model.cpp
     Source/amps/Dual100Model.cpp
+    Source/amps/Block120Model.cpp
     Source/amps/Bass300Model.cpp
     Source/amps/Bass800Model.cpp
     Source/amps/RackDiModel.cpp
@@ -91,6 +92,7 @@ target_sources(Skunk PRIVATE
     Source/PluginProcessor.cpp
     Source/PluginEditor.cpp
     Source/MidiControl.cpp
+    Source/Lang.cpp
     ${AMP_SOURCES})
 
 target_compile_definitions(Skunk PUBLIC
@@ -174,3 +176,8 @@ target_link_libraries(Skunk
         juce::juce_recommended_config_flags
         juce::juce_recommended_lto_flags
         juce::juce_recommended_warning_flags)
+
+# PACE (wraptool) signing needs room in the Mach-O header for its signature.
+if(APPLE AND TARGET Skunk_AAX)
+    target_link_options(Skunk_AAX PRIVATE "-Wl,-headerpad_max_install_names")
+endif()
