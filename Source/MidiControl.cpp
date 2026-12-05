@@ -1,5 +1,6 @@
 #include "MidiControl.h"
 #include "PluginProcessor.h"
+#include "Lang.h"
 
 using namespace juce;
 
@@ -7,14 +8,14 @@ String MidiControl::actionName (int a)
 {
     switch (a)
     {
-        case PresetNext: return "Next preset";
-        case PresetPrev: return "Previous preset";
-        case Slot1:      return "Pedal 1 on/off";
-        case Slot2:      return "Pedal 2 on/off";
-        case Slot3:      return "Pedal 3 on/off";
-        case Slot4:      return "Pedal 4 on/off";
-        case Tuner:      return "Tuner";
-        case WahPedal:   return "Wah pedal (expression)";
+        case PresetNext: return skunk::tr ("Next preset");
+        case PresetPrev: return skunk::tr ("Previous preset");
+        case Slot1:      return skunk::trf ("Pedal %1 on/off", "1");
+        case Slot2:      return skunk::trf ("Pedal %1 on/off", "2");
+        case Slot3:      return skunk::trf ("Pedal %1 on/off", "3");
+        case Slot4:      return skunk::trf ("Pedal %1 on/off", "4");
+        case Tuner:      return skunk::tr ("Tuner");
+        case WahPedal:   return skunk::tr ("Wah pedal (expression)");
         default:         return {};
     }
 }

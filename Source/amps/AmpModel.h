@@ -100,6 +100,8 @@ struct PanelTheme
     int numberedScale = 0;       // GoldCap knobs: printed numbers instead of dots. 1 = JCM800 style, 2 = plexi style (small knob, wide light scale)
     bool labelsBelow  = false;   // knob names under the knobs, value shown only while dragging (blackface)
     bool meshGrille   = false;   // expanded-metal grille across the top (Californian heads)
+    bool hexGrille    = false;   // black honeycomb grille, grilleLogo showing through its holes (early-90s US high gain)
+    const char* grilleLogo = "";
     bool pushButtons  = false;   // inline switches drawn as square black push buttons side by side (80s bass heads)
     std::vector<PanelGroup> groups;
     GroupStyle groupStyle = GroupStyle::Outline;

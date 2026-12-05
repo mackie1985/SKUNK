@@ -1,7 +1,9 @@
 #pragma once
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "PluginProcessor.h"
+#include "Lang.h"
 #include "dsp/PitchDetector.h"
+#include "UpdateCheck.h"
 
 // Knob / combo styling: "amp" knobs are black with a silver cap (on the amp
 // face), "rack" knobs are dark with a red value arc (global section).
@@ -84,6 +86,22 @@ private:
 };
 
 // STOMP page: the stomp boxes in front of the amp.
+// A small rocker switch on a pedal face (Uni-Vibe CHORUS / VIBRATO, Mu-Tron RANGE / DRIVE /
+// POWER). Click toggles the parameter between its two ends; the pressed-in side is darker.
+class PedalRocker : public juce::Component
+{
+public:
+    PedalRocker (juce::RangedAudioParameter&, juce::Colour cap);
+    void paint (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+    bool isRight() const { return value >= 0.5f; }
+private:
+    std::unique_ptr<juce::ParameterAttachment> att;
+    juce::RangedAudioParameter& param;
+    juce::Colour cap;
+    float value = 0.0f;   // normalised
+};
+
 class Footswitch : public juce::Component
 {
 public:
@@ -135,21 +153,33 @@ private:
 
 // One slot on the board: empty ("+ ADD PEDAL") or a pedal with knobs, footswitch and
 // move-left / move-right / remove buttons.
-class SlotView : public juce::Component, private juce::Timer
+class SlotView : public juce::Component, public juce::DragAndDropTarget, private juce::Timer
 {
 public:
     SlotView (SkunkProcessor&, int slotIndex);
     ~SlotView() override;
     void paint (juce::Graphics&) override;
+    void paintOverChildren (juce::Graphics&) override;
     void resized() override;
     std::function<void (int from, int to)> onMove;
+    bool isEmpty() const { return type <= 0; }
+    // drag a pedal by its body onto another slot to swap the two
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
+    bool isInterestedInDragSource (const SourceDetails&) override;
+    void itemDragEnter (const SourceDetails&) override;
+    void itemDragMove (const SourceDetails&) override;
+    void itemDragExit (const SourceDetails&) override;
+    void itemDropped (const SourceDetails&) override;
 private:
+    bool dropHover = false, dragStarted = false;
     struct Knob { std::unique_ptr<juce::Slider> s; juce::String label; std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> att; };
     SkunkProcessor& proc;
     int slot, type = 0;
     juce::String pre;
     std::unique_ptr<juce::ParameterAttachment> typeAtt;
     std::vector<Knob> knobs;
+    std::vector<std::unique_ptr<PedalRocker>> rockers;   // Uni-Vibe / Mu-Tron switches (pedalDefs order)
     std::unique_ptr<Footswitch> foot;
     std::unique_ptr<SegmentedChoice> mode; // Silver Boost normal / bright
     std::unique_ptr<StackButtons> ratio, meterSel; // FET 76
@@ -164,28 +194,56 @@ private:
     void paintEp (juce::Graphics&);
     void paintFuzzFace (juce::Graphics&);
     void paintWah (juce::Graphics&);
+    void paintVibe (juce::Graphics&);
+    void paintMutron (juce::Graphics&);
     void paintGeq (juce::Graphics&);    // the White Seven's slider panel (on a BOSS body)
     bool isBoss() const;
     float plateY = 0.0f, tsBoxY = 0.0f, mxrLogoY = 0.0f, bossStepY = 0.0f, epNameY = 0.0f;
-    juce::Rectangle<float> treadle, geqArea;
+    juce::Rectangle<float> treadle, geqArea, panelArea;
     int bossCentreKnob = 0;
-    juce::TextButton addBtn { "+  ADD PEDAL" }, leftBtn { "<" }, rightBtn { ">" }, removeBtn { "x" };
+    juce::TextButton addBtn { skunk::tr ("+  ADD PEDAL") }, removeBtn { "x" };
+    // top-left "3  Rodent v": click to change the pedal or remove it
+    struct NameButton : juce::Button
+    {
+        NameButton() : juce::Button ("pedal") {}
+        juce::String number, name;
+        void paintButton (juce::Graphics&, bool over, bool down) override;
+    } nameBtn;
     juce::Rectangle<float> shell, led;
     void rebuild();
-    void choosePedal();
+    void choosePedal (juce::Component* target);
     void setParam (const juce::String& id, float value);
 };
 
-class StompView : public juce::Component
+class StompView : public juce::Component, public juce::DragAndDropContainer, private juce::Timer
 {
 public:
     explicit StompView (SkunkProcessor&);
+    ~StompView() override;
     void paint (juce::Graphics&) override;
     void resized() override;
+    int getShownSlots() const { return shown; }
+    void addSlots();       // +4 (up to amp::PedalBoard::kSlots), scrolls to them
+    void removeSlots();    // -4, only when the last four are empty
+    void scrollToSlot (int i);
 private:
+    // The row of slots inside the scrolling view; draws the arrows between them.
+    struct Strip : juce::Component
+    {
+        std::vector<SlotView*> views;
+        int shown = 4;
+        void paint (juce::Graphics&) override;
+    } strip;
+    juce::Viewport view;
+    juce::TextButton addSlotsBtn { skunk::tr ("+ 4 SLOTS") }, removeSlotsBtn { skunk::tr ("- 4 SLOTS") };
     SkunkProcessor& proc;
     std::vector<std::unique_ptr<SlotView>> slots;
+    int shown = 4;
     void swapSlots (int a, int b);
+    int neededSlots() const;          // enough groups of 4 to show every pedal on the board
+    void setShown (int n, bool save);
+    void layoutStrip();
+    void timerCallback() override;
 };
 
 // Front view of a speaker with the two mics; drag a mic to move it across the cone.
@@ -264,7 +322,7 @@ private:
     std::string note; int octave = 0;
     int silentFrames = 100;
     juce::TextButton minus { "-" }, plus { "+" };
-    juce::ToggleButton muteBtn { "Mute output" };
+    juce::ToggleButton muteBtn { skunk::tr ("Mute output") };
     juce::Rectangle<int> refArea;
 };
 
@@ -279,10 +337,25 @@ private:
     void timerCallback() override;
     void refresh();
     MidiControl& midi;
-    struct Row { juce::Label name, assigned; juce::TextButton learn { "Learn" }, clear { "Clear" }; };
+    struct Row { juce::Label name, assigned; juce::TextButton learn { skunk::tr ("Learn") }, clear { skunk::tr ("Clear") }; };
     std::vector<std::unique_ptr<Row>> rows;
-    juce::ToggleButton toggleMode { "My footswitch alternates 127 / 0 (toggle type)" };
+    juce::ToggleButton toggleMode { skunk::tr ("My footswitch alternates 127 / 0 (toggle type)") };
     juce::Label info, devices, last;
+};
+
+
+// "SKUNK vX is available" strip shown over the bottom of the page when a newer release exists.
+class UpdateBanner : public juce::Component
+{
+public:
+    UpdateBanner();
+    void show (const juce::String& tag);
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    std::function<void()> onSkip;
+private:
+    juce::String tag;
+    juce::TextButton download { skunk::tr ("Download") }, later { skunk::tr ("Later") }, skip { skunk::tr ("Skip this version") };
 };
 
 class SkunkEditor : public juce::AudioProcessorEditor, private juce::Timer
@@ -309,13 +382,23 @@ private:
     juce::Image logo;
     juce::Rectangle<int> logoArea;
     void showAbout();
+    std::unique_ptr<skunk::UpdateCheck> updates;
+    UpdateBanner updateBanner;
+    juce::String updateTag;
     int shownAmp = -1;
     int seenStateLoads = 0;
 
     juce::ComboBox ampBox, presetBox, cabBox;
-    juce::TextButton stompTab { "STOMP" }, ampTab { "AMP" }, cabTab { "CAB" }, tunerTab { "TUNER" }, irBtn { "Load IR..." };
-    juce::TextButton saveBtn { "Save" }, deleteBtn { "Delete" };
+    juce::TextButton stompTab { "STOMP" }, ampTab { "AMP" }, cabTab { "CAB" }, tunerTab { "TUNER" }, irBtn { skunk::tr ("Load IR...") };
+    juce::TextButton saveBtn { skunk::tr ("Save") }, deleteBtn { skunk::tr ("Delete") };
     juce::TextButton midiBtn { "MIDI" };   // standalone only
+    // Settings (gear): quality, update check, about.
+    struct GearButton : juce::Button
+    {
+        GearButton() : juce::Button ("Settings") {}
+        void paintButton (juce::Graphics&, bool over, bool down) override;
+    } settingsBtn;
+    void showSettingsMenu();
     void showMidiSettings();
     int seenTunerPresses = 0, pageBeforeTuner = 1;
     void selectPage (int);

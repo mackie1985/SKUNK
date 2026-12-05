@@ -8,33 +8,37 @@ AMPS=[ # id, name, en, ja, controls
  ("black65","Black 65","Sparkling 1960s American clean with spring reverb and tremolo, after a '65 blackface Deluxe Reverb.","1965年のブラックフェイス Deluxe Reverb を元にした、きらびやかな60年代アメリカン・クリーン。スプリングリバーブとトレモロ付き。"),
  ("chime30","Chime 30","Class-A EL84 chime and edge-of-breakup grit, after an AC30 with Top Boost.","AC30（トップブースト）を元にした、EL84 のクラスAらしい鈴鳴りと、歪む寸前のザラつき。"),
  ("super59","Super 59","Classic British 100W crunch with jumpable channels, after a 1959 Super Lead \"plexi\".","1959年の Super Lead「プレキシ」を元にした、チャンネルをジャンパー接続できる英国100Wクランチ。"),
+ ("superbass70","Super 92 70's","The plexi's bass sibling: fatter lows, a smoother top and more headroom, after the 70s 1992 Super Bass.","70年代の 1992 Super Bass を元にした、プレキシのベース版。低音が太く高音はなめらかで、歪み始めに余裕があります。"),
  ("crystal120","Crystal 120","Glassy solid-state clean with true stereo chorus, vibrato and spring reverb, in the style of the JC-120.","JC-120 スタイルの、透明感のあるソリッドステート・クリーン。ステレオコーラス、ビブラート、スプリングリバーブ付き。"),
  ("lead2203","Lead 22/03","The 1980s rock sound: a cold-clipper preamp and master volume, after a JCM800 2203.","JCM800 2203 を元にした80年代ロックの音。コールドクリッパーのプリアンプとマスターボリューム。"),
+ ("superbass80","Super 92 80's","The JCM800-era Super Bass: one channel, no master volume, a swept middle and a slope control. Punchy and modern.","JCM800 期の 1992 Super Bass。1チャンネルでマスターボリュームなし、ミッド周波数を動かせる MIDDLE と SLOPE つまみ付き。パンチのある音です。"),
  ("silver2555","Silver 25/55","Diode-clipped lead channel with 100W/50W modes, after the 1987 Silver Jubilee 2555.","1987年の Silver Jubilee 2555 を元にした、ダイオードクリップのリードチャンネル。100W/50W 切り替え付き。"),
  ("hot100","Hot 100","Smooth, saturated high gain with clean, crunch and overdrive channels, after the SLO-100.","SLO-100 を元にした、なめらかで濃いハイゲイン。クリーン／クランチ／オーバードライブの3チャンネル。"),
  ("dual100","Dual 100","Modern high gain with vintage/modern modes and a diode or tube rectifier, after an early-90s Dual Rectifier.","90年代初期の Dual Rectifier を元にした、モダンなハイゲイン。ヴィンテージ／モダン切り替えと、ダイオード／真空管整流の切り替え付き。"),
+ ("block120","Block 120","Tight, aggressive early-90s American high gain after the 5150: rhythm and lead channels with their own pre and post gain, resonance and presence.","5150 を元にした、90年代初めのアメリカン・ハイゲイン。タイトで攻撃的な音で、リズムとリードの2チャンネルにそれぞれプリ／ポストゲイン、レゾナンスとプレゼンス付き。"),
  ("bass300","Bass 300","The classic rock bass sound: a 300W tube bass head with 5-way midrange and ultra lo / ultra hi, after the SVT. Comes with an 8x10 cabinet.","SVT を元にした、ロックベースの定番サウンド。300W の真空管ベースヘッドで、5段階のミッド周波数とウルトラ・ロー／ハイ付き。8x10 キャビネットも搭載。"),
+ ("bass800","Bass 800","Punchy, bright solid-state bass with the famous growl, voicing filters and a 4-band EQ, after the 800RB. Comes with a 4x10 + horn cabinet.","800RB を元にした、パンチがあって明るいソリッドステートのベースアンプ。BOOST で出るおなじみの唸り、ボイシングフィルター、4バンドEQ。4x10＋ホーンのキャビネットも搭載。"),
  ("rackdi","Rack DI","A rackmount bass preamp / DI with tube amp emulation, blend and active 3-band EQ, after the SansAmp RBI. Straight to the desk, no cabinet needed.","SansAmp RBI を元にした、ラック型のベース用プリアンプ／DI。真空管アンプのエミュレーション、ブレンド、アクティブ3バンドEQ付きで、キャビなしで直接ミキサーへ。"),
 ]
 T={
 "en":dict(lang="en",path="",title="SKUNK – Free Guitar Amp Simulator (VST3 / AU / Standalone) · Open Source",
- desc="SKUNK is a free, open-source guitar amp simulator plug-in and standalone app for macOS, Windows and Linux: eight guitar amps, a bass amp and a bass preamp / DI (tube and solid-state), stomp boxes, cabinets, IR loader, noise gate and tuner.",
- h1="Free guitar amp simulator", sub="Ten classic amp sounds (including bass), stomp boxes, cabinets, an IR loader and a tuner. VST3, AU and standalone for macOS, Windows and Linux. Free and open source.",
+ desc="SKUNK is a free, open-source guitar amp simulator plug-in and standalone app for macOS, Windows and Linux: eleven guitar amps, two bass amps and a bass preamp / DI (tube and solid-state), stomp boxes, cabinets, IR loader, noise gate and tuner.",
+ h1="Free guitar amp simulator", sub="Fourteen classic amp sounds (including bass), stomp boxes, cabinets, an IR loader and a tuner. VST3, AU and standalone for macOS, Windows and Linux. Free and open source.",
  dlmac="Download for macOS", dlwin="Download for Windows", dllin="Download for Linux", dlnote="macOS 11+ (Apple Silicon & Intel) · Windows 10/11 64-bit · Linux x86-64 · No account, no license key",
- allrel="All releases & source code", amps_h="Ten amps", amps_p="From sparkling cleans to modern high gain. Each model follows the circuit of the amp it is named after, with the controls you expect.",
+ allrel="All releases & source code", amps_h="Fourteen amps", amps_p="From sparkling cleans to modern high gain. Each model follows the circuit of the amp it is named after, with the controls you expect.",
  feat_h="Everything you need to plug in and play",
- feats=[("Real amp circuits","Tone stacks from real component values, tube-style gain stages and 4× oversampling."),("Cabinets & mic placement","Built-in 1x12, 2x12, 4x12 and 8x10 bass cabinets with two movable mics (dynamic, ribbon, condenser), or load your own impulse responses (WAV)."),("Tuner","Accurate chromatic tuner on its own page, with mute."),("Noise gate & limiter","Gate with activity LED, output limiter, clip indicators on input and output."),("NAM captures","Load any Neural Amp Modeler (.nam) capture of a real amp, pedal or rig, with input, EQ and output controls."),("Stomp boxes","Up to four pedals in front of the amp: Dyna Comp-style and 1176-style compressors, EP-style boost, TS-style and Klon-style overdrives, DS-1-style distortion, Big Muff-style and Fuzz Face-style fuzz, and a DM-2-style analog delay."),("Presets","Save your own sounds; SKUNK reopens the last preset you used."),("Plug-in & standalone","VST3 and AU plug-ins for your DAW, plus a standalone app with ASIO support on Windows.")],
+ feats=[("Real amp circuits","Tone stacks from real component values, tube-style gain stages and 4× oversampling."),("Cabinets & mic placement","Built-in 1x12, 2x12 and 4x12 guitar cabinets and 8x10, 4x12, 4x10 + horn, 1x15 and 1x18 bass cabinets with two movable mics (dynamic, ribbon, condenser), or load your own impulse responses (WAV)."),("Tuner","Accurate chromatic tuner on its own page, with mute."),("Noise gate & limiter","Gate with activity LED, output limiter, clip indicators on input and output."),("NAM captures","Load any Neural Amp Modeler (.nam) capture of a real amp, pedal or rig, with input, EQ and output controls."),("Stomp boxes","Up to 16 pedals in front of the amp (four at a time on screen; drag to reorder). Dynamics: Dyna Comp-style and 1176-style compressors, NS-2-style noise suppressor. Drive: EP-style boost, TS-style, SD-1-style, BD-2-style and Klon-style overdrives, DS-1-style, RAT-style and HM-2-style distortion, Big Muff-style and Fuzz Face-style fuzz. Filter / EQ: Cry Baby-style wah, Mu-Tron-style envelope filter, GE-7-style graphic EQ. Modulation: CE-2-style chorus, BF-2-style flanger, Phase 90-style phaser, Uni-Vibe-style vibe. Bass: SansAmp Bass Driver-style and B7K-style. Pitch: OC-2-style octaver. Delay: DM-2-style analog delay."),("Presets","Save your own sounds; SKUNK reopens the last preset you used."),("Plug-in & standalone","VST3 and AU plug-ins for your DAW, plus a standalone app with ASIO support on Windows.")],
  inst_h="Install", inst=[("macOS","Open the .pkg. The first time, right-click it and choose <b>Open</b> (SKUNK is not notarized by Apple yet). Allow microphone access so the standalone app can hear your guitar."),("Windows","Run the installer. If SmartScreen warns about an unknown publisher, click <b>More info → Run anyway</b>."),("Linux","Unpack the .tar.gz and run <code>./install.sh</code>.")],
  faq_h="FAQ", faq=[("Is SKUNK really free?","Yes. SKUNK is free software under the GNU AGPLv3. There is no paid version, no account and no license key."),("Which DAWs does it work with?","Any host that loads VST3 plug-ins (Cubase, Reaper, Studio One, Ableton Live, Bitwig, FL Studio…) and, on macOS, Audio Unit hosts such as Logic Pro and GarageBand. An AAX version for Pro Tools is in preparation."),("Do I need an audio interface?","For playing live, yes: plug your guitar into the instrument (Hi-Z) input of an audio interface and select it in SKUNK's audio settings."),("Who made SKUNK?","mackie1985, a guitarist who didn't write a single line of code: every line was written by Claude (Anthropic), while he ordered features and tested every build by ear.")],
  foot_tm="Amp makers' names are trademarks of their respective owners and are used only to describe the sounds SKUNK is designed to resemble. SKUNK is not affiliated with or endorsed by any of them.",
  sign="Code signing policy", lic="Licence (AGPLv3)", other="日本語", otherhref="ja/", shots_h="Screenshots", tuner="Tuner"),
 "ja":dict(lang="ja",path="ja/",title="SKUNK – 無料のギターアンプシミュレーター（VST3 / AU / スタンドアロン）｜オープンソース",
- desc="SKUNK は Mac・Windows・Linux で使える無料・オープンソースのギターアンプシミュレーター。ギターアンプ8台とベースアンプ・ベース用プリアンプ（真空管・ソリッドステート）、エフェクター、キャビネット、IR読み込み、ノイズゲート、チューナーを搭載。VST3 / AU / スタンドアロン。",
- h1="無料のギターアンプシミュレーター", sub="名機をモデルにしたアンプ10台（ベース用を含む）、エフェクター、キャビネット、IR読み込み、チューナー。VST3・AU・スタンドアロンで、Mac・Windows・Linux に対応。無料・オープンソース。",
+ desc="SKUNK は Mac・Windows・Linux で使える無料・オープンソースのギターアンプシミュレーター。ギターアンプ11台とベースアンプ2台・ベース用プリアンプ（真空管・ソリッドステート）、エフェクター、キャビネット、IR読み込み、ノイズゲート、チューナーを搭載。VST3 / AU / スタンドアロン。",
+ h1="無料のギターアンプシミュレーター", sub="名機をモデルにしたアンプ14台（ベース用を含む）、エフェクター、キャビネット、IR読み込み、チューナー。VST3・AU・スタンドアロンで、Mac・Windows・Linux に対応。無料・オープンソース。",
  dlmac="Mac 版をダウンロード", dlwin="Windows 版をダウンロード", dllin="Linux 版をダウンロード", dlnote="macOS 11 以降（Apple Silicon / Intel）・Windows 10/11 64bit・Linux x86-64・アカウント登録やライセンスキーは不要",
- allrel="すべてのリリースとソースコード", amps_h="10台のアンプ", amps_p="きらびやかなクリーンから現代的なハイゲインまで。それぞれ元になったアンプの回路を再現し、おなじみのつまみで操作できます。",
+ allrel="すべてのリリースとソースコード", amps_h="14台のアンプ", amps_p="きらびやかなクリーンから現代的なハイゲインまで。それぞれ元になったアンプの回路を再現し、おなじみのつまみで操作できます。",
  feat_h="つないですぐ弾けるための機能",
- feats=[("実機の回路を再現","実際の部品の値から作ったトーン回路、真空管らしい増幅段、4倍オーバーサンプリング。"),("キャビネットとマイク","1x12・2x12・4x12 とベース用 8x10 のキャビネットを内蔵。マイク2本（ダイナミック／リボン／コンデンサー）の位置と距離を動かせます。手持ちの IR（WAV）も読み込めます。"),("チューナー","専用ページの高精度クロマチックチューナー。ミュート付き。"),("ノイズゲートとリミッター","動作がわかる LED 付きのゲート、出力リミッター、入出力のクリップ表示。"),("NAM キャプチャー","Neural Amp Modeler の .nam ファイル（実機のアンプやペダル、システムを AI で取り込んだモデル）を読み込めます。入力・EQ・出力つき。"),("エフェクター","アンプの前に最大4台：コンプ（ダイナコンプ系・1176系）、クロン系オーバードライブ、ビッグマフ系ファズ、DM-2系アナログディレイ、ファズ、TS系オーバードライブ、EP系ブースター、DS-1系ディストーション。"),("プリセット","自分の音を保存でき、次回は最後に使ったプリセットで起動します。"),("プラグインとアプリ","DAW 用の VST3・AU プラグインと、単体で動くアプリ（Windows は ASIO 対応）。")],
+ feats=[("実機の回路を再現","実際の部品の値から作ったトーン回路、真空管らしい増幅段、4倍オーバーサンプリング。"),("キャビネットとマイク","ギター用の 1x12・2x12・4x12 と、ベース用の 8x10・4x12・4x10＋ホーン・1x15・1x18 のキャビネットを内蔵。マイク2本（ダイナミック／リボン／コンデンサー）の位置と距離を動かせます。手持ちの IR（WAV）も読み込めます。"),("チューナー","専用ページの高精度クロマチックチューナー。ミュート付き。"),("ノイズゲートとリミッター","動作がわかる LED 付きのゲート、出力リミッター、入出力のクリップ表示。"),("NAM キャプチャー","Neural Amp Modeler の .nam ファイル（実機のアンプやペダル、システムを AI で取り込んだモデル）を読み込めます。入力・EQ・出力つき。"),("エフェクター","アンプの前に最大16台（画面には4台ずつ、ドラッグで並べ替え）。ダイナミクス：ダイナコンプ系・1176系コンプ、NS-2系ノイズサプレッサー。歪み：EP系ブースター、TS系・SD-1系・BD-2系・クロン系オーバードライブ、DS-1系・RAT系・HM-2系ディストーション、ビッグマフ系・ファズフェイス系ファズ。フィルター／EQ：クライベイビー系ワウ、ミュートロン系エンベロープフィルター、GE-7系グラフィックEQ。モジュレーション：CE-2系コーラス、BF-2系フランジャー、フェイズ90系フェイザー、ユニバイブ系。ベース：サンズアンプ・ベースドライバー系、B7K系。ピッチ：OC-2系オクターバー。ディレイ：DM-2系アナログディレイ。"),("プリセット","自分の音を保存でき、次回は最後に使ったプリセットで起動します。"),("プラグインとアプリ","DAW 用の VST3・AU プラグインと、単体で動くアプリ（Windows は ASIO 対応）。")],
  inst_h="インストール", inst=[("Mac","ダウンロードした .pkg を開きます。初回だけ、右クリック →「開く」を選んでください（Apple の公証をまだ受けていないため）。アプリ版はマイクの使用を許可すると、ギターの音が入ります。"),("Windows","インストーラーを実行します。「Windows によって PC が保護されました」と出たら「詳細情報」→「実行」を押してください。"),("Linux",".tar.gz を展開して <code>./install.sh</code> を実行します。")],
  faq_h="よくある質問", faq=[("本当に無料ですか？","はい。SKUNK は GNU AGPLv3 の自由なソフトウェアです。有料版、アカウント登録、ライセンスキーはありません。"),("どの DAW で使えますか？","VST3 プラグインが使える DAW（Cubase、Reaper、Studio One、Ableton Live、Bitwig、FL Studio など）と、Mac では Logic Pro や GarageBand などの AU 対応ソフトで使えます。Pro Tools 用の AAX 版は準備中です。"),("オーディオインターフェースは必要ですか？","弾きながら使うなら必要です。ギターをインターフェースの楽器用入力（Hi-Z）につないで、SKUNK のオーディオ設定で選んでください。"),("誰が作ったのですか？","ギタリストの mackie1985 です。ただしコードは1行も書いていません。機能の注文と、全ビルドを弾いて確かめるテストだけを繰り返し、コードはすべて Claude（Anthropic）が書きました。")],
  foot_tm="アンプメーカー名は各社の商標で、SKUNK が目指した音を説明するためだけに使っています。SKUNK はそれらのメーカーと関係がなく、承認も受けていません。",
@@ -47,7 +51,7 @@ def page(L):
          "operatingSystem":"macOS 11+, Windows 10/11, Linux","description":t["desc"],"url":BASE+t["path"],"downloadUrl":REPO+"/releases/latest",
          "image":BASE+"img/og.jpg","screenshot":[BASE+f"img/{a[0]}.jpg" for a in AMPS],"license":"https://www.gnu.org/licenses/agpl-3.0.html",
          "isAccessibleForFree":True,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},
-         "author":{"@type":"Person","name":"mackie1985","url":"https://github.com/mackie1985"},"sameAs":[REPO,"https://x.com/SKUNKAUDIO"]},
+         "author":{"@type":"Person","name":"mackie1985","url":"https://github.com/mackie1985"},"sameAs":[REPO,"https://x.com/StudioDoreddo"]},
         {"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":q,"acceptedAnswer":{"@type":"Answer","text":a}} for q,a in t["faq"]]}]
     e=html.escape
     amps="".join(f'''<article class="amp"><img src="{r}img/{i}.jpg" alt="SKUNK {e(n)} amp panel" loading="lazy" width="1400" height="687"><h3>{e(n)}</h3><p>{e(en if L=="en" else ja)}</p></article>''' for i,n,en,ja in AMPS)
@@ -76,7 +80,7 @@ def page(L):
 <meta property="og:image" content="{BASE}img/og.jpg">
 <meta property="og:locale" content="{"en_US" if L=="en" else "ja_JP"}">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:site" content="@SKUNKAUDIO">
+<meta name="twitter:site" content="@StudioDoreddo">
 <script type="application/ld+json">{json.dumps(ld,ensure_ascii=False)}</script>
 <style>
 :root{{--bg:#141317;--panel:#1d1c21;--line:#2c2a31;--ink:#efede7;--mute:#a8a6ae;--acc:#e9d9a8;--acc2:#c9a85a}}
@@ -118,7 +122,7 @@ footer{{border-top:1px solid var(--line);padding:32px 0 48px;color:var(--mute);f
 <a class="btn" data-os="linux" href="{DL}SKUNK-Linux.tar.gz">{e(t["dllin"])}</a>
 </div>
 <p class="note">{e(t["dlnote"])}<br><a href="{REPO}/releases">{e(t["allrel"])}</a></p>
-<div class="hero-shot"><img src="{r}img/hot100.jpg" alt="SKUNK guitar amp simulator – Hot 100 amp" width="1400" height="687"></div>
+<div class="hero-shot"><img src="{r}img/hero.jpg" alt="SKUNK guitar amp simulator – Silver 25/55 amp" width="1400" height="687"></div>
 </div>
 </div>
 <section id="amps"><div class="wrap"><h2>{e(t["amps_h"])}</h2><p class="lead">{e(t["amps_p"])}</p><div class="amps">{amps}</div></div></section>
@@ -129,8 +133,8 @@ footer{{border-top:1px solid var(--line);padding:32px 0 48px;color:var(--mute);f
 <section id="install"><div class="wrap"><h2>{e(t["inst_h"])}</h2><div class="grid">{inst}</div></div></section>
 <section id="faq"><div class="wrap"><h2>{e(t["faq_h"])}</h2>{faq}</div></section>
 <footer><div class="wrap">
-<p><a href="{REPO}">GitHub</a><a href="https://x.com/SKUNKAUDIO">X @SKUNKAUDIO</a><a href="{REPO}/blob/main/CODE_SIGNING_POLICY.md">{e(t["sign"])}</a><a href="{REPO}/blob/main/LICENSE.md">{e(t["lic"])}</a></p>
-<p>{e(t["foot_tm"])}</p><p>© 2026 mackie1985 · Skunk Audio</p>
+<p><a href="{REPO}">GitHub</a><a href="https://x.com/StudioDoreddo">X @StudioDoreddo</a><a href="{REPO}/blob/main/CODE_SIGNING_POLICY.md">{e(t["sign"])}</a><a href="{REPO}/blob/main/LICENSE.md">{e(t["lic"])}</a></p>
+<p>{e(t["foot_tm"])}</p><p>© 2026 mackie1985 · Studio Doreddo</p>
 </div></footer>
 <script>
 (function(){{var p=(navigator.userAgentData&&navigator.userAgentData.platform)||navigator.platform||navigator.userAgent;var os=/Mac/i.test(p)?"mac":/Win/i.test(p)?"win":/Linux/i.test(p)?"linux":"";

@@ -298,6 +298,14 @@ static void migrateFromLayout5 (XmlElement& xml)
                       [] (int v) { return v >= 6 ? v + 2 : v; });
 }
 
+// Layout 6 -> 7: Block 120 inserted after Dual 100 (amp 10); "1x15 Bass (Vintage)" and
+// "1x18 Bass (British)" inserted at cab 8.
+static void migrateFromLayout6 (XmlElement& xml)
+{
+    remapParams (xml, [] (int v) { return v >= 10 ? v + 1 : v; },
+                      [] (int v) { return v >= 8 ? v + 2 : v; });
+}
+
 void SkunkProcessor::applyStateXml (const XmlElement& xmlIn, bool keepBypass)
 {
     ++stateLoads;
@@ -309,6 +317,7 @@ void SkunkProcessor::applyStateXml (const XmlElement& xmlIn, bool keepBypass)
     if (layout < 4) migrateFromLayout3 (xml);
     if (layout < 5) migrateFromLayout4 (xml);
     if (layout < 6) migrateFromLayout5 (xml);
+    if (layout < 7) migrateFromLayout6 (xml);
 
     // Parameters added after the state was saved (e.g. mic placement) get their
     // defaults, not whatever value is currently set.
@@ -361,8 +370,35 @@ bool SkunkProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
     return in == AudioChannelSet::mono() || in == AudioChannelSet::stereo();
 }
 
+int SkunkProcessor::loadQuality()
+{
+    auto xml = parseXML (getDataFolder().getChildFile ("Settings.xml"));
+    return xml != nullptr ? jlimit (1, 2, xml->getIntAttribute ("quality", 2)) : 2;
+}
+
+void SkunkProcessor::saveQuality (int log2)
+{
+    const auto f = getDataFolder().getChildFile ("Settings.xml");
+    auto xml = parseXML (f);
+    if (xml == nullptr) xml = std::make_unique<XmlElement> ("SkunkSettings");
+    xml->setAttribute ("quality", jlimit (1, 2, log2));
+    xml->writeTo (f);
+}
+
+void SkunkProcessor::setQuality (int log2, bool persist)
+{
+    log2 = jlimit (1, 2, log2);
+    if (persist) saveQuality (log2);
+    if (log2 == osFactorLog2) return;
+    suspendProcessing (true);          // waits for the block in progress to finish
+    osFactorLog2 = log2;
+    if (lastBlockSize > 0) prepareToPlay (hostRate, lastBlockSize);
+    suspendProcessing (false);
+}
+
 void SkunkProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
+    lastBlockSize = samplesPerBlock;
     maxChunk = jmax (32, samplesPerBlock);
     // Two channels: mono amps fill both identically, stereo amps (e.g. the
     // Crystal 120's chorus) produce a real left/right pair.

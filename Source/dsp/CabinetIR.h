@@ -52,6 +52,10 @@ inline CabDetail cabDetailFor (int cab)
         case Cab::Bass4x12:      return { 10,  800.0f, 4000.0f, 1.5f, 3.5f, 4.0f,  9.0f, 0.12f, 0.15f,  1.0f,  0.20f, 1100.0f, 0x4b12u };
         // ported 4x10 with a horn: 10"s break up low, the horn keeps the top smooth
         case Cab::Bass4x10Horn:  return { 10,  700.0f, 4500.0f, 1.5f, 3.5f, 4.0f,  9.0f, 0.15f, 0.18f,  0.8f,  0.18f, 1000.0f, 0x410au };
+        // vintage sealed 1x15: one big cone, few low break-up modes, a small box
+        case Cab::Bass1x15:      return {  8,  500.0f, 3000.0f, 1.5f, 3.5f, 3.0f,  7.0f, 0.0f,  0.0f,   1.0f,  0.20f,  900.0f, 0x1f15u };
+        // ported 1x18: very few, low modes, a big box
+        case Cab::Bass1x18:      return {  6,  400.0f, 2500.0f, 1.5f, 3.0f, 3.0f,  6.0f, 0.0f,  0.0f,   1.1f,  0.18f,  700.0f, 0x1f18u };
         default:                 return {  0, 1000.0f, 5000.0f, 0.0f, 0.0f, 1.0f,  1.0f, 0.0f,  0.0f,   0.0f,  0.0f,  1000.0f, 1u };
     }
 }
@@ -62,7 +66,8 @@ inline bool cabHasIR (int cab)
 {
     if (legacyCabinets) return false;
     return cab == Cab::Closed4x12 || cab == Cab::Closed4x12Vintage || cab == Cab::Open1x12 || cab == Cab::Open2x12
-        || cab == Cab::Open2x12Clean || cab == Cab::Bass8x10 || cab == Cab::Bass4x12 || cab == Cab::Bass4x10Horn;
+        || cab == Cab::Open2x12Clean || cab == Cab::Bass8x10 || cab == Cab::Bass4x12 || cab == Cab::Bass4x10Horn
+        || cab == Cab::Bass1x15 || cab == Cab::Bass1x18;
 }
 
 // Length of the generated IRs: about 23 ms (1024 taps at 44.1/48 kHz). A close-miked speaker's

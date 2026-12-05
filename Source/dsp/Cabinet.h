@@ -16,15 +16,15 @@ namespace amp {
 namespace Cab
 {
     constexpr int Open1x12 = 0, Open2x12 = 1, Open2x12Clean = 2, Closed4x12 = 3, Closed4x12Vintage = 4, Bass8x10 = 5,
-                  Bass4x12 = 6, Bass4x10Horn = 7, CustomIR = 8, LineOut = 9;
-    constexpr int NumSpeakerCabs = 8;   // the speaker cabinets come first (0 .. 7)
+                  Bass4x12 = 6, Bass4x10Horn = 7, Bass1x15 = 8, Bass1x18 = 9, CustomIR = 10, LineOut = 11;
+    constexpr int NumSpeakerCabs = 10;  // the speaker cabinets come first (0 .. 9)
 }
 
 inline const std::vector<std::string>& cabinetNames()
 {
     static const std::vector<std::string> names { "1x12 Open Back", "2x12 Open Back (Alnico)", "2x12 Open Back (Clean)",
                                                    "4x12 Closed Back (Modern)", "4x12 Closed Back (Vintage)", "8x10 Bass",
-                                                   "4x12 Bass (British)", "4x10 Bass + Horn",
+                                                   "4x12 Bass (British)", "4x10 Bass + Horn", "1x15 Bass (Vintage)", "1x18 Bass (British)",
                                                    "Custom IR", "Line Out (No Cab)" };
     return names;
 }
@@ -136,6 +136,25 @@ private:
                 add (T::Peaking, 6500, 1.0, 3.0);
                 add (T::LowPass, 10000, 0.7);
                 outGain = 1.0f;
+                break;
+            case Cab::Bass1x15: // vintage sealed 1x15 (the classic flip-top combo's cab): round, warm
+                add (T::HighPass, 45, 0.8);    // thump, a little low-mid honk and almost no top
+                add (T::Peaking, 85, 1.0, 3.5);
+                add (T::Peaking, 250, 0.9, 1.0);
+                add (T::Peaking, 700, 1.0, -1.5);
+                add (T::Peaking, 1500, 1.1, 1.5);
+                add (T::LowPass, 2800, 0.7);
+                add (T::LowPass, 3800, 0.5);
+                outGain = 2.25f;  // level-matched to the 8x10 (measured): a single small-box speaker
+                break;
+            case Cab::Bass1x18: // British ported 1x18: the deepest lows of all, lean low mids,
+                add (T::HighPass, 32, 0.7);    // a smooth, early top (pairs well with a 4x10 or 4x12 on top)
+                add (T::Peaking, 55, 0.9, 4.0);
+                add (T::Peaking, 300, 0.9, -2.5);
+                add (T::Peaking, 1000, 1.0, 1.0);
+                add (T::LowPass, 2400, 0.7);
+                add (T::LowPass, 3300, 0.5);
+                outGain = 2.6f;   // level-matched to the 8x10 (measured)
                 break;
             case Cab::LineOut:
                 add (T::LowPass, 9000, 0.7);

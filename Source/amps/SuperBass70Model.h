@@ -1,6 +1,6 @@
 #pragma once
 // "Super 92 70's" - a model voiced after the 1992 Super Bass 100W head, the Super Lead's
-// bass sibling (and a favourite plexi for guitar too). The same layout as the Super 59,
+// bass sibling. The same layout as the Super 59,
 // with the Super Bass differences: both V1 triodes share one fully bypassed cathode
 // (a little less gain, full lows on both channels), no bright cap on VOLUME II, 0.1 uF
 // coupling caps (more low end into V2 and the power amp) and a smoother tone stack

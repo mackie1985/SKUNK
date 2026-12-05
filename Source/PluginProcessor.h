@@ -15,7 +15,7 @@ struct PedalKnobDef { const char* id; const char* label; float def; };
 struct PedalDef { const char* id; const char* name; std::vector<PedalKnobDef> knobs; };
 inline const std::vector<PedalDef>& pedalDefs()
 {
-    // Pedal type t (1..12, amp::PedalType) is pedalDefs()[t - 1]; knobs map to slotN.k1..k8.
+    // Pedal type t (1..24, amp::PedalType) is pedalDefs()[t - 1]; knobs map to slotN.k1..k8.
     static const std::vector<PedalDef> defs {
         { "comp", "Squeeze",    { { "output", "Output", 5.0f }, { "sens", "Sensitivity", 5.0f } } },
         { "fuzz", "Round Fuzz", { { "volume", "Volume", 5.0f }, { "fuzz", "Fuzz", 6.0f } } },
@@ -30,6 +30,21 @@ inline const std::vector<PedalDef>& pedalDefs()
                                    { "b1k6", "1.6k", 5.0f }, { "b3k2", "3.2k", 5.0f }, { "b6k4", "6.4k", 5.0f }, { "level", "Level", 5.0f } } },
         { "wah",  "Black Wah",  { { "pedal", "Pedal", 5.0f }, { "auto", "Auto", 0.0f } } },
         { "oct",  "Blue Octave", { { "oct2", "Oct 2", 0.0f }, { "direct", "Direct Level", 5.0f }, { "oct1", "Oct 1", 5.0f } } },
+        { "chorus", "Aqua Chorus", { { "rate", "Rate", 4.0f }, { "depth", "Depth", 5.0f } } },
+        { "flanger", "Purple Flange", { { "manual", "Manual", 5.0f }, { "depth", "Depth", 5.0f }, { "rate", "Rate", 3.0f }, { "res", "Res", 5.0f } } },
+        { "phaser", "Orange Phase", { { "speed", "Speed", 3.0f } } },
+        { "vibe",  "Swirl Vibe",  { { "speed", "Speed", 4.0f }, { "intensity", "Intensity", 6.0f }, { "volume", "Volume", 5.0f }, { "mode", "Mode", 0.0f } } },
+        { "envf",  "Chrome Filter", { { "mode", "Mode", 5.0f }, { "peak", "Peak", 6.0f }, { "gain", "Gain", 5.0f },
+                                     { "range", "Range", 0.0f }, { "drive", "Drive", 10.0f } } },   // Range: 0 low / 10 high; Drive: 0 down / 10 up
+        { "ns",    "White Hush", { { "threshold", "Threshold", 4.0f }, { "decay", "Decay", 5.0f } } },
+        { "sd1",   "Yellow One", { { "level", "Level", 5.0f }, { "tone", "Tone", 5.0f }, { "drive", "Drive", 5.0f } } },
+        { "bd2",   "Blue Drive", { { "level", "Level", 5.0f }, { "tone", "Tone", 5.0f }, { "gain", "Gain", 5.0f } } },
+        { "rat",   "Rodent", { { "distortion", "Distortion", 5.0f }, { "filter", "Filter", 4.0f }, { "volume", "Volume", 5.0f } } },
+        { "hm2",   "Heavy Two", { { "level", "Level", 5.0f }, { "low", "Low", 5.0f }, { "high", "High", 5.0f }, { "dist", "Dist", 6.0f } } },
+        { "bassdi", "Steel Bass", { { "level", "Level", 5.0f }, { "blend", "Blend", 10.0f }, { "treble", "Treble", 5.0f },
+                                    { "bass", "Bass", 5.0f }, { "drive", "Drive", 4.0f }, { "presence", "Presence", 5.0f } } },
+        { "b7k",   "Dark 7", { { "level", "Level", 5.0f }, { "blend", "Blend", 5.0f }, { "drive", "Drive", 5.0f }, { "bass", "Bass", 5.0f },
+                               { "lomid", "Lo Mids", 5.0f }, { "himid", "Hi Mids", 5.0f }, { "treble", "Treble", 5.0f }, { "grunt", "Grunt", 5.0f } } },
     };
     return defs;
 }
@@ -85,6 +100,14 @@ public:
     // A new SKUNK window / plugin instance opens the preset that was loaded or
     // saved last (or the defaults if there is none).
     static juce::File getDataFolder();
+
+    // Quality: how much the amp and pedals are oversampled. 2 = High (4x, the default),
+    // 1 = Eco (2x, about half the CPU). A user setting shared by every SKUNK instance
+    // (Settings.xml); changing it re-prepares this instance (latency changes too).
+    static int loadQuality();
+    static void saveQuality (int log2);
+    void setQuality (int log2, bool persist = true);
+    int getQuality() const { return osFactorLog2; }
     static juce::File getPresetFolder() { return getDataFolder().getChildFile ("Presets"); }
     juce::StringArray getPresetNames() const;
     bool savePreset (const juce::String& name);
@@ -134,7 +157,7 @@ public:
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
     void applyStateXml (const juce::XmlElement&, bool keepBypass);
-    static constexpr int kStateLayout = 6; // bump (with a migration) if menu orders change
+    static constexpr int kStateLayout = 7; // bump (with a migration) if menu orders change
     void rememberLastPreset (const juce::String& name);
     static juce::File lastPresetFile() { return getDataFolder().getChildFile ("LastPreset.txt"); }
     juce::uint32 createdAt = 0;
@@ -150,7 +173,8 @@ private:
     std::vector<AmpInfo> ampInfo;
 
     std::unique_ptr<juce::dsp::Oversampling<float>> oversampler;
-    static constexpr int osFactorLog2 = 2; // 4x
+    int osFactorLog2 = loadQuality(); // 2 = 4x, 1 = 2x
+    int lastBlockSize = 0;            // 0 until the host has prepared us
     juce::AudioBuffer<float> workBuf, fadeBuf;
     int maxChunk = 512;
     double hostRate = 48000.0, osRate = 192000.0;
