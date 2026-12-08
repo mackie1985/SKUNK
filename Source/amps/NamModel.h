@@ -62,6 +62,7 @@ public:
     std::vector<ParamSpec> params() const override;
     PanelTheme theme() const override;
     int preferredCabinet() const override { return Cab::LineOut; }
+    AmpFamily family() const override { return AmpFamily::Capture; }
 
     void prepare (double fs, int maxBlockSize) override;
     void reset() override;

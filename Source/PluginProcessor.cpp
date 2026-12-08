@@ -121,7 +121,7 @@ SkunkProcessor::SkunkProcessor()
     {
         Slot s; s.model = f();
         s.fullRig = s.model->id() == "nam";
-        AmpInfo info { s.model->id(), s.model->name(), s.model->description(), s.model->params(), s.model->theme(), s.model->preferredCabinet() };
+        AmpInfo info { s.model->id(), s.model->name(), s.model->description(), s.model->params(), s.model->theme(), s.model->preferredCabinet(), (int) s.model->family() };
         for (auto& spec : info.specs)
             s.values.push_back (apvts.getRawParameterValue (paramId (info.id, spec.id)));
         slots.push_back (std::move (s));
@@ -134,6 +134,11 @@ SkunkProcessor::SkunkProcessor()
     pCab  = apvts.getRawParameterValue ("cab");
     pLim  = apvts.getRawParameterValue ("limiter");
     pBypass = apvts.getRawParameterValue ("bypass");
+    {
+        bool on = false; float db = 0.0f;
+        loadAutoGainDefault (on, db);
+        agDb = db; agState = on ? agOn : agOff;
+    }
     for (int i = 0; i < 3; ++i)
     {
         static const char* suffix[] = { ".type", ".position", ".distance" };
@@ -306,6 +311,13 @@ static void migrateFromLayout6 (XmlElement& xml)
                       [] (int v) { return v >= 8 ? v + 2 : v; });
 }
 
+// Layout 7 -> 8: "2x12 Closed Back (British)" inserted at cab 3.
+static void migrateFromLayout7 (XmlElement& xml)
+{
+    remapParams (xml, [] (int v) { return v; },
+                      [] (int v) { return v >= 3 ? v + 1 : v; });
+}
+
 void SkunkProcessor::applyStateXml (const XmlElement& xmlIn, bool keepBypass)
 {
     ++stateLoads;
@@ -318,6 +330,7 @@ void SkunkProcessor::applyStateXml (const XmlElement& xmlIn, bool keepBypass)
     if (layout < 5) migrateFromLayout4 (xml);
     if (layout < 6) migrateFromLayout5 (xml);
     if (layout < 7) migrateFromLayout6 (xml);
+    if (layout < 8) migrateFromLayout7 (xml);
 
     // Parameters added after the state was saved (e.g. mic placement) get their
     // defaults, not whatever value is currently set.
@@ -426,7 +439,8 @@ void SkunkProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     limiter.set (-3.0f, 0.0f, 20.0f, 0.002f, 0.1f);
     inGain.reset (sampleRate, 0.02);
     outGain.reset (sampleRate, 0.02);
-    inGain.setCurrentAndTargetValue (Decibels::decibelsToGain (pIn->load()));
+    inGain.setCurrentAndTargetValue (Decibels::decibelsToGain (effectiveInputDb()));
+    agWinLen = jmax (1, roundToInt (sampleRate * 0.01));
     outGain.setCurrentAndTargetValue (Decibels::decibelsToGain (pOut->load()));
 
     current = jlimit (0, (int) slots.size() - 1, (int) pAmp->load());
@@ -636,12 +650,14 @@ void SkunkProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&)
     const int n = buffer.getNumSamples();
     const int nIn = getTotalNumInputChannels(), nOut = getTotalNumOutputChannels();
 
-    inGain.setTargetValue (Decibels::decibelsToGain (pIn->load()));
+    inGain.setTargetValue (Decibels::decibelsToGain (effectiveInputDb()));
     outGain.setTargetValue (Decibels::decibelsToGain (pOut->load()));
     gate.setThresholdDb (pGate->load());
 
     float peakIn = 0.0f, peakOut = 0.0f;
     bool clippedIn = false, clippedOut = false;
+    if (agRestart.exchange (false)) { agCount = 0; agWindows = 0; agWinPos = 0; agWinPeak = 0.0f; }
+    const bool learning = agState.load() == agLearning;
     for (int start = 0; start < n; start += maxChunk)
     {
         const int len = jmin (maxChunk, n - start);
@@ -660,6 +676,12 @@ void SkunkProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&)
             }
             L[i] = nIn > 0 ? s / (float) nIn : 0.0f;
             peakIn = jmax (peakIn, std::abs (L[i]));
+
+            if (learning)
+            {
+                agWinPeak = jmax (agWinPeak, std::abs (L[i]));
+                if (++agWinPos >= agWinLen) { autoGainWindow (agWinPeak); agWinPos = 0; agWinPeak = 0.0f; }
+            }
 
             // tuner feed: raw input, decimated to ~24 kHz
             tunerAcc += L[i];
@@ -907,7 +929,14 @@ void SkunkProcessor::processChunk (float* L, float* R, int len)
 
 void SkunkProcessor::getStateInformation (MemoryBlock& dest)
 {
-    if (auto xml = apvts.copyState().createXml()) copyXmlToBinary (*xml, dest);
+    if (auto xml = apvts.copyState().createXml())
+    {
+        // Auto Gain belongs to the session (this track's guitar), not to presets.
+        const int st = agState.load() == agLearning ? agPrevState.load() : agState.load();
+        xml->setAttribute ("autoGain", st == agOn ? 1 : 0);
+        xml->setAttribute ("autoGainDb", (double) agDb.load());
+        copyXmlToBinary (*xml, dest);
+    }
 }
 
 void SkunkProcessor::setStateInformation (const void* data, int size)
@@ -920,7 +949,95 @@ void SkunkProcessor::setStateInformation (const void* data, int size)
     if (wrapperType == wrapperType_Standalone && Time::getMillisecondCounter() - createdAt < 5000)
         return;
 
+    if (xml->hasAttribute ("autoGain"))
+    {
+        agDb = jlimit (-24.0f, 24.0f, (float) xml->getDoubleAttribute ("autoGainDb", 0.0));
+        agState = xml->getIntAttribute ("autoGain") != 0 ? agOn : agOff;
+    }
+    xml->removeAttribute ("autoGain");      // keep them out of apvts.state (and so out of presets)
+    xml->removeAttribute ("autoGainDb");
     applyStateXml (*xml, false);
+}
+
+// ---- Auto Gain ----
+float SkunkProcessor::effectiveInputDb() const
+{
+    const int st = agState.load();
+    const bool on = st == agOn || (st == agLearning && agPrevState.load() == agOn); // keep the old gain while re-learning
+    return pIn->load() + (on ? agDb.load() : 0.0f);
+}
+
+void SkunkProcessor::startAutoGainLearn()
+{
+    if (agState.load() != agLearning) agPrevState = agState.load();
+    agFailed = false;
+    agProgress = 0.0f;
+    agRestart = true;
+    agState = agLearning;
+}
+
+void SkunkProcessor::cancelAutoGainLearn()
+{
+    if (agState.load() == agLearning) agState = agPrevState.load();
+    agProgress = 0.0f;
+}
+
+void SkunkProcessor::setAutoGainOff()
+{
+    agState = agOff;
+    agProgress = 0.0f;
+    saveAutoGainDefault (false, agDb.load());
+}
+
+// One 10 ms window of input (before any gain). Windows with playing in them count; after
+// 3 s of playing (or 15 s in all) the gain is set from the 95th percentile of the window
+// peaks, i.e. the player's strong attacks, not a single stray spike.
+void SkunkProcessor::autoGainWindow (float windowPeak)
+{
+    constexpr float kPlaying = 0.002f;           // about -54 dBFS
+    constexpr int kWanted = 300, kMinimum = 100, kTimeout = 1500;
+    if (agState.load() != agLearning) return;   // finished earlier in this block
+    ++agWindows;
+    if (windowPeak > kPlaying && agCount < (int) agPeaks.size()) agPeaks[(size_t) agCount++] = windowPeak;
+    agProgress.store (jmin (1.0f, (float) agCount / (float) kWanted), std::memory_order_relaxed);
+    if (agCount < kWanted && agWindows < kTimeout) return;
+
+    if (agCount < kMinimum)
+    {
+        agFailed = true;
+        agState = agPrevState.load();
+        agProgress = 0.0f;
+        return;
+    }
+    const auto k = (size_t) jlimit (0, agCount - 1, (int) std::floor (0.95 * (agCount - 1)));
+    std::nth_element (agPeaks.begin(), agPeaks.begin() + (long) k, agPeaks.begin() + agCount);
+    const float peakDb = Decibels::gainToDecibels (agPeaks[k]);
+    agDb = jlimit (-24.0f, 24.0f, std::round ((kAutoGainTargetDb - peakDb) * 10.0f) / 10.0f);
+    agState = agOn;
+    agProgress = 1.0f;
+    triggerAsyncUpdate();
+}
+
+void SkunkProcessor::handleAsyncUpdate()
+{
+    saveAutoGainDefault (agState.load() == agOn, agDb.load());
+}
+
+void SkunkProcessor::loadAutoGainDefault (bool& on, float& db)
+{
+    auto xml = parseXML (getDataFolder().getChildFile ("Settings.xml"));
+    on = xml != nullptr && xml->getIntAttribute ("autoGain", 0) != 0;
+    db = xml != nullptr ? jlimit (-24.0f, 24.0f, (float) xml->getDoubleAttribute ("autoGainDb", 0.0)) : 0.0f;
+}
+
+void SkunkProcessor::saveAutoGainDefault (bool on, float db)
+{
+    const auto f = getDataFolder().getChildFile ("Settings.xml");
+    auto xml = parseXML (f);
+    if (xml == nullptr) xml = std::make_unique<XmlElement> ("SkunkSettings");
+    xml->setAttribute ("autoGain", on ? 1 : 0);
+    xml->setAttribute ("autoGainDb", (double) db);
+    xml->writeTo (f);
 }
 
 AudioProcessorEditor* SkunkProcessor::createEditor() { return new SkunkEditor (*this); }

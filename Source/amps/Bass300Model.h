@@ -24,6 +24,7 @@ public:
     std::vector<ParamSpec> params() const override;
     PanelTheme theme() const override;
     int preferredCabinet() const override { return Cab::Bass8x10; }
+    AmpFamily family() const override { return AmpFamily::Bass; }
 
     float outputDamping() const override { return 5.0f; }   // 6550s with negative feedback
     void prepare (double fs, int maxBlockSize) override;

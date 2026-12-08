@@ -124,6 +124,7 @@ inline SpeakerSpec speakerSpecFor (int cab)
         case Cab::Bass4x10Horn:  return { 0.4f, 0.8f, 0.8f };
         case Cab::Bass1x15:      return { 0.7f, 0.9f, 1.2f };   // one 15" does all the work
         case Cab::Bass1x18:      return { 0.6f, 0.6f, 0.8f };   // long-throw 18": lots of excursion   // 10"s in a ported box, the horn takes the top
+        case Cab::Closed2x12:    return { 0.7f, 0.6f, 1.8f };   // two 60 W 12"s: tight, gritty upper mids, a little more work each than in a 4x12
         case Cab::Closed4x12Vintage: return { 1.0f, 0.7f, 2.0f };   // 25 W "green" 12"s: compress and break up early
         case Cab::Closed4x12:
         default:                 return { 0.5f, 0.5f, 1.6f };   // four 12"s in a sealed box (also for loaded IRs)

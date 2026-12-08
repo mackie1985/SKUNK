@@ -23,6 +23,7 @@ public:
     std::vector<ParamSpec> params() const override;
     PanelTheme theme() const override;
     int preferredCabinet() const override { return Cab::Bass4x10Horn; }
+    AmpFamily family() const override { return AmpFamily::Bass; }
 
     float outputDamping() const override { return 60.0f; }   // solid-state power amp
     void prepare (double fs, int maxBlockSize) override;

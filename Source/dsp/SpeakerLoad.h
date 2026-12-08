@@ -34,6 +34,7 @@ inline SpeakerImpedance speakerImpedanceFor (int cab)
         case Cab::Bass4x10Horn:  return {  65.0f, 3.5f, 2.5f, 1.8f };
         case Cab::Bass1x15:      return {  70.0f, 4.5f, 3.5f, 2.6f };   // sealed 1x15
         case Cab::Bass1x18:      return {  45.0f, 4.0f, 3.0f, 2.8f };   // ported 1x18, low resonance   // ported 4x10, crossover to the horn
+        case Cab::Closed2x12:    return { 100.0f, 4.5f, 3.0f, 2.5f };   // sealed 2x12, 60 W cones
         case Cab::Closed4x12:
         case Cab::Closed4x12Vintage: return { 95.0f, 4.5f, 3.0f, 2.4f };   // sealed 4x12, lighter vintage cones
         default:                 return { 105.0f, 4.0f, 3.0f, 2.5f };   // sealed 4x12 (also used with loaded IRs)

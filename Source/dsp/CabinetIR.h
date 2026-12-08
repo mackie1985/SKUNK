@@ -36,6 +36,8 @@ inline CabDetail cabDetailFor (int cab)
 {
     switch (cab)
     {
+        // closed 2x12, 60 W "Vintage 30" style speakers: forward, gritty upper-mid break-up, two cones, a small tight box
+        case Cab::Closed2x12:    return { 14, 1400.0f, 5500.0f, 1.5f, 4.5f, 5.0f, 11.0f, 0.11f, 0.13f, 0.8f,  0.20f, 1500.0f, 0x2b30u };
         // closed 4x12, modern British 12"s: jagged, aggressive break-up, tight boxy back panel
         case Cab::Closed4x12:    return { 16, 1300.0f, 6000.0f, 1.5f, 5.0f, 5.0f, 12.0f, 0.12f, 0.15f,  1.0f,  0.22f, 1500.0f, 0x4a12u };
         // closed 4x12, vintage 25 W "green" speakers: smoother, warmer break-up, same box
@@ -65,7 +67,7 @@ inline bool legacyCabinets = false;   // for before/after comparisons only (demo
 inline bool cabHasIR (int cab)
 {
     if (legacyCabinets) return false;
-    return cab == Cab::Closed4x12 || cab == Cab::Closed4x12Vintage || cab == Cab::Open1x12 || cab == Cab::Open2x12
+    return cab == Cab::Closed2x12 || cab == Cab::Closed4x12 || cab == Cab::Closed4x12Vintage || cab == Cab::Open1x12 || cab == Cab::Open2x12
         || cab == Cab::Open2x12Clean || cab == Cab::Bass8x10 || cab == Cab::Bass4x12 || cab == Cab::Bass4x10Horn
         || cab == Cab::Bass1x15 || cab == Cab::Bass1x18;
 }

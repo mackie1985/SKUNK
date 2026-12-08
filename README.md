@@ -13,7 +13,7 @@ SKUNK is a free, open-source guitar amp simulator. It runs as a VST3 or AU plugi
 
 ![SKUNK with the Lead 22/03 amp](docs/lead2203.png)
 
-You can swap amp models in and out. It currently has fourteen built-in models: eleven guitar amps, listed by era (which also runs from clean to high gain), two bass amps and a bass preamp / DI. **NAM Capture** plays any Neural Amp Modeler capture you load (see [below](#nam-captures)).
+You can swap amp models in and out. It currently has fourteen built-in models: eleven guitar amps, listed by era (which also runs from clean to high gain), two bass amps and a bass preamp / DI. **NAM Capture** plays any Neural Amp Modeler capture you load (see [below](#nam-captures)). The amp menu groups them under **GUITAR AMPS**, **BASS AMPS** and **CAPTURES** headings.
 
 | Amp | Modelled after | Controls |
 |---|---|---|
@@ -47,12 +47,13 @@ You can swap amp models in and out. It currently has fourteen built-in models: e
 - **Bass 300:** clean, round low end that growls when you turn up the Gain; six 6550s, active bass and treble, a midrange control with a 5-way frequency selector, Ultra Lo (deep lows up, mids scooped) and Ultra Hi (top end lift). It picks the **8x10 Bass** cabinet, and the tuner reads down to a 5-string's low B
 - **Rack DI:** a tube-amp emulation with its own speaker voicing, so it goes "direct to the desk" and picks **Line Out** (no cabinet). Drive sets the gain and grit, Presence the attack and upper harmonics, Blend mixes in the clean DI (at 0 only the clean signal and the EQ remain), and the active Bass (80 Hz), Mid (1 kHz) and Treble (3.2 kHz) cut or boost ±12 dB, flat at 12 o'clock
 - **Tube amps:** passive TMB tone stack calculated from each amp's real component values, EL34 power amp with supply sag. Preamp tubes model grid conduction, so a hard pick briefly pushes the stage colder and it blooms back (the touch response of a real amp), and the power amp's output follows the speaker's impedance: amps with little or no negative feedback (Chime 30 most of all) get the cone-resonance thump and the treble lift of a real speaker, solid-state ones stay flat. The power amp is a push-pull pair (class A on the Chime 30, class AB elsewhere, with a little mismatch between the tubes) into an output transformer whose core saturates on big low notes, and the speaker itself compresses, its lows run out of excursion and its upper mids get gritty when the amp really pushes it (vintage low-wattage speakers first)
-- **Cabinet:** built-in 1x12 open back, 2x12 alnico, 2x12 clean (for Crystal 120), 4x12 closed back in two flavours (Modern: tight, aggressive upper mids; Vintage: warm, woody 25 W speakers, the Super 59's natural match) and five bass cabinets (8x10; a British 4x12, the Super 92s' natural match; 4x10 with a horn, the Bass 800's; a vintage 1x15 flip-top style; a British 1x18 for the deepest lows), played as impulse responses SKUNK builds itself (each speaker type's cone break-up, the back-panel or wall reflection, neighbouring cones), with **mic placement** on the CAB page (two mics, dynamic / ribbon / condenser, position on the speaker, distance and blend) (each amp selects its natural cab when you pick it), a line-out setting, or **your own impulse response** (WAV / AIFF / FLAC). IRs are level-matched to the built-in cab, and the file location is saved with your session.
+- **Cabinet:** built-in 1x12 open back, 2x12 alnico, 2x12 clean (for Crystal 120), a closed-back 2x12 (British: 60 W "Vintage 30" style speakers with a forward upper-mid bite and a tight low end), 4x12 closed back in two flavours (Modern: tight, aggressive upper mids; Vintage: warm, woody 25 W speakers, the Super 59's natural match) and five bass cabinets (8x10; a British 4x12, the Super 92s' natural match; 4x10 with a horn, the Bass 800's; a vintage 1x15 flip-top style; a British 1x18 for the deepest lows), played as impulse responses SKUNK builds itself (each speaker type's cone break-up, the back-panel or wall reflection, neighbouring cones), with **mic placement** on the CAB page (two mics, dynamic / ribbon / condenser, position on the speaker, distance and blend) (each amp selects its natural cab when you pick it), a line-out setting, or **your own impulse response** (WAV / AIFF / FLAC). IRs are level-matched to the built-in cab, and the file location is saved with your session.
 - **Tuner page:** switch between AMP and TUNER at the top right. Chromatic, accurate to about 1 cent (drop tunings included), A4 = 420–460 Hz, optional output mute while tuning
 - **Resizable window:** drag the bottom-right corner to make the whole UI bigger or smaller (60–200%). SKUNK remembers the size, and starts smaller if the window wouldn't fit the screen
 - **Bypass:** sends your untouched input to the output (latency-aligned, click-free). DAWs use it as the plugin's own bypass switch
 - **Your own presets:** save, load and delete your settings by name
 - **Opens your last preset:** a new SKUNK window or plugin instance loads the preset you last loaded or saved (a DAW project still restores its own saved settings)
+- **Auto Gain:** click **AUTO ON** next to Input and play for a few seconds; SKUNK sets the input level for your guitar and interface (see below)
 - Noise gate with an LED (green = open, red = muting) and output limiter; IN/OUT level meters with clip LEDs (light red when the input or output hits full scale, hold for 2 seconds; click the meters to clear)
 - Runs 4x oversampled to reduce aliasing
 - Knobs follow each amp's hardware: gold-cap knurled knobs on the British stacks, a black skirt printed 1–10 with a silver disc on Black 65 (the number at the top is the setting), cream pointer knobs on Chime 30, black fluted knobs with grey inserts on Hot 100, silver-top ribbed knobs on Crystal 120, chrome-cap knobs and diamond plate on Dual 100, black knobs, chrome trim and rocker Ultra switches on Bass 300, black pointer knobs and rack ears on Rack DI
@@ -125,6 +126,16 @@ Click the SKUNK logo in the app to see the version, licence and a link to the so
 ## Update check
 
 Once a day SKUNK asks GitHub for the number of its latest release. If a newer version is out, a strip at the bottom of the window offers **Download** (opens the release page), **Later** or **Skip this version**. Nothing about you or your computer is sent; it is a plain request for public release information, and SKUNK works the same offline. To turn it off (or on again), use **Check for updates** in the settings menu (the gear button at the top).
+
+## Auto Gain (input level)
+
+SKUNK's amps and pedals are calibrated for a guitar DI that peaks around -12 dBFS. Real pickups and interfaces can be 10–20 dB hotter or quieter, which makes amps sound too clean or too fuzzy. **Auto Gain** fixes that:
+
+1. Click **AUTO ON** (next to **Input**, bottom left). It shows **MEASURING** and a percentage.
+2. Play as you normally would for a few seconds, including your loudest parts (hard strums, palm mutes). It needs about 3 seconds of playing and finishes by itself.
+3. The button then shows the correction it found (e.g. **+6.5 dB**). That gain is added to the **Input** knob, which still works as a trim.
+
+Click the button again to **learn again** (new guitar, different interface setting) or **turn Auto Gain off**, which returns to exactly the sound you had before. Click it while it is listening to cancel; if it hears almost nothing for 15 seconds it shows **NO SIGNAL** and changes nothing. The learned gain is saved with your DAW session (so a guitar track and a bass track can each have their own) and becomes the default for new SKUNK windows. It is not stored in presets, so presets sound the same on anyone's setup.
 
 ## Settings (gear button)
 

@@ -89,13 +89,13 @@ static const std::vector<Setting> kSettings {
     { 0, "Edge Trem",    { { "cab", 0 }, { "black65.volume", 6.5f }, { "black65.reverb", 2.5f }, { "black65.speed", 5 }, { "black65.intensity", 5 } } },
     { 1, "Chime",        { { "cab", 1 }, { "chime30.volume", 4.5f }, { "chime30.treble", 6 }, { "chime30.bass", 5 }, { "chime30.cut", 3 }, { "chime30.ch", 1 } } },
     { 1, "Cranked",      { { "cab", 1 }, { "chime30.volume", 8.5f }, { "chime30.treble", 5 }, { "chime30.bass", 6 }, { "chime30.cut", 5 }, { "chime30.ch", 1 } } },
-    { 8, "Clean",        { { "cab", 3 }, { "hot100.preamp", 4 }, { "hot100.ch", 0 }, { "hot100.master", 5 } } },
-    { 8, "Crunch",       { { "cab", 3 }, { "hot100.preamp", 5 }, { "hot100.ch", 1 }, { "hot100.master", 5 } } },
-    { 8, "Lead",         { { "cab", 3 }, { "hot100.preamp", 7 }, { "hot100.ch", 2 }, { "hot100.master", 5 }, { "hot100.middle", 7 }, { "hot100.presence", 6 } } },
+    { 8, "Clean",        { { "cab", (float) amp::Cab::Closed4x12 }, { "hot100.preamp", 4 }, { "hot100.ch", 0 }, { "hot100.master", 5 } } },
+    { 8, "Crunch",       { { "cab", (float) amp::Cab::Closed4x12 }, { "hot100.preamp", 5 }, { "hot100.ch", 1 }, { "hot100.master", 5 } } },
+    { 8, "Lead",         { { "cab", (float) amp::Cab::Closed4x12 }, { "hot100.preamp", 7 }, { "hot100.ch", 2 }, { "hot100.master", 5 }, { "hot100.middle", 7 }, { "hot100.presence", 6 } } },
     { 4, "Clean Chorus", { { "cab", 2 }, { "crystal120.volume", 4.5f }, { "crystal120.effect", 1 }, { "crystal120.reverb", 3 }, { "crystal120.bright", 1 } } },
     { 4, "Vibrato",      { { "cab", 2 }, { "crystal120.volume", 4.5f }, { "crystal120.effect", 2 }, { "crystal120.speed", 5 }, { "crystal120.depth", 6 } } },
-    { 9, "Modern",       { { "cab", 3 }, { "dual100.gain", 7 }, { "dual100.mode", 1 } } },
-    { 9, "Vintage Tube", { { "cab", 3 }, { "dual100.gain", 6 }, { "dual100.mode", 0 }, { "dual100.rect", 1 }, { "dual100.mid", 6 } } },
+    { 9, "Modern",       { { "cab", (float) amp::Cab::Closed4x12 }, { "dual100.gain", 7 }, { "dual100.mode", 1 } } },
+    { 9, "Vintage Tube", { { "cab", (float) amp::Cab::Closed4x12 }, { "dual100.gain", 6 }, { "dual100.mode", 0 }, { "dual100.rect", 1 }, { "dual100.mid", 6 } } },
     { 11, "Bass Clean",   { { "cab", (float) amp::Cab::Bass8x10 }, { "bass300.gain", 3.5f } } },
     { 11, "Bass Grind",   { { "cab", (float) amp::Cab::Bass8x10 }, { "bass300.gain", 8 }, { "bass300.ultralo", 1 }, { "bass300.master", 4 } } },
     { 3, "Super Bass",   { { "cab", (float) amp::Cab::Bass4x12 }, { "superbass70.vol1", 6 }, { "superbass70.vol2", 7 } } },
@@ -106,8 +106,8 @@ static const std::vector<Setting> kSettings {
     { 12, "GK Growl",    { { "cab", (float) amp::Cab::Bass4x10Horn }, { "bass800.volume", 6 }, { "bass800.boost", 8 }, { "bass800.hiboost", 1 } } },
     { 13, "DI Clean",     { { "cab", (float) amp::Cab::LineOut }, { "rackdi.drive", 3 } } },
     { 13, "DI Grit",     { { "cab", (float) amp::Cab::LineOut }, { "rackdi.drive", 8 }, { "rackdi.presence", 6 }, { "rackdi.mid", 6 } } },
-    { 10, "Block Rhythm", { { "cab", 3 }, { "block120.ch", 0 }, { "block120.crunch", 1 }, { "block120.rpre", 6 } } },
-    { 10, "Block Lead",   { { "cab", 3 }, { "block120.ch", 1 }, { "block120.lpre", 7 } } },
+    { 10, "Block Rhythm", { { "cab", (float) amp::Cab::Closed4x12 }, { "block120.ch", 0 }, { "block120.crunch", 1 }, { "block120.rpre", 6 } } },
+    { 10, "Block Lead",   { { "cab", (float) amp::Cab::Closed4x12 }, { "block120.ch", 1 }, { "block120.lpre", 7 } } },
     { 11, "1x15 Cab",     { { "cab", (float) amp::Cab::Bass1x15 }, { "bass300.gain", 3.5f } } },
     { 11, "1x18 Cab",     { { "cab", (float) amp::Cab::Bass1x18 }, { "bass300.gain", 3.5f } } },
 };
@@ -161,7 +161,7 @@ int main (int argc, char** argv)
     }
     {   // built-in cabinet IRs: finite, start at once, level-matched to the EQ-band voicing
         for (double irFs : { 44100.0, 48000.0, 96000.0 })
-            for (int cab : { amp::Cab::Open1x12, amp::Cab::Open2x12, amp::Cab::Open2x12Clean, amp::Cab::Closed4x12, amp::Cab::Closed4x12Vintage, amp::Cab::Bass8x10, amp::Cab::Bass4x12, amp::Cab::Bass4x10Horn, amp::Cab::Bass1x15, amp::Cab::Bass1x18 })
+            for (int cab : { amp::Cab::Open1x12, amp::Cab::Open2x12, amp::Cab::Open2x12Clean, amp::Cab::Closed2x12, amp::Cab::Closed4x12, amp::Cab::Closed4x12Vintage, amp::Cab::Bass8x10, amp::Cab::Bass4x12, amp::Cab::Bass4x10Horn, amp::Cab::Bass1x15, amp::Cab::Bass1x18 })
             {
                 const auto ir = amp::makeCabinetIR (cab, irFs);
                 bool finite = true; double e = 0; int peakAt = 0; float pk = 0;
@@ -178,6 +178,43 @@ int main (int argc, char** argv)
                 check (peakAt < (int) (irFs * 0.002), "cabinet IRs start at once (minimum phase)");
                 check (std::abs (10.0 * std::log10 (e / er)) < 3.0, "cabinet IRs keep the voicing's level");
             }
+    }
+
+    {   // the closed 2x12 (60 W "Vintage 30" style): menu entry, and a more forward upper-mid bite than the other closed cabs
+        const auto& names = amp::cabinetNames();
+        check ((int) names.size() == amp::Cab::LineOut + 1 && names[(size_t) amp::Cab::Closed2x12] == "2x12 Closed Back (British)"
+                   && names[(size_t) amp::Cab::CustomIR] == "Custom IR" && names[(size_t) amp::Cab::LineOut] == "Line Out (No Cab)"
+                   && names[(size_t) amp::Cab::Bass1x18] == "1x18 Bass (British)",
+               "the cabinet menu lists the 2x12 closed back and keeps its order");
+        auto tilt = [&] (int cab)
+        {   // 2.5-3.5 kHz level minus 300-600 Hz level of the built-in IR (dB)
+            const auto ir = amp::makeCabinetIR (cab, 48000.0);
+            auto level = [&] (double f0, double f1)
+            {
+                double s = 0; int k = 0;
+                for (double f = f0; f <= f1; f += (f1 - f0) / 8.0, ++k)
+                {
+                    double re = 0, im = 0;
+                    for (size_t n = 0; n < ir.size(); ++n) { re += ir[n] * std::cos (2.0 * amp::kPi * f * (double) n / 48000.0); im -= ir[n] * std::sin (2.0 * amp::kPi * f * (double) n / 48000.0); }
+                    s += re * re + im * im;
+                }
+                return 10.0 * std::log10 (s / (double) k);
+            };
+            return level (2500.0, 3500.0) - level (300.0, 600.0);
+        };
+        const double t2 = tilt (amp::Cab::Closed2x12), t4v = tilt (amp::Cab::Closed4x12Vintage), t4m = tilt (amp::Cab::Closed4x12);
+        std::printf ("cab upper-mid tilt: 2x12 %+.1f dB, 4x12 modern %+.1f dB, 4x12 vintage %+.1f dB\n", t2, t4m, t4v);
+        check (t2 > t4v + 1.0, "the 2x12 closed back is more forward in the upper mids than the vintage 4x12");
+    }
+
+    {   // the amp menu is grouped: guitar amps, then bass amps, then captures
+        int last = 0; bool ordered = true, guitarFirst = false; int bass = 0, caps = 0;
+        SkunkProcessor probe;
+        const auto& infos = probe.getAmpInfo();
+        for (auto& a : infos) { ordered = ordered && a.family >= last; last = a.family; bass += a.family == 1; caps += a.family == 2; }
+        guitarFirst = ! infos.empty() && infos.front().family == 0;
+        const bool bassIds = infos[(size_t) 11].id == "bass300" && infos[(size_t) 11].family == 1 && infos[(size_t) 12].family == 1 && infos[(size_t) 13].family == 1;
+        check (ordered && guitarFirst && bass == 3 && caps == 1 && bassIds, "the amp menu groups guitar amps, bass amps (Bass 300 / 800, Rack DI) and captures");
     }
 
     {   // power amp vs speaker impedance
@@ -243,6 +280,55 @@ int main (int argc, char** argv)
                      rmsDb (hi), latHigh, rmsDb (eco), latEco, 1 << proc->getQuality());
         check (proc->getQuality() == 2 && SkunkProcessor::loadQuality() == 2, "quality defaults to High (4x)");
         check (latEco < latHigh && std::abs (rmsDb (eco) - rmsDb (hi)) < 1.5, "Eco (2x) keeps the level and lowers latency");
+    }
+
+    // ---- Auto Gain: learns the input level, off = unchanged, saved with the session ----
+    {
+        std::vector<float> loop;                       // at least 6 s of playing
+        while (loop.size() < (size_t) fs * 6) loop.insert (loop.end(), input.begin(), input.end());
+        auto scaled = [&] (float g) { auto v = loop; for (auto& x : v) x *= g; return v; };
+        auto fresh = [&]
+        {
+            auto p = std::make_unique<SkunkProcessor>();
+            p->setPlayConfigDetails (1, 2, fs, bs);
+            apply (*p, kSettings[14]);
+            p->prepareToPlay (fs, bs);
+            return p;
+        };
+        auto learn = [&] (SkunkProcessor& p, const std::vector<float>& sig)
+        {
+            p.startAutoGainLearn();
+            render (p, sig, bs);
+            return p.getAutoGainDb();
+        };
+        {
+            auto a = fresh(), b = fresh();
+            check (a->getAutoGainState() == SkunkProcessor::agOff, "Auto Gain is off by default");
+            const auto o1 = render (*a, loop, bs), o2 = render (*b, loop, bs);
+            check (o1 == o2, "Auto Gain off leaves the sound untouched");
+        }
+        auto quiet = fresh(), loud = fresh();
+        const float dq = learn (*quiet, scaled (0.25f)), dl = learn (*loud, loop);
+        std::printf ("auto gain: quiet DI %+.1f dB, normal DI %+.1f dB (difference %.2f dB)\n", dq, dl, dq - dl);
+        check (quiet->getAutoGainState() == SkunkProcessor::agOn && loud->getAutoGainState() == SkunkProcessor::agOn,
+               "Auto Gain learns from a few seconds of playing");
+        check (std::abs ((dq - dl) - 12.04f) < 0.4f, "Auto Gain makes up a 12 dB quieter DI");
+        const auto oq = render (*quiet, scaled (0.25f), bs), ol = render (*loud, loop, bs);
+        check (std::abs (rmsDb (oq) - rmsDb (ol)) < 1.0, "after Auto Gain, quiet and normal DIs sound the same");
+        {
+            MemoryBlock mb; quiet->getStateInformation (mb);
+            auto r = fresh(); r->setStateInformation (mb.getData(), (int) mb.getSize());
+            check (r->getAutoGainState() == SkunkProcessor::agOn && std::abs (r->getAutoGainDb() - dq) < 0.01f
+                   && ! r->apvts.state.hasProperty ("autoGain"), "Auto Gain is saved with the session, not in presets");
+        }
+        {
+            auto s = fresh();
+            s->startAutoGainLearn();
+            render (*s, std::vector<float> ((size_t) fs * 16, 0.0f), bs);
+            check (s->getAutoGainState() == SkunkProcessor::agOff && s->consumeAutoGainFailed(),
+                   "Auto Gain gives up on silence and stays off");
+            s->setAutoGainOff();
+        }
     }
 
     // ---- the bass amp keeps the low E of a bass (41 Hz) ----
@@ -516,6 +602,15 @@ int main (int argc, char** argv)
         check (ampIdAfter ("Layout6a") == "bass300" && (int) getParam (*proc, "cab") == amp::Cab::CustomIR,
                "v1.6 presets keep their amp and cabinet after Block 120 and the 1x15 / 1x18 were added");
         proc->deletePreset ("Layout6a");
+        // a v1.7 preset (layout 7): the closed 2x12 was inserted at cab 3; 4x12 Modern (was 3), Bass 1x18 (was 9), Custom IR (was 10), Line Out (was 11) keep their identity
+        for (auto& pr : std::initializer_list<std::pair<const char*, int>> { { "Layout7a", 3 }, { "Layout7b", 9 }, { "Layout7c", 10 }, { "Layout7d", 11 }, { "Layout7e", 2 } })
+            SkunkProcessor::getPresetFolder().getChildFile (String (pr.first) + ".skunkpreset").replaceWithText (
+                "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Skunk layout=\"7\"><PARAM id=\"amp\" value=\"11.0\"/><PARAM id=\"cab\" value=\"" + String (pr.second) + ".0\"/></Skunk>");
+        auto cabAfter = [&] (const char* preset) { proc->loadPreset (preset); return (int) getParam (*proc, "cab"); };
+        check (cabAfter ("Layout7a") == amp::Cab::Closed4x12 && cabAfter ("Layout7b") == amp::Cab::Bass1x18 && cabAfter ("Layout7c") == amp::Cab::CustomIR
+                   && cabAfter ("Layout7d") == amp::Cab::LineOut && cabAfter ("Layout7e") == amp::Cab::Open2x12Clean,
+               "v1.7 presets keep their cabinet after the closed 2x12 was added");
+        for (auto n : { "Layout7a", "Layout7b", "Layout7c", "Layout7d", "Layout7e" }) proc->deletePreset (n);
         proc->savePreset ("Temp");
         check (proc->deletePreset ("Temp") && ! proc->getPresetNames().contains ("Temp"), "delete preset");
     }

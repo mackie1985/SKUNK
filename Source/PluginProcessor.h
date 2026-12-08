@@ -1,4 +1,5 @@
 #pragma once
+#include <array>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_dsp/juce_dsp.h>
 #include "amps/AmpRegistry.h"
@@ -49,7 +50,7 @@ inline const std::vector<PedalDef>& pedalDefs()
     return defs;
 }
 
-class SkunkProcessor : public juce::AudioProcessor
+class SkunkProcessor : public juce::AudioProcessor, private juce::AsyncUpdater
 {
 public:
     static constexpr int kPedalKnobs = 8; // knobs per stomp slot (slotN.k1..k8; only the White Seven uses 5-8)
@@ -87,6 +88,7 @@ public:
         std::vector<amp::ParamSpec> specs;
         amp::PanelTheme theme;
         int preferredCabinet = 0;
+        int family = 0;   // amp::AmpFamily: the amp menu groups guitar amps, bass amps and captures
     };
     const std::vector<AmpInfo>& getAmpInfo() const { return ampInfo; }
     static juce::String paramId (const juce::String& ampId, const std::string& p) { return ampId + "." + juce::String (p); }
@@ -154,10 +156,38 @@ public:
     // apart from the user picking another amp).
     std::atomic<int> stateLoads { 0 };
 
+    // ---- Auto Gain: input level calibration ----
+    // Learning listens to a few seconds of playing and picks the input gain that puts the
+    // DI peaks at the level the amps are calibrated for (kAutoGainTargetDb). The result is
+    // added on top of the Input knob (which stays a trim), saved with the session (not with
+    // presets: it depends on the guitar and interface, not the sound) and remembered as the
+    // default for new instances. Off = exactly the old behaviour.
+    enum AutoGainState { agOff = 0, agLearning = 1, agOn = 2 };
+    static constexpr float kAutoGainTargetDb = -12.0f;  // see Pedals.h: DI peaking ~-12 dBFS
+    void startAutoGainLearn();      // message thread
+    void cancelAutoGainLearn();
+    void setAutoGainOff();
+    int   getAutoGainState() const { return agState.load(); }
+    float getAutoGainDb() const    { return agDb.load(); }
+    float getAutoGainProgress() const { return agProgress.load(); } // 0..1 while learning
+    bool  consumeAutoGainFailed()  { return agFailed.exchange (false); }
+    float effectiveInputDb() const;
+
 private:
+    void handleAsyncUpdate() override;   // saves the learned value as the default
+    void autoGainWindow (float windowPeak); // audio thread, once per 10 ms window
+    std::atomic<int> agState { agOff }, agPrevState { agOff };
+    std::atomic<float> agDb { 0.0f }, agProgress { 0.0f };
+    std::atomic<bool> agFailed { false }, agRestart { false };
+    std::array<float, 1600> agPeaks {};
+    int agCount = 0, agWindows = 0, agWinLen = 480, agWinPos = 0;
+    float agWinPeak = 0.0f;
+    static void loadAutoGainDefault (bool& on, float& db);
+    static void saveAutoGainDefault (bool on, float db);
+
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
     void applyStateXml (const juce::XmlElement&, bool keepBypass);
-    static constexpr int kStateLayout = 7; // bump (with a migration) if menu orders change
+    static constexpr int kStateLayout = 8; // bump (with a migration) if menu orders change
     void rememberLastPreset (const juce::String& name);
     static juce::File lastPresetFile() { return getDataFolder().getChildFile ("LastPreset.txt"); }
     juce::uint32 createdAt = 0;

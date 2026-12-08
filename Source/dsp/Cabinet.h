@@ -15,14 +15,14 @@ namespace amp {
 // then no cabinet. The index is what the "cab" parameter stores.
 namespace Cab
 {
-    constexpr int Open1x12 = 0, Open2x12 = 1, Open2x12Clean = 2, Closed4x12 = 3, Closed4x12Vintage = 4, Bass8x10 = 5,
-                  Bass4x12 = 6, Bass4x10Horn = 7, Bass1x15 = 8, Bass1x18 = 9, CustomIR = 10, LineOut = 11;
-    constexpr int NumSpeakerCabs = 10;  // the speaker cabinets come first (0 .. 9)
+    constexpr int Open1x12 = 0, Open2x12 = 1, Open2x12Clean = 2, Closed2x12 = 3, Closed4x12 = 4, Closed4x12Vintage = 5,
+                  Bass8x10 = 6, Bass4x12 = 7, Bass4x10Horn = 8, Bass1x15 = 9, Bass1x18 = 10, CustomIR = 11, LineOut = 12;
+    constexpr int NumSpeakerCabs = 11;  // the speaker cabinets come first (0 .. 10)
 }
 
 inline const std::vector<std::string>& cabinetNames()
 {
-    static const std::vector<std::string> names { "1x12 Open Back", "2x12 Open Back (Alnico)", "2x12 Open Back (Clean)",
+    static const std::vector<std::string> names { "1x12 Open Back", "2x12 Open Back (Alnico)", "2x12 Open Back (Clean)", "2x12 Closed Back (British)",
                                                    "4x12 Closed Back (Modern)", "4x12 Closed Back (Vintage)", "8x10 Bass",
                                                    "4x12 Bass (British)", "4x10 Bass + Horn", "1x15 Bass (Vintage)", "1x18 Bass (British)",
                                                    "Custom IR", "Line Out (No Cab)" };
@@ -59,6 +59,17 @@ private:
 
         switch (type)
         {
+            case Cab::Closed2x12: // closed-back 2x12 with 60 W "Vintage 30" style speakers: tight lows,
+                add (T::HighPass, 82, 0.8);      // a forward upper-mid bite around 3 kHz, steep fizz roll-off
+                add (T::Peaking, 125, 1.3, 2.5);
+                add (T::Peaking, 420, 1.0, -2.0);
+                add (T::Peaking, 1600, 1.1, 2.0);
+                add (T::Peaking, 2900, 1.3, 5.0);
+                add (T::Peaking, 4000, 1.5, 1.5);
+                add (T::LowPass, 5000, 0.7);
+                add (T::LowPass, 6400, 0.5);
+                outGain = 1.0f;
+                break;
             case Cab::Closed4x12: // same voicing as the browser prototype
                 add (T::HighPass, 78, 0.8);
                 add (T::Peaking, 115, 1.4, 3.0);

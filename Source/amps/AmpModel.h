@@ -107,6 +107,9 @@ struct PanelTheme
     GroupStyle groupStyle = GroupStyle::Outline;
 };
 
+// Which group of the amp menu an amp belongs to.
+enum class AmpFamily { Guitar = 0, Bass = 1, Capture = 2 };
+
 class AmpModel
 {
 public:
@@ -119,6 +122,7 @@ public:
     virtual PanelTheme theme() const { return {}; }
     // Cabinet (index into cabinetNames()) selected when the user picks this amp.
     virtual int preferredCabinet() const { return Cab::Closed4x12; }
+    virtual AmpFamily family() const { return AmpFamily::Guitar; }   // heading in the amp menu
     // How stiffly the power amp holds its output against the speaker's impedance swings:
     // nominal load / output impedance. Low = little or no negative feedback (the speaker's
     // resonance and treble rise come through), high = solid state. 0 = no power amp (DI,

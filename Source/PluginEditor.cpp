@@ -2999,7 +2999,19 @@ SkunkEditor::SkunkEditor (SkunkProcessor& p) : AudioProcessorEditor (p), proc (p
     setLookAndFeel (&lnf);
     logo = ImageCache::getFromMemory (BinaryData::logo_png, BinaryData::logo_pngSize);
 
-    for (auto& a : proc.getAmpInfo()) ampBox.addItem (a.name, ampBox.getNumItems() + 1);
+    {   // guitar amps, bass amps, captures: headings only (they are not items, so amp numbers stay as they are)
+        static const char* const headings[] = { "GUITAR AMPS", "BASS AMPS", "CAPTURES" };
+        int lastFamily = -1;
+        for (auto& a : proc.getAmpInfo())
+        {
+            if (a.family != lastFamily)
+            {
+                lastFamily = a.family;
+                ampBox.addSectionHeading (skunk::tr (headings[jlimit (0, 2, a.family)]));
+            }
+            ampBox.addItem (a.name, ampBox.getNumItems() + 1);
+        }
+    }
     addAndMakeVisible (ampBox);
     ampAtt = std::make_unique<AudioProcessorValueTreeState::ComboBoxAttachment> (proc.apvts, "amp", ampBox);
 
@@ -3043,6 +3055,10 @@ SkunkEditor::SkunkEditor (SkunkProcessor& p) : AudioProcessorEditor (p), proc (p
     cabLbl.setFont (uiFont (14.0f)); cabLbl.setColour (Label::textColourId, col::mute);
     addAndMakeVisible (cabLbl);
     inAtt   = std::make_unique<AudioProcessorValueTreeState::SliderAttachment> (proc.apvts, "input", inKnob);
+    autoBtn.setClickingTogglesState (false);
+    autoBtn.onClick = [this] { autoGainClicked(); };
+    addAndMakeVisible (autoBtn);
+    updateAutoGainButton();
     gateAtt = std::make_unique<AudioProcessorValueTreeState::SliderAttachment> (proc.apvts, "gate", gateKnob);
     outAtt  = std::make_unique<AudioProcessorValueTreeState::SliderAttachment> (proc.apvts, "output", outKnob);
     addAndMakeVisible (limBtn);
@@ -3381,6 +3397,60 @@ void SkunkEditor::timerCallback()
     // fast attack, slower release so short closes stay visible
     gateShown = gs < 0.0f ? -1.0f : (gateShown < 0.0f ? gs : (gs < gateShown ? gs : gateShown + 0.25f * (gs - gateShown)));
     repaint (toWindow (gateLed.expanded (8)));
+    updateAutoGainButton();
+}
+
+// ---- Auto Gain button ----
+void SkunkEditor::autoGainClicked()
+{
+    const int st = proc.getAutoGainState();
+    if (st == SkunkProcessor::agLearning) { proc.cancelAutoGainLearn(); updateAutoGainButton(); return; }
+    if (st == SkunkProcessor::agOff)      { proc.startAutoGainLearn();  updateAutoGainButton(); return; }
+
+    PopupMenu m;
+    m.addItem (1, skunk::tr ("Learn again (play for a few seconds)"));
+    m.addItem (2, skunk::tr ("Turn Auto Gain off"));
+    m.showMenuAsync (PopupMenu::Options().withTargetComponent (&autoBtn),
+                     [safe = Component::SafePointer<SkunkEditor> (this)] (int r)
+                     {
+                         if (safe == nullptr) return;
+                         if (r == 1) safe->proc.startAutoGainLearn();
+                         if (r == 2) safe->proc.setAutoGainOff();
+                         safe->updateAutoGainButton();
+                     });
+}
+
+void SkunkEditor::updateAutoGainButton()
+{
+    const auto now = Time::getMillisecondCounter();
+    if (proc.consumeAutoGainFailed()) autoFailUntil = now + 3000;
+    const int st = proc.getAutoGainState();
+    String text, tip;
+    if (st == SkunkProcessor::agLearning)
+    {
+        const int pct = roundToInt (proc.getAutoGainProgress() * 100.0f);
+        text = skunk::tr ("MEASURING") + (pct > 0 ? " " + String (pct) + "%" : String());
+        tip  = skunk::tr ("Auto Gain is listening: play as you normally do, including your loudest parts, for a few seconds. Click to cancel.");
+    }
+    else if (now < autoFailUntil)
+    {
+        text = skunk::tr ("NO SIGNAL");
+        tip  = skunk::tr ("Auto Gain heard too little playing. Check the input and try again.");
+    }
+    else if (st == SkunkProcessor::agOn)
+    {
+        const float db = proc.getAutoGainDb();
+        text = String (db >= 0.0f ? "+" : "") + String (db, 1) + " dB";
+        tip  = skunk::tr ("Auto Gain is on: this gain is added to the Input knob so your guitar hits the amps at the level they are set up for. Click to learn again or turn it off.");
+    }
+    else
+    {
+        text = "AUTO ON";
+        tip  = skunk::tr ("Auto Gain: click, then play for a few seconds. SKUNK sets the input level for your guitar and interface.");
+    }
+    if (autoBtn.getButtonText() != text) autoBtn.setButtonText (text);
+    autoBtn.setTooltip (tip);
+    autoBtn.setToggleState (st == SkunkProcessor::agOn, dontSendNotification);
 }
 
 void SkunkEditor::paint (Graphics& g)
@@ -3688,6 +3758,10 @@ void SkunkEditor::resized()
         r.removeFromLeft (14);
     };
     place (inLbl, inKnob, 140);
+    {
+        const int iw = (int) GlyphArrangement::getStringWidth (inLbl.getFont(), inLbl.getText());
+        autoBtn.setBounds (inLbl.getX() + iw + 10, inLbl.getY() + 1, 104, 20);
+    }
     place (gateLbl, gateKnob, 140);
     place (outLbl, outKnob, 140);
     auto cabCell = r.removeFromLeft (300);
