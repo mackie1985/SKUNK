@@ -2999,21 +2999,33 @@ SkunkEditor::SkunkEditor (SkunkProcessor& p) : AudioProcessorEditor (p), proc (p
     setLookAndFeel (&lnf);
     logo = ImageCache::getFromMemory (BinaryData::logo_png, BinaryData::logo_pngSize);
 
-    {   // guitar amps, bass amps, captures: headings only (they are not items, so amp numbers stay as they are)
+    {   // guitar amps, bass amps, captures. Menu order follows the family, but each item's ID stays
+        // "amp index + 1", so the "amp" parameter, sessions, presets and automation keep their numbers.
         static const char* const headings[] = { "GUITAR AMPS", "BASS AMPS", "CAPTURES" };
-        int lastFamily = -1;
-        for (auto& a : proc.getAmpInfo())
+        const auto& infos = proc.getAmpInfo();
+        for (int fam = 0; fam < 3; ++fam)
         {
-            if (a.family != lastFamily)
+            bool headed = false;
+            for (size_t i = 0; i < infos.size(); ++i)
             {
-                lastFamily = a.family;
-                ampBox.addSectionHeading (skunk::tr (headings[jlimit (0, 2, a.family)]));
+                if (jlimit (0, 2, infos[i].family) != fam) continue;
+                if (! headed) { ampBox.addSectionHeading (skunk::tr (headings[fam])); headed = true; }
+                ampBox.addItem (infos[i].name, (int) i + 1);
             }
-            ampBox.addItem (a.name, ampBox.getNumItems() + 1);
         }
     }
     addAndMakeVisible (ampBox);
-    ampAtt = std::make_unique<AudioProcessorValueTreeState::ComboBoxAttachment> (proc.apvts, "amp", ampBox);
+    if (auto* ampParam = proc.apvts.getParameter ("amp"))
+    {
+        ampParamAtt = std::make_unique<ParameterAttachment> (*ampParam,
+            [this] (float v) { ampBox.setSelectedId (roundToInt (v) + 1, dontSendNotification); });
+        ampBox.onChange = [this]
+        {
+            if (const int id = ampBox.getSelectedId(); id > 0 && ampParamAtt != nullptr)
+                ampParamAtt->setValueAsCompleteGesture ((float) (id - 1));
+        };
+        ampParamAtt->sendInitialUpdate();
+    }
 
     presetBox.setTextWhenNothingSelected (skunk::tr ("No preset"));
     presetBox.setTextWhenNoChoicesAvailable (skunk::tr ("No saved presets"));

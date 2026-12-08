@@ -20,6 +20,7 @@ public:
 
     std::string id() const override          { return "superbass80"; }
     std::string name() const override        { return "Super 92 80's"; }
+    AmpFamily family() const override { return AmpFamily::Bass; }
     std::string description() const override { return "Early-80s British 100W bass head (JCM800 era): swept middle, slope control, no master volume, EL34"; }
     std::vector<ParamSpec> params() const override;
     PanelTheme theme() const override;

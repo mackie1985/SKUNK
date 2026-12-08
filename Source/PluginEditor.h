@@ -426,6 +426,7 @@ private:
     juce::uint32 autoFailUntil = 0;
     juce::ToggleButton limBtn { "Limiter" };
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> ampAtt, cabAtt;
+    std::unique_ptr<juce::ParameterAttachment> ampParamAtt;   // amp menu is sorted by family, so it maps by item ID, not position
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> inAtt, gateAtt, outAtt;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> limAtt;
 

@@ -207,14 +207,15 @@ int main (int argc, char** argv)
         check (t2 > t4v + 1.0, "the 2x12 closed back is more forward in the upper mids than the vintage 4x12");
     }
 
-    {   // the amp menu is grouped: guitar amps, then bass amps, then captures
-        int last = 0; bool ordered = true, guitarFirst = false; int bass = 0, caps = 0;
+    {   // amp families: guitar amps, bass amps (incl. both Super 92 heads) and captures; amp numbers unchanged
         SkunkProcessor probe;
         const auto& infos = probe.getAmpInfo();
-        for (auto& a : infos) { ordered = ordered && a.family >= last; last = a.family; bass += a.family == 1; caps += a.family == 2; }
-        guitarFirst = ! infos.empty() && infos.front().family == 0;
-        const bool bassIds = infos[(size_t) 11].id == "bass300" && infos[(size_t) 11].family == 1 && infos[(size_t) 12].family == 1 && infos[(size_t) 13].family == 1;
-        check (ordered && guitarFirst && bass == 3 && caps == 1 && bassIds, "the amp menu groups guitar amps, bass amps (Bass 300 / 800, Rack DI) and captures");
+        int guitar = 0, bass = 0, caps = 0;
+        for (auto& a : infos) { guitar += a.family == 0; bass += a.family == 1; caps += a.family == 2; }
+        auto fam = [&] (const char* id) { for (auto& a : infos) if (a.id == id) return a.family; return -1; };
+        const bool ids = infos[(size_t) 3].id == "superbass70" && infos[(size_t) 6].id == "superbass80" && infos[(size_t) 11].id == "bass300";
+        check (ids && guitar == 9 && bass == 5 && caps == 1 && fam ("superbass70") == 1 && fam ("superbass80") == 1 && fam ("bass300") == 1 && fam ("rackdi") == 1,
+               "the amp menu groups guitar amps, bass amps (Super 92 70s/80s, Bass 300/800, Rack DI) and captures, without renumbering");
     }
 
     {   // power amp vs speaker impedance

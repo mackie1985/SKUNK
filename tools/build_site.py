@@ -22,7 +22,7 @@ AMPS=[ # id, name, en, ja, controls
 ]
 T={
 "en":dict(lang="en",path="",title="SKUNK – Free Guitar Amp Simulator (VST3 / AU / Standalone) · Open Source",
- desc="SKUNK is a free, open-source guitar amp simulator plug-in and standalone app for macOS, Windows and Linux: eleven guitar amps, two bass amps and a bass preamp / DI (tube and solid-state), stomp boxes, cabinets, IR loader, noise gate and tuner.",
+ desc="SKUNK is a free, open-source guitar amp simulator plug-in and standalone app for macOS, Windows and Linux: nine guitar amps, four bass amps and a bass preamp / DI (tube and solid-state), stomp boxes, cabinets, IR loader, noise gate and tuner.",
  h1="Free guitar amp simulator", sub="Fourteen classic amp sounds (including bass), stomp boxes, cabinets, an IR loader and a tuner. VST3, AU and standalone for macOS, Windows and Linux. Free and open source.",
  dlmac="Download for macOS", dlwin="Download for Windows", dllin="Download for Linux", dlnote="macOS 11+ (Apple Silicon & Intel) · Windows 10/11 64-bit · Linux x86-64 · No account, no license key",
  allrel="All releases & source code", amps_h="Fourteen amps", amps_p="From sparkling cleans to modern high gain. Each model follows the circuit of the amp it is named after, with the controls you expect.",
@@ -33,7 +33,7 @@ T={
  foot_tm="Amp makers' names are trademarks of their respective owners and are used only to describe the sounds SKUNK is designed to resemble. SKUNK is not affiliated with or endorsed by any of them.",
  sign="Code signing policy", lic="Licence (AGPLv3)", other="日本語", otherhref="ja/", shots_h="Screenshots", tuner="Tuner"),
 "ja":dict(lang="ja",path="ja/",title="SKUNK – 無料のギターアンプシミュレーター（VST3 / AU / スタンドアロン）｜オープンソース",
- desc="SKUNK は Mac・Windows・Linux で使える無料・オープンソースのギターアンプシミュレーター。ギターアンプ11台とベースアンプ2台・ベース用プリアンプ（真空管・ソリッドステート）、エフェクター、キャビネット、IR読み込み、ノイズゲート、チューナーを搭載。VST3 / AU / スタンドアロン。",
+ desc="SKUNK は Mac・Windows・Linux で使える無料・オープンソースのギターアンプシミュレーター。ギターアンプ9台とベースアンプ4台・ベース用プリアンプ（真空管・ソリッドステート）、エフェクター、キャビネット、IR読み込み、ノイズゲート、チューナーを搭載。VST3 / AU / スタンドアロン。",
  h1="無料のギターアンプシミュレーター", sub="名機をモデルにしたアンプ14台（ベース用を含む）、エフェクター、キャビネット、IR読み込み、チューナー。VST3・AU・スタンドアロンで、Mac・Windows・Linux に対応。無料・オープンソース。",
  dlmac="Mac 版をダウンロード", dlwin="Windows 版をダウンロード", dllin="Linux 版をダウンロード", dlnote="macOS 11 以降（Apple Silicon / Intel）・Windows 10/11 64bit・Linux x86-64・アカウント登録やライセンスキーは不要",
  allrel="すべてのリリースとソースコード", amps_h="14台のアンプ", amps_p="きらびやかなクリーンから現代的なハイゲインまで。それぞれ元になったアンプの回路を再現し、おなじみのつまみで操作できます。",

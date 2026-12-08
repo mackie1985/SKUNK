@@ -23,6 +23,7 @@ public:
 
     std::string id() const override          { return "superbass70"; }
     std::string name() const override        { return "Super 92 70's"; }
+    AmpFamily family() const override { return AmpFamily::Bass; }
     std::string description() const override { return "70s British 100W bass head: the plexi's fatter, smoother sibling, no bright cap, EL34"; }
     std::vector<ParamSpec> params() const override;
     PanelTheme theme() const override;

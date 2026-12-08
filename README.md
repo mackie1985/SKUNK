@@ -13,7 +13,7 @@ SKUNK is a free, open-source guitar amp simulator. It runs as a VST3 or AU plugi
 
 ![SKUNK with the Lead 22/03 amp](docs/lead2203.png)
 
-You can swap amp models in and out. It currently has fourteen built-in models: eleven guitar amps, listed by era (which also runs from clean to high gain), two bass amps and a bass preamp / DI. **NAM Capture** plays any Neural Amp Modeler capture you load (see [below](#nam-captures)). The amp menu groups them under **GUITAR AMPS**, **BASS AMPS** and **CAPTURES** headings.
+You can swap amp models in and out. It currently has fourteen built-in models: nine guitar amps, listed by era (which also runs from clean to high gain), four bass amps (including the two Super 92 heads) and a bass preamp / DI. **NAM Capture** plays any Neural Amp Modeler capture you load (see [below](#nam-captures)). The amp menu groups them under **GUITAR AMPS**, **BASS AMPS** and **CAPTURES** headings.
 
 | Amp | Modelled after | Controls |
 |---|---|---|
