@@ -420,6 +420,10 @@ private:
 
     juce::Slider inKnob, gateKnob, outKnob;
     juce::Label inLbl, gateLbl, outLbl, cabLbl;
+    juce::TextButton autoBtn;           // Auto Gain: learn / re-learn / off
+    void autoGainClicked();
+    void updateAutoGainButton();
+    juce::uint32 autoFailUntil = 0;
     juce::ToggleButton limBtn { "Limiter" };
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> ampAtt, cabAtt;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> inAtt, gateAtt, outAtt;
