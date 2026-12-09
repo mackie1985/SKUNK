@@ -3,11 +3,11 @@
   <img src="docs/logo-light.png" alt="SKUNK" width="320">
 </picture>
 
-SKUNK is a free, open-source guitar amp simulator. It runs as a VST3 or AU plugin (AAX for Pro Tools is on the way), or as a standalone app, on macOS, Windows and Linux.
+SKUNK is a free, open-source guitar amp simulator. It runs as a VST3, AU or AAX (Pro Tools) plugin, or as a standalone app, on macOS, Windows and Linux.
 
 **Website:** [mackie1985.github.io/SKUNK](https://mackie1985.github.io/SKUNK/) · [日本語](https://mackie1985.github.io/SKUNK/ja/)
 
-**Download:** [⬇ macOS (.pkg)](https://github.com/mackie1985/SKUNK/releases/latest/download/SKUNK-macOS.pkg) · [⬇ Windows (Setup.exe)](https://github.com/mackie1985/SKUNK/releases/latest/download/SKUNK-Windows-Setup.exe) · [⬇ Linux (.tar.gz)](https://github.com/mackie1985/SKUNK/releases/latest/download/SKUNK-Linux.tar.gz) · [All releases](https://github.com/mackie1985/SKUNK/releases) · [Code signing policy](CODE_SIGNING_POLICY.md)
+**Download:** [⬇ macOS (.pkg)](https://github.com/mackie1985/SKUNK/releases/latest/download/SKUNK-macOS.pkg) · [⬇ Windows (Setup.exe)](https://github.com/mackie1985/SKUNK/releases/latest/download/SKUNK-Windows-Setup.exe) · [⬇ Linux (.tar.gz)](https://github.com/mackie1985/SKUNK/releases/latest/download/SKUNK-Linux.tar.gz) · [⬇ AAX for Pro Tools: macOS](https://github.com/mackie1985/SKUNK/releases/latest/download/SKUNK-AAX-macOS.zip) / [Windows](https://github.com/mackie1985/SKUNK/releases/latest/download/SKUNK-AAX-Windows.zip) · [All releases](https://github.com/mackie1985/SKUNK/releases) · [Code signing policy](CODE_SIGNING_POLICY.md)
 
 [Install](#install) · [Support SKUNK](#support-skunk) · [Discussions](https://github.com/mackie1985/SKUNK/discussions) · [Report a bug](https://github.com/mackie1985/SKUNK/issues/new/choose) · [Contributing](CONTRIBUTING.md) · [𝕏 @StudioDoreddo](https://x.com/StudioDoreddo)
 
@@ -103,6 +103,8 @@ Download the installer for your system from [Releases](https://github.com/mackie
 | Linux (x86-64) | [SKUNK-Linux.tar.gz](https://github.com/mackie1985/SKUNK/releases/latest/download/SKUNK-Linux.tar.gz) | Unpack and run `./install.sh` (to `~/.vst3` and `~/.local`, or system-wide with `sudo`). `./uninstall.sh` removes it |
 
 Manual-install zips: [macOS](https://github.com/mackie1985/SKUNK/releases/latest/download/SKUNK-macOS.zip) · [Windows](https://github.com/mackie1985/SKUNK/releases/latest/download/SKUNK-Windows.zip)
+
+AAX for Pro Tools (PACE-signed, install by hand): [SKUNK-AAX-macOS.zip](https://github.com/mackie1985/SKUNK/releases/latest/download/SKUNK-AAX-macOS.zip) · [SKUNK-AAX-Windows.zip](https://github.com/mackie1985/SKUNK/releases/latest/download/SKUNK-AAX-Windows.zip). Unzip and copy `SKUNK.aaxplugin` into the Pro Tools plug-in folder (see [AAX](#aax-pro-tools)).
 
 Restart your DAW after installing so it finds the plug-ins.
 
@@ -327,9 +329,9 @@ Click **Load IR...** next to the Cabinet menu and choose a WAV, AIFF or FLAC fil
 
 ## AAX (Pro Tools)
 
-The AAX plug-in is built automatically on macOS and Windows, using the AAX SDK bundled with JUCE (under its GPLv3 option). Turn it off with `-DSKUNK_AAX=OFF`, or use another SDK with `-DAAX_SDK_PATH=...`. Builds from every push include `AAX/SKUNK.aaxplugin` in the Artifacts.
+The official releases include a **PACE-signed AAX plug-in** for macOS and Windows (from v1.8.0), so it loads in regular Pro Tools, including the free Pro Tools Intro. It is not in the installers yet: download `SKUNK-AAX-macOS.zip` or `SKUNK-AAX-Windows.zip` from the [releases](https://github.com/mackie1985/SKUNK/releases), unzip it and copy `SKUNK.aaxplugin` to the folder below (administrator rights needed), then restart Pro Tools.
 
-These builds are **unsigned**, so they load only in **Pro Tools Developer** (free to registered AAX developers). Regular Pro Tools, including the free Pro Tools Intro, loads only AAX plug-ins signed with PACE's tools. That signing is free for AAX developers but needs an iLok. AAX will be added to the releases and installers once signing is set up.
+For developers: the AAX plug-in is built on macOS and Windows with the AAX SDK bundled with JUCE (under its GPLv3 option). Turn it off with `-DSKUNK_AAX=OFF`, or use another SDK with `-DAAX_SDK_PATH=...`. Builds from every push include an **unsigned** `AAX/SKUNK.aaxplugin` in the Artifacts, which loads only in Pro Tools Developer. The release AAX files are signed with PACE's tools (wraptool) by the maintainer after the build.
 
 Install location: macOS `/Library/Application Support/Avid/Audio/Plug-Ins/`, Windows `C:\Program Files\Common Files\Avid\Audio\Plug-Ins\`.
 
@@ -447,4 +449,4 @@ SKUNK is free software: you can redistribute it and/or modify it under the terms
 SKUNK is built with [JUCE](https://juce.com), used under the AGPLv3. Third-party components and their licences are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md); the licence texts are in `licenses/`.
 
 - If you share a modified version of SKUNK, you must share its source code under the same licence.
-- The official releases do not include AAX yet: regular Pro Tools loads only PACE-signed AAX plug-ins (see [AAX](#aax-pro-tools)).
+- AAX builds you make yourself are unsigned and load only in Pro Tools Developer; regular Pro Tools loads only PACE-signed AAX plug-ins (see [AAX](#aax-pro-tools)).
