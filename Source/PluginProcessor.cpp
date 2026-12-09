@@ -1,6 +1,7 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 #include <tuple>
+#include <juce_audio_formats/juce_audio_formats.h>
 #if SKUNK_WITH_NAM
  #include "amps/NamModel.h"
  #include "get_dsp.h"
@@ -38,6 +39,9 @@ AudioProcessorValueTreeState::ParameterLayout SkunkProcessor::createLayout()
     layout.add (std::make_unique<AudioParameterFloat> (ParameterID { "output", 1 }, "Output",
                     NormalisableRange<float> (-40.0f, 6.0f, 0.1f), -10.0f, db));
     layout.add (std::make_unique<AudioParameterBool> (ParameterID { "limiter", 1 }, "Limiter", true));
+    // Dual mono: with a stereo input, left and right each run through their own gate, pedals and
+    // amp (same settings), e.g. two double-tracked takes. Off: the input is summed to mono.
+    layout.add (std::make_unique<AudioParameterBool> (ParameterID { "dualmono", 1 }, "Dual Mono", false));
 
     // Mic placement on the built-in cabinets (no effect with Custom IR or Line Out).
     // The defaults (dynamic mic A only, off the cap edge, close) leave the cabinet sound unchanged.
@@ -111,10 +115,18 @@ AudioProcessorValueTreeState::ParameterLayout SkunkProcessor::createLayout()
     return layout;
 }
 
+// Plug-ins open with a stereo input (a mono or identical L/R signal sounds the same; Dual Mono
+// needs two channels). The standalone app keeps a mono input: a guitar is on one input jack.
+AudioProcessor::BusesProperties SkunkProcessor::makeBuses()
+{
+    const bool standalone = PluginHostType::getPluginLoadedAs() == AudioProcessor::wrapperType_Standalone;
+    return BusesProperties()
+             .withInput  ("Input",  standalone ? AudioChannelSet::mono() : AudioChannelSet::stereo(), true)
+             .withOutput ("Output", AudioChannelSet::stereo(), true);
+}
+
 SkunkProcessor::SkunkProcessor()
-    : AudioProcessor (BusesProperties()
-                        .withInput  ("Input",  AudioChannelSet::mono(),   true)
-                        .withOutput ("Output", AudioChannelSet::stereo(), true)),
+    : AudioProcessor (makeBuses()),
       apvts (*this, nullptr, "Skunk", createLayout())
 {
     for (auto& f : amp::ampFactories())
@@ -126,6 +138,7 @@ SkunkProcessor::SkunkProcessor()
             s.values.push_back (apvts.getRawParameterValue (paramId (info.id, spec.id)));
         slots.push_back (std::move (s));
         ampInfo.push_back (std::move (info));
+        modelsR.push_back (f());   // right side for Dual Mono
     }
     pAmp  = apvts.getRawParameterValue ("amp");
     pIn   = apvts.getRawParameterValue ("input");
@@ -134,6 +147,7 @@ SkunkProcessor::SkunkProcessor()
     pCab  = apvts.getRawParameterValue ("cab");
     pLim  = apvts.getRawParameterValue ("limiter");
     pBypass = apvts.getRawParameterValue ("bypass");
+    pDual = apvts.getRawParameterValue ("dualmono");
     {
         bool on = false; float db = 0.0f;
         loadAutoGainDefault (on, db);
@@ -190,6 +204,7 @@ void SkunkProcessor::pushPedals()
         float k[kPedalKnobs];
         for (int j = 0; j < kPedalKnobs; ++j) k[j] = sp.k[j]->load();
         board.slot[i].set ((int) sp.type->load(), sp.on->load() > 0.5f, k, (int) pBright->load(), (int) sp.ratio->load());
+        boardR.slot[i].set ((int) sp.type->load(), sp.on->load() > 0.5f, k, (int) pBright->load(), (int) sp.ratio->load());
     }
 }
 
@@ -352,27 +367,47 @@ void SkunkProcessor::applyStateXml (const XmlElement& xmlIn, bool keepBypass)
     if (keepBypass)
         if (auto* b = apvts.getParameter ("bypass")) b->setValueNotifyingHost (bypassNow > 0.5f ? 1.0f : 0.0f);
 
-    {   // NAM capture saved with the state: reload it (keep the saved cabinet choice)
-        const File nf (apvts.state.getProperty ("namPath").toString());
-        if (nf.existsAsFile() && nf.getFullPathName() != loadedNamPath)
+    {   // NAM capture saved with the state: reload it (keep the saved cabinet choice).
+        // A session's embedded copy wins, so it sounds the same even if the file changed or is gone.
+        const String path = apvts.state.getProperty ("namPath").toString();
+        const File nf (path);
+        bool done = false;
+        if (hasPendingNam && path.isNotEmpty())
+            done = (pendingNam == namJson && path == loadedNamPath) || loadNamFromText (pendingNam, nf, false).isEmpty();
+        if (! done)
         {
-            if (loadNamModel (nf, false).isEmpty()) loadedNamPath = nf.getFullPathName();
+            if (nf.existsAsFile() && nf.getFullPathName() != loadedNamPath)
+            {
+                if (loadNamModel (nf, false).isEmpty()) loadedNamPath = nf.getFullPathName();
+            }
+            else if (! nf.existsAsFile() && path.isNotEmpty())
+                namName = nf.getFileNameWithoutExtension() + " (missing)";
         }
-        else if (! nf.existsAsFile() && apvts.state.getProperty ("namPath").toString().isNotEmpty())
-            namName = nf.getFileNameWithoutExtension() + " (missing)";
+        hasPendingNam = false;
+        pendingNam.clear();
     }
-    const File ir (apvts.state.getProperty ("irPath").toString());
-    if (ir.existsAsFile())
     {
-        const auto cabChoice = apvts.getRawParameterValue ("cab")->load();
-        loadImpulseResponse (ir);
-        if (auto* prm = apvts.getParameter ("cab")) // keep the saved cabinet choice
-            prm->setValueNotifyingHost (prm->convertTo0to1 (cabChoice));
-    }
-    else
-    {
-        irLoaded.store (false); // missing IR file: "Custom IR" falls back to the built-in 4x12
-        irFile = File();
+        const String irPath = apvts.state.getProperty ("irPath").toString();
+        const File ir (irPath);
+        bool done = false;
+        if (hasPendingIr && irPath.isNotEmpty())
+            done = loadImpulseResponseData (pendingIr, ir, false);
+        if (! done && ir.existsAsFile())
+        {
+            const auto cabChoice = apvts.getRawParameterValue ("cab")->load();
+            loadImpulseResponse (ir);
+            if (auto* prm = apvts.getParameter ("cab")) // keep the saved cabinet choice
+                prm->setValueNotifyingHost (prm->convertTo0to1 (cabChoice));
+        }
+        else if (! done)
+        {
+            irLoaded.store (false); // missing IR file: "Custom IR" falls back to the built-in 4x12
+            irFile = File();
+            irName.clear();
+            irData.reset();
+        }
+        hasPendingIr = false;
+        pendingIr.reset();
     }
 }
 
@@ -424,14 +459,18 @@ void SkunkProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     osRate = sampleRate * (1 << osFactorLog2);
     const int osMax = maxChunk << osFactorLog2;
     for (auto& s : slots) s.model->prepare (osRate, osMax);
+    for (auto& m : modelsR) m->prepare (osRate, osMax);
     resetNamGuard();   // new buffer size / rate: give the capture another try
     pushPedals();
     board.prepare (osRate);
+    boardR.prepare (osRate);
 
     workBuf.setSize (2, maxChunk);
     fadeBuf.setSize (2, osMax);
 
     gate.prepare (sampleRate);
+    gateR.prepare (sampleRate);
+    dualWasOn = false;
     for (auto* c : { &cabL, &cabR }) c->prepare (sampleRate);
     for (auto* m : { &micAL, &micAR, &micBL, &micBR }) m->prepare (sampleRate);
     micBlendNow = pMicBlend->load() * 0.01f;
@@ -472,8 +511,9 @@ void SkunkProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 
     bypassMix.reset (sampleRate, 0.02);
     bypassMix.setCurrentAndTargetValue (pBypass->load() > 0.5f ? 1.0f : 0.0f);
-    dryBuf.setSize (1, maxChunk);
+    dryBuf.setSize (2, maxChunk);
     dryDelay.assign ((size_t) jmax (1, getLatencySamples()), 0.0f);
+    dryDelayR.assign (dryDelay.size(), 0.0f);
     dryPos = 0;
 
     tunerDecim = jmax (1, roundToInt (sampleRate / 24000.0));
@@ -484,17 +524,35 @@ void SkunkProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 bool SkunkProcessor::loadImpulseResponse (const File& file)
 {
     if (! file.existsAsFile()) return false;
-    convolution.loadImpulseResponse (file, dsp::Convolution::Stereo::no, dsp::Convolution::Trim::yes, 0,
+    MemoryBlock data;
+    if (! file.loadFileAsData (data)) return false;
+    return loadImpulseResponseData (data, file, true);
+}
+
+bool SkunkProcessor::loadImpulseResponseData (const MemoryBlock& data, const File& source, bool selectCab)
+{
+    if (data.isEmpty()) return false;
+    // Decode here and hand JUCE the samples (its from-memory loader keeps only a pointer to the data).
+    AudioFormatManager fm;
+    fm.registerBasicFormats();
+    std::unique_ptr<AudioFormatReader> r (fm.createReaderFor (std::make_unique<MemoryInputStream> (data, false)));
+    if (r == nullptr || r->lengthInSamples <= 0 || r->lengthInSamples > (int64) 1 << 24 || r->sampleRate <= 0.0) return false;
+    AudioBuffer<float> ir (jlimit (1, 2, (int) r->numChannels), (int) r->lengthInSamples);
+    if (! r->read (&ir, 0, ir.getNumSamples(), 0, true, ir.getNumChannels() > 1)) return false;
+    convolution.loadImpulseResponse (std::move (ir), r->sampleRate, dsp::Convolution::Stereo::no, dsp::Convolution::Trim::yes,
                                      dsp::Convolution::Normalise::yes);
-    irFile = file;
+    irData = data;
+    irFile = source;
+    irName = source.getFileNameWithoutExtension();
     irLoaded.store (true);
-    apvts.state.setProperty ("irPath", file.getFullPathName(), nullptr);
-    if (auto* p = apvts.getParameter ("cab"))
-    {
-        p->beginChangeGesture();
-        p->setValueNotifyingHost (p->convertTo0to1 ((float) amp::Cab::CustomIR));
-        p->endChangeGesture();
-    }
+    apvts.state.setProperty ("irPath", source.getFullPathName(), nullptr);
+    if (selectCab)
+        if (auto* p = apvts.getParameter ("cab"))
+        {
+            p->beginChangeGesture();
+            p->setValueNotifyingHost (p->convertTo0to1 ((float) amp::Cab::CustomIR));
+            p->endChangeGesture();
+        }
     return true;
 }
 
@@ -509,6 +567,7 @@ void SkunkProcessor::resetNamGuard()
     namPaused.store (false);
    #if SKUNK_WITH_NAM
     if (auto* nam = dynamic_cast<amp::NamModel*> (findAmp ("nam"))) nam->setPaused (false);
+    if (auto* namR = namRight()) namR->setPaused (false);
    #endif
 }
 
@@ -542,6 +601,7 @@ void SkunkProcessor::updateNamGuard (int64 startTicks, int numSamples)
             namRetried = true;
             namPaused.store (false);
             nam->setPaused (false);
+            if (auto* namR = namRight()) namR->setPaused (false);
         }
         return;
     }
@@ -559,6 +619,7 @@ void SkunkProcessor::updateNamGuard (int64 startTicks, int numSamples)
         namPausedSamples = 0;
         namPaused.store (true);
         nam->setPaused (true);
+        if (auto* namR = namRight()) namR->setPaused (true);
         return;
     }
     namStableSamples += numSamples;
@@ -567,6 +628,14 @@ void SkunkProcessor::updateNamGuard (int64 startTicks, int numSamples)
     ignoreUnused (startTicks, numSamples);
    #endif
 }
+
+#if SKUNK_WITH_NAM
+amp::NamModel* SkunkProcessor::namRight() const
+{
+    for (auto& m : modelsR) if (m->id() == "nam") return dynamic_cast<amp::NamModel*> (m.get());
+    return nullptr;
+}
+#endif
 
 amp::AmpModel* SkunkProcessor::findAmp (const String& id) const
 {
@@ -585,13 +654,20 @@ bool SkunkProcessor::hasNamSupport() const
 
 String SkunkProcessor::loadNamModel (const File& file, bool chooseCabinet)
 {
+    if (! file.existsAsFile()) return "File not found: " + file.getFullPathName();
+    return loadNamFromText (file.loadFileAsString(), file, chooseCabinet);
+}
+
+String SkunkProcessor::loadNamFromText (const String& text, const File& source, bool chooseCabinet)
+{
    #if SKUNK_WITH_NAM
     auto* namAmp = dynamic_cast<amp::NamModel*> (findAmp ("nam"));
     if (namAmp == nullptr) return "NAM is not available in this build.";
-    if (! file.existsAsFile()) return "File not found: " + file.getFullPathName();
     try
     {
-        auto dsp = nam::get_dsp (std::filesystem::path (file.getFullPathName().toStdString()));
+        const auto j = nlohmann::json::parse (text.toStdString(), nullptr, false);
+        if (j.is_discarded() || ! j.is_object()) return "Could not read this model.";
+        auto dsp = nam::get_dsp (j);
         if (dsp == nullptr) return "Could not read this model.";
         double rate = dsp->GetExpectedSampleRate();
         if (rate < 8000.0 || rate > 96000.0) rate = 48000.0;
@@ -600,19 +676,24 @@ String SkunkProcessor::loadNamModel (const File& file, bool chooseCabinet)
 
         // capture with or without a cabinet? (metadata "gear_type": amp, amp_cab, pedal, ...)
         String gear;
-        {
-            std::ifstream in (file.getFullPathName().toStdString());
-            const auto j = nlohmann::json::parse (in, nullptr, false);
-            if (! j.is_discarded() && j.contains ("metadata") && j["metadata"].is_object()
-                && j["metadata"].contains ("gear_type") && j["metadata"]["gear_type"].is_string())
-                gear = String (j["metadata"]["gear_type"].get<std::string>());
-        }
+        if (j.contains ("metadata") && j["metadata"].is_object()
+            && j["metadata"].contains ("gear_type") && j["metadata"]["gear_type"].is_string())
+            gear = String (j["metadata"]["gear_type"].get<std::string>());
+
         namAmp->setModel (std::move (dsp), loudness);
+        if (auto* namR = namRight())   // Dual Mono's right side needs its own instance
+            if (auto dspR = nam::get_dsp (j))
+            {
+                dspR->ResetAndPrewarm (rate, amp::NamModel::kMaxModelBlock);
+                namR->setModel (std::move (dspR), loudness);
+                namR->setPaused (false);
+            }
         namPaused.store (false);   // give it another try (the audio thread resets its own averages)
         namAmp->setPaused (false);
-        namName = file.getFileNameWithoutExtension();
-        loadedNamPath = file.getFullPathName();
-        apvts.state.setProperty ("namPath", file.getFullPathName(), nullptr);
+        namName = source.getFileNameWithoutExtension();
+        loadedNamPath = source.getFullPathName();
+        namJson = text;
+        apvts.state.setProperty ("namPath", source.getFullPathName(), nullptr);
 
         if (chooseCabinet && gear.isNotEmpty())
             if (auto* cab = apvts.getParameter ("cab"))
@@ -630,7 +711,7 @@ String SkunkProcessor::loadNamModel (const File& file, bool chooseCabinet)
         return "Could not load this model: " + String (e.what());
     }
    #else
-    ignoreUnused (file, chooseCabinet);
+    ignoreUnused (text, source, chooseCabinet);
     return "NAM is not available in this build.";
    #endif
 }
@@ -653,6 +734,15 @@ void SkunkProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&)
     inGain.setTargetValue (Decibels::decibelsToGain (effectiveInputDb()));
     outGain.setTargetValue (Decibels::decibelsToGain (pOut->load()));
     gate.setThresholdDb (pGate->load());
+    gateR.setThresholdDb (pGate->load());
+    const bool dual = pDual->load() > 0.5f && nIn >= 2;
+    if (dual && ! dualWasOn)
+    {   // the right side starts fresh
+        gateR.reset();
+        boardR.reset();
+        for (auto& m : modelsR) m->reset();
+    }
+    dualWasOn = dual;
 
     float peakIn = 0.0f, peakOut = 0.0f;
     bool clippedIn = false, clippedOut = false;
@@ -664,27 +754,40 @@ void SkunkProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&)
         float* L = workBuf.getWritePointer (0);
         float* R = workBuf.getWritePointer (1);
 
-        // Sum to mono.
+        // Sum to mono, or keep left and right apart (Dual Mono).
         for (int i = 0; i < len; ++i)
         {
-            float s = 0.0f;
-            for (int c = 0; c < nIn; ++c)
+            float mono;
+            if (dual)
             {
-                const float v = buffer.getReadPointer (c)[start + i];
-                clippedIn |= std::abs (v) >= kClipLevel;
-                s += v;
+                const float a = buffer.getReadPointer (0)[start + i], b = buffer.getReadPointer (1)[start + i];
+                clippedIn |= std::abs (a) >= kClipLevel || std::abs (b) >= kClipLevel;
+                L[i] = a; R[i] = b;
+                mono = 0.5f * (a + b);
+                peakIn = jmax (peakIn, std::abs (a), std::abs (b));
             }
-            L[i] = nIn > 0 ? s / (float) nIn : 0.0f;
-            peakIn = jmax (peakIn, std::abs (L[i]));
+            else
+            {
+                float sum = 0.0f;
+                for (int c = 0; c < nIn; ++c)
+                {
+                    const float v = buffer.getReadPointer (c)[start + i];
+                    clippedIn |= std::abs (v) >= kClipLevel;
+                    sum += v;
+                }
+                L[i] = mono = nIn > 0 ? sum / (float) nIn : 0.0f;
+                peakIn = jmax (peakIn, std::abs (L[i]));
+            }
+            const float level = dual ? jmax (std::abs (L[i]), std::abs (R[i])) : std::abs (mono);
 
             if (learning)
             {
-                agWinPeak = jmax (agWinPeak, std::abs (L[i]));
+                agWinPeak = jmax (agWinPeak, level);
                 if (++agWinPos >= agWinLen) { autoGainWindow (agWinPeak); agWinPos = 0; agWinPeak = 0.0f; }
             }
 
             // tuner feed: raw input, decimated to ~24 kHz
-            tunerAcc += L[i];
+            tunerAcc += mono;
             if (++tunerCount >= tunerDecim)
             {
                 const int w = tunerWrite.load (std::memory_order_relaxed);
@@ -695,28 +798,31 @@ void SkunkProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&)
         }
 
         float* dry = dryBuf.getWritePointer (0);
+        float* dryR = dryBuf.getWritePointer (1);
         FloatVectorOperations::copy (dry, L, len);
+        FloatVectorOperations::copy (dryR, dual ? R : L, len);
 
-        processChunk (L, R, len);
+        processChunk (L, R, len, dual);
 
         // Bypass: crossfade to the dry input, delayed to line up with the wet path.
         bypassMix.setTargetValue (pBypass->load() > 0.5f ? 1.0f : 0.0f);
         const bool delayDry = getLatencySamples() > 0;
         for (int i = 0; i < len; ++i)
         {
-            float d = dry[i];
+            float d = dry[i], dr = dryR[i];
             if (delayDry)
             {
-                const float delayed = dryDelay[(size_t) dryPos];
+                const float delayed = dryDelay[(size_t) dryPos], delayedR = dryDelayR[(size_t) dryPos];
                 dryDelay[(size_t) dryPos] = d;
+                dryDelayR[(size_t) dryPos] = dr;
                 dryPos = (dryPos + 1) % (int) dryDelay.size();
-                d = delayed;
+                d = delayed; dr = delayedR;
             }
             const float b = bypassMix.getNextValue();
             if (b > 0.0f)
             {
                 L[i] = L[i] * (1.0f - b) + d * b;
-                R[i] = R[i] * (1.0f - b) + d * b;
+                R[i] = R[i] * (1.0f - b) + dr * b;
             }
         }
 
@@ -745,16 +851,22 @@ void SkunkProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&)
     updateNamGuard (startTicks, n);
 }
 
-void SkunkProcessor::processChunk (float* L, float* R, int len)
+void SkunkProcessor::processChunk (float* L, float* R, int len, bool dual)
 {
     float gMin = 1.0f;
     for (int i = 0; i < len; ++i)
     {
-        L[i] = gate.process (L[i] * inGain.getNextValue());
+        const float g = inGain.getNextValue();
+        L[i] = gate.process (L[i] * g);
         gMin = jmin (gMin, gate.getGain());
+        if (dual)
+        {
+            R[i] = gateR.process (R[i] * g);
+            gMin = jmin (gMin, gateR.getGain());
+        }
     }
     gateState.store (gate.isEnabled() ? gMin : -1.0f);
-    FloatVectorOperations::copy (R, L, len);
+    if (! dual) FloatVectorOperations::copy (R, L, len);
 
     // Amp selection with a 30 ms crossfade between models.
     const int sel = jlimit (0, (int) slots.size() - 1, (int) pAmp->load());
@@ -762,16 +874,26 @@ void SkunkProcessor::processChunk (float* L, float* R, int len)
     {
         previous = current; current = sel; fadePos = 0;
         slots[(size_t) current].model->reset();
+        modelsR[(size_t) current]->reset();
     }
     auto push = [] (Slot& s) { for (size_t i = 0; i < s.values.size(); ++i) s.model->setParam ((int) i, s.values[i]->load()); };
     {   // the speaker the amps play into (the loaded IR counts as a 4x12; Line Out = none)
         const int sel = (int) pCab->load();
         const int spk = sel == amp::Cab::CustomIR ? amp::Cab::Closed4x12 : sel;
         for (auto& sl : slots) sl.model->setSpeaker (spk);
+        for (auto& m : modelsR) m->setSpeaker (spk);
     }
-    auto run = [] (Slot& s, float* l, float* r, int num)
+    auto pushR = [this] (int idx)
     {
-        if (s.model->isStereo()) s.model->processStereo (l, r, num);
+        auto& s = slots[(size_t) idx];
+        for (size_t i = 0; i < s.values.size(); ++i) modelsR[(size_t) idx]->setParam ((int) i, s.values[i]->load());
+    };
+    // Dual Mono: each side through its own copy of the amp (stereo amps run as mono there).
+    auto run = [this, dual] (int idx, float* l, float* r, int num)
+    {
+        auto& s = slots[(size_t) idx];
+        if (dual) { s.model->process (l, num); modelsR[(size_t) idx]->process (r, num); }
+        else if (s.model->isStereo()) s.model->processStereo (l, r, num);
         else { s.model->process (l, num); FloatVectorOperations::copy (r, l, num); }
     };
 
@@ -784,7 +906,12 @@ void SkunkProcessor::processChunk (float* L, float* R, int len)
 
     // Stomp boxes: mono, in front of the amp (both channels are still the same here).
     pushPedals();
-    if (! board.idle())
+    if (dual)
+    {
+        if (! board.idle())  board.process (uL, un);
+        if (! boardR.idle()) boardR.process (uR, un);
+    }
+    else if (! board.idle())
     {
         board.process (uL, un);
         FloatVectorOperations::copy (uR, uL, un);
@@ -797,16 +924,18 @@ void SkunkProcessor::processChunk (float* L, float* R, int len)
 
     auto& cur = slots[(size_t) current];
     push (cur);
+    if (dual) pushR (current);
     if (previous >= 0)
     {
         auto& prev = slots[(size_t) previous];
         push (prev);
+        if (dual) pushR (previous);
         float* fL = fadeBuf.getWritePointer (0);
         float* fR = fadeBuf.getWritePointer (1);
         FloatVectorOperations::copy (fL, uL, un);
         FloatVectorOperations::copy (fR, uR, un);
-        run (prev, fL, fR, un);
-        run (cur, uL, uR, un);
+        run (previous, fL, fR, un);
+        run (current, uL, uR, un);
         for (int i = 0; i < un; ++i)
         {
             const float g = jmin (1.0f, (float) fadePos++ / (float) fadeLen);
@@ -817,7 +946,7 @@ void SkunkProcessor::processChunk (float* L, float* R, int len)
     }
     else
     {
-        run (cur, uL, uR, un);
+        run (current, uL, uR, un);
     }
 
     oversampler->processSamplesDown (block);
@@ -927,6 +1056,29 @@ void SkunkProcessor::processChunk (float* L, float* R, int len)
     }
 }
 
+static String packEmbedded (const MemoryBlock& data)
+{
+    MemoryOutputStream out;
+    {
+        GZIPCompressorOutputStream z (out, 9);
+        z.write (data.getData(), data.getSize());
+    }
+    return out.getMemoryBlock().toBase64Encoding();
+}
+
+static bool unpackEmbedded (const String& text, MemoryBlock& result)
+{
+    result.reset();
+    if (text.isEmpty()) return false;
+    MemoryBlock packed;
+    if (! packed.fromBase64Encoding (text)) return false;
+    GZIPDecompressorInputStream z (new MemoryInputStream (packed, false), true);
+    MemoryOutputStream out (result, false);
+    out.writeFromInputStream (z, -1);
+    out.flush();
+    return result.getSize() > 0;
+}
+
 void SkunkProcessor::getStateInformation (MemoryBlock& dest)
 {
     if (auto xml = apvts.copyState().createXml())
@@ -935,6 +1087,16 @@ void SkunkProcessor::getStateInformation (MemoryBlock& dest)
         const int st = agState.load() == agLearning ? agPrevState.load() : agState.load();
         xml->setAttribute ("autoGain", st == agOn ? 1 : 0);
         xml->setAttribute ("autoGainDb", (double) agDb.load());
+
+        // Embedded copies of the NAM model and custom IR (zlib + base64), so the session
+        // doesn't depend on the files. Presets don't get them.
+        const String namPath = apvts.state.getProperty ("namPath").toString();
+        if (namPath.isNotEmpty() && namPath == loadedNamPath && namJson.isNotEmpty()
+            && (size_t) namJson.getNumBytesAsUTF8() <= kMaxEmbedBytes)
+            xml->setAttribute ("namEmbed", packEmbedded (MemoryBlock (namJson.toRawUTF8(), namJson.getNumBytesAsUTF8())));
+        if (apvts.state.getProperty ("irPath").toString().isNotEmpty() && irLoaded.load()
+            && ! irData.isEmpty() && irData.getSize() <= kMaxEmbedBytes)
+            xml->setAttribute ("irEmbed", packEmbedded (irData));
         copyXmlToBinary (*xml, dest);
     }
 }
@@ -956,6 +1118,16 @@ void SkunkProcessor::setStateInformation (const void* data, int size)
     }
     xml->removeAttribute ("autoGain");      // keep them out of apvts.state (and so out of presets)
     xml->removeAttribute ("autoGainDb");
+
+    {   // embedded NAM model / IR: handed to applyStateXml, never stored in apvts.state
+        MemoryBlock nam, ir;
+        hasPendingNam = unpackEmbedded (xml->getStringAttribute ("namEmbed"), nam) && ! nam.isEmpty();
+        pendingNam = hasPendingNam ? String::fromUTF8 ((const char*) nam.getData(), (int) nam.getSize()) : String();
+        hasPendingIr = unpackEmbedded (xml->getStringAttribute ("irEmbed"), ir) && ! ir.isEmpty();
+        pendingIr = hasPendingIr ? ir : MemoryBlock();
+        xml->removeAttribute ("namEmbed");
+        xml->removeAttribute ("irEmbed");
+    }
     applyStateXml (*xml, false);
 }
 

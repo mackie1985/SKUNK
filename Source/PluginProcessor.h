@@ -10,6 +10,7 @@
 #include "dsp/Pedals.h"
 #include "dsp/Dynamics.h"
 #include "MidiControl.h"
+namespace amp { class NamModel; }
 
 // Stomp box definitions shared by the processor (parameters) and the editor (STOMP page).
 struct PedalKnobDef { const char* id; const char* label; float def; };
@@ -119,12 +120,16 @@ public:
 
     // ---- Custom cabinet IR (message thread) ----
     bool loadImpulseResponse (const juce::File& file);  // also selects "Custom IR"
-    juce::String getIRName() const { return irFile.getFileNameWithoutExtension(); }
+    // From the file's bytes (e.g. the copy embedded in a session). source only names it.
+    bool loadImpulseResponseData (const juce::MemoryBlock& data, const juce::File& source, bool selectCab);
+    juce::String getIRName() const { return irName; }
     bool hasIR() const { return irLoaded.load(); }
 
     // NAM Capture amp: load a .nam model (message thread). Returns an error text, empty on success.
     // Picks Line Out when the capture includes a cabinet, the 4x12 when it doesn't.
     juce::String loadNamModel (const juce::File& file, bool chooseCabinet = true);
+    // From the .nam file's text (e.g. the copy embedded in a session). source only names it.
+    juce::String loadNamFromText (const juce::String& json, const juce::File& source, bool chooseCabinet);
     juce::String getNamName() const { return namName; }
     // True while the NAM capture is paused because the audio thread could not keep up
     // (buffer too small for this CPU). It retries on its own; a new buffer size, sample rate or
@@ -191,7 +196,7 @@ private:
     void rememberLastPreset (const juce::String& name);
     static juce::File lastPresetFile() { return getDataFolder().getChildFile ("LastPreset.txt"); }
     juce::uint32 createdAt = 0;
-    void processChunk (float* left, float* right, int n);
+    void processChunk (float* left, float* right, int n, bool dual);
 
     struct Slot
     {
@@ -200,6 +205,13 @@ private:
         bool fullRig = false; // NAM Capture: Line Out skips the line-out filter (captures carry their own cab)
     };
     std::vector<Slot> slots;
+    std::vector<std::unique_ptr<amp::AmpModel>> modelsR;   // Dual Mono: the right side's amps (same order)
+    std::atomic<float>* pDual = nullptr;
+    static BusesProperties makeBuses();
+   #if SKUNK_WITH_NAM
+    amp::NamModel* namRight() const;
+   #endif
+    bool dualWasOn = false;
     std::vector<AmpInfo> ampInfo;
 
     std::unique_ptr<juce::dsp::Oversampling<float>> oversampler;
@@ -215,6 +227,15 @@ private:
     std::atomic<bool> irLoaded { false };
     juce::File irFile;
     juce::String namName, loadedNamPath;
+    // Sessions carry a copy of the loaded NAM model and custom IR, so a project still opens
+    // with the same sound when the files were moved, deleted or are on another computer.
+    // Presets keep only the paths. (message thread)
+    juce::String namJson, irName;
+    juce::MemoryBlock irData;
+    juce::String pendingNam;      // embedded copies from setStateInformation, used by applyStateXml
+    juce::MemoryBlock pendingIr;
+    bool hasPendingNam = false, hasPendingIr = false;
+    static constexpr size_t kMaxEmbedBytes = 32u * 1024u * 1024u;
     std::atomic<bool> namPaused { false };
     double namLoadAvg = 0.0;     // smoothed audio-thread load (time used / time available)
     int namLoadBlocks = 0, namLateRun = 0;   // blocks measured / consecutive late blocks
@@ -233,7 +254,7 @@ private:
     int tunerDecim = 2, tunerCount = 0;
     float tunerAcc = 0.0f;
 
-    amp::NoiseGate gate;
+    amp::NoiseGate gate, gateR;
     amp::Cabinet cabL, cabR;
     amp::SpeakerLoad speakerL, speakerR;   // power amp vs speaker impedance (before the cabinet)
     // Built-in speaker cabinets as impulse responses (one convolver per cabinet, generated in
@@ -245,7 +266,7 @@ private:
     amp::MicFilter micAL, micAR, micBL, micBR;
     float micBlendNow = 0.0f;
     // Stomp boxes in front of the amp (STOMP page), run at the oversampled rate.
-    amp::PedalBoard board;
+    amp::PedalBoard board, boardR;
     void pushPedals();
     struct SlotParams { std::atomic<float>* type = nullptr; std::atomic<float>* on = nullptr; std::atomic<float>* k[kPedalKnobs] {}; std::atomic<float>* ratio = nullptr; };
     SlotParams slotParams[amp::PedalBoard::kSlots];
@@ -270,7 +291,7 @@ private:
     // bypass: latency-aligned dry signal, crossfaded
     juce::SmoothedValue<float> bypassMix;
     juce::AudioBuffer<float> dryBuf;
-    std::vector<float> dryDelay;
+    std::vector<float> dryDelay, dryDelayR;
     int dryPos = 0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SkunkProcessor)

@@ -450,6 +450,31 @@ int main (int argc, char** argv)
         auto withIR = render (*proc, input, bs);
         std::printf ("IR: built-in %.2f dB vs loaded IR %.2f dB\n", rmsDb (builtIn), rmsDb (withIR));
         check (std::abs (rmsDb (builtIn) - rmsDb (withIR)) < 0.5, "loaded IR is level-matched");
+
+        {   // the session carries the IR itself: it still opens when the file is gone
+            const File tmp = File::getSpecialLocation (File::tempDirectory).getChildFile ("skunk_embed_ir.wav");
+            irWav.copyFileTo (tmp);
+            check (proc->loadImpulseResponse (tmp), "IR loads from a copy");
+            proc->prepareToPlay (fs, bs);
+            for (int k = 0; k < 20; ++k) { render (*proc, warm, bs); Thread::sleep (50); }
+            proc->prepareToPlay (fs, bs);
+            auto ref = render (*proc, input, bs);
+            MemoryBlock st;
+            proc->getStateInformation (st);
+            tmp.deleteFile();
+            SkunkProcessor other;
+            other.setPlayConfigDetails (1, 2, fs, bs);
+            other.setStateInformation (st.getData(), (int) st.getSize());
+            check (other.hasIR() && other.getIRName() == "skunk_embed_ir" && (int) getParam (other, "cab") == amp::Cab::CustomIR
+                   && ! other.apvts.state.hasProperty ("irEmbed"), "a session keeps its custom IR when the IR file is gone");
+            other.prepareToPlay (fs, bs);
+            for (int k = 0; k < 20; ++k) { render (other, warm, bs); Thread::sleep (50); }
+            other.prepareToPlay (fs, bs);
+            auto again = render (other, input, bs);
+            std::printf ("embedded IR: %.2f dB vs original %.2f dB (state %d KB)\n", rmsDb (again), rmsDb (ref), (int) (st.getSize() / 1024));
+            check (std::abs (rmsDb (again) - rmsDb (ref)) < 0.1, "the embedded IR sounds the same");
+            proc->loadImpulseResponse (irWav);
+        }
         setParam (*proc, "cab", (float) amp::Cab::Closed4x12);
     }
 
@@ -1009,6 +1034,70 @@ int main (int argc, char** argv)
         clearBoard();
     }
 
+    // ---- Dual Mono: left and right each through their own gate, pedals and amp ----
+    {
+        auto stereoRender = [&] (SkunkProcessor& p, const std::vector<float>& l, const std::vector<float>& r,
+                                 std::vector<float>& outL, std::vector<float>& outR)
+        {
+            outL.clear(); outR.clear();
+            AudioBuffer<float> buf (2, bs); MidiBuffer midi;
+            for (size_t s0 = 0; s0 < l.size(); s0 += (size_t) bs)
+            {
+                const int n = (int) std::min<size_t> ((size_t) bs, l.size() - s0);
+                buf.setSize (2, n, false, false, true);
+                buf.copyFrom (0, 0, l.data() + s0, n);
+                buf.copyFrom (1, 0, r.data() + s0, n);
+                p.processBlock (buf, midi);
+                for (int i = 0; i < n; ++i) { outL.push_back (buf.getSample (0, i)); outR.push_back (buf.getSample (1, i)); }
+            }
+        };
+        auto maxDiff = [] (const std::vector<float>& a, const std::vector<float>& b)
+        { double d = 0; for (size_t i = 0; i < a.size(); ++i) d = jmax (d, (double) std::abs (a[i] - b[i])); return d; };
+        // the "other take": the same phrase a little later and quieter
+        std::vector<float> take2 (input.size(), 0.0f);
+        for (size_t i = 2400; i < input.size(); ++i) take2[i] = 0.7f * input[i - 2400];
+        std::vector<float> silence (input.size(), 0.0f);
+
+        auto setup = [&] (SkunkProcessor& p, bool stereoIn, bool dualOn)
+        {
+            p.setPlayConfigDetails (stereoIn ? 2 : 1, 2, fs, bs);
+            apply (p, kSettings[1]);
+            setParam (p, "cab", (float) amp::Cab::Closed4x12);
+            setParam (p, "limiter", 0.0f);
+            setParam (p, "gate", -60.0f);
+            setParam (p, "slot1.type", (float) amp::PedalType::Fuzz);   // a pedal in front
+            setParam (p, "slot1.on", 1.0f);
+            setParam (p, "dualmono", dualOn ? 1.0f : 0.0f);
+            p.prepareToPlay (fs, bs);
+        };
+        SkunkProcessor dualP, monoP;
+        setup (dualP, true, true);
+        setup (monoP, false, false);
+        std::vector<float> dl, dr, ml, mr, tl, tr;
+        stereoRender (dualP, input, take2, dl, dr);
+        monoP.prepareToPlay (fs, bs);
+        ml = render (monoP, input, bs);
+        monoP.prepareToPlay (fs, bs);
+        tl = render (monoP, take2, bs);
+        const double eL = maxDiff (dl, ml), eR = maxDiff (dr, tl);
+        std::printf ("dual mono: left vs mono render %.2e, right vs mono render %.2e (out %.1f / %.1f dB)\n", eL, eR, rmsDb (dl), rmsDb (dr));
+        check (eL < 1e-4 && eR < 1e-4 && rmsDb (dl) > -40.0, "Dual Mono: each side sounds exactly like its take through a mono SKUNK");
+        dualP.prepareToPlay (fs, bs);
+        stereoRender (dualP, input, silence, dl, dr);
+        check (rmsDb (dl) > -40.0 && rmsDb (dr) < -80.0, "Dual Mono keeps the two sides apart (no bleed)");
+
+        SkunkProcessor sumP;   // off: a stereo input is summed, as before
+        setup (sumP, true, false);
+        stereoRender (sumP, input, input, dl, dr);
+        monoP.prepareToPlay (fs, bs);
+        ml = render (monoP, input, bs);
+        check (maxDiff (dl, ml) < 1e-4, "Dual Mono off: an identical stereo input sounds like the mono input");
+
+        SkunkProcessor fresh;
+        check (fresh.getTotalNumInputChannels() == 2 && ! (getParam (fresh, "dualmono") > 0.5f),
+               "the plug-in opens with a stereo input and Dual Mono off");
+    }
+
     // ---- NAM Capture (only when a test model is given: SKUNK_TEST_NAM=/path/to/model.nam) ----
     if (auto* namPath = std::getenv ("SKUNK_TEST_NAM"); namPath != nullptr && proc->hasNamSupport())
     {
@@ -1118,6 +1207,27 @@ int main (int argc, char** argv)
         proc->savePreset ("NAM Test");
         setParam (*proc, "amp", 0.0f);
         check (proc->loadPreset ("NAM Test") && proc->getNamName() == File (String (namPath)).getFileNameWithoutExtension(), "presets remember the NAM model");
+        {   // the session carries the model itself: it still opens when the .nam file is gone
+            const File tmp = File::getSpecialLocation (File::tempDirectory).getChildFile ("skunk_embed_test.nam");
+            File (String (namPath)).copyFileTo (tmp);
+            check (proc->loadNamModel (tmp, false).isEmpty(), "NAM model loads from a copy");
+            proc->prepareToPlay (fs, bs);
+            auto ref = render (*proc, input, bs);
+            MemoryBlock st;
+            proc->getStateInformation (st);
+            tmp.deleteFile();
+            SkunkProcessor other;
+            other.setPlayConfigDetails (1, 2, fs, bs);
+            other.setStateInformation (st.getData(), (int) st.getSize());
+            check (other.getNamName() == "skunk_embed_test" && ! other.apvts.state.hasProperty ("namEmbed"),
+                   "a session keeps its NAM model when the .nam file is gone");
+            other.prepareToPlay (fs, bs);
+            auto again = render (other, input, bs);
+            std::printf ("embedded NAM: %.2f dB vs original %.2f dB (state %d KB, file %d KB)\n", rmsDb (again), rmsDb (ref),
+                         (int) (st.getSize() / 1024), (int) (File (String (namPath)).getSize() / 1024));
+            check (std::abs (rmsDb (again) - rmsDb (ref)) < 0.05, "the embedded NAM model sounds the same");
+            check (proc->loadNamModel (File (String (namPath))).isEmpty(), "back to the original model");
+        }
         if (argc > 3)
         {
             std::unique_ptr<AudioProcessorEditor> ed (proc->createEditor());

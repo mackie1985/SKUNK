@@ -47,13 +47,14 @@ You can swap amp models in and out. It currently has fourteen built-in models: n
 - **Bass 300:** clean, round low end that growls when you turn up the Gain; six 6550s, active bass and treble, a midrange control with a 5-way frequency selector, Ultra Lo (deep lows up, mids scooped) and Ultra Hi (top end lift). It picks the **8x10 Bass** cabinet, and the tuner reads down to a 5-string's low B
 - **Rack DI:** a tube-amp emulation with its own speaker voicing, so it goes "direct to the desk" and picks **Line Out** (no cabinet). Drive sets the gain and grit, Presence the attack and upper harmonics, Blend mixes in the clean DI (at 0 only the clean signal and the EQ remain), and the active Bass (80 Hz), Mid (1 kHz) and Treble (3.2 kHz) cut or boost ±12 dB, flat at 12 o'clock
 - **Tube amps:** passive TMB tone stack calculated from each amp's real component values, EL34 power amp with supply sag. Preamp tubes model grid conduction, so a hard pick briefly pushes the stage colder and it blooms back (the touch response of a real amp), and the power amp's output follows the speaker's impedance: amps with little or no negative feedback (Chime 30 most of all) get the cone-resonance thump and the treble lift of a real speaker, solid-state ones stay flat. The power amp is a push-pull pair (class A on the Chime 30, class AB elsewhere, with a little mismatch between the tubes) into an output transformer whose core saturates on big low notes, and the speaker itself compresses, its lows run out of excursion and its upper mids get gritty when the amp really pushes it (vintage low-wattage speakers first)
-- **Cabinet:** built-in 1x12 open back, 2x12 alnico, 2x12 clean (for Crystal 120), a closed-back 2x12 (British: 60 W "Vintage 30" style speakers with a forward upper-mid bite and a tight low end), 4x12 closed back in two flavours (Modern: tight, aggressive upper mids; Vintage: warm, woody 25 W speakers, the Super 59's natural match) and five bass cabinets (8x10; a British 4x12, the Super 92s' natural match; 4x10 with a horn, the Bass 800's; a vintage 1x15 flip-top style; a British 1x18 for the deepest lows), played as impulse responses SKUNK builds itself (each speaker type's cone break-up, the back-panel or wall reflection, neighbouring cones), with **mic placement** on the CAB page (two mics, dynamic / ribbon / condenser, position on the speaker, distance and blend) (each amp selects its natural cab when you pick it), a line-out setting, or **your own impulse response** (WAV / AIFF / FLAC). IRs are level-matched to the built-in cab, and the file location is saved with your session.
+- **Cabinet:** built-in 1x12 open back, 2x12 alnico, 2x12 clean (for Crystal 120), a closed-back 2x12 (British: 60 W "Vintage 30" style speakers with a forward upper-mid bite and a tight low end), 4x12 closed back in two flavours (Modern: tight, aggressive upper mids; Vintage: warm, woody 25 W speakers, the Super 59's natural match) and five bass cabinets (8x10; a British 4x12, the Super 92s' natural match; 4x10 with a horn, the Bass 800's; a vintage 1x15 flip-top style; a British 1x18 for the deepest lows), played as impulse responses SKUNK builds itself (each speaker type's cone break-up, the back-panel or wall reflection, neighbouring cones), with **mic placement** on the CAB page (two mics, dynamic / ribbon / condenser, position on the speaker, distance and blend) (each amp selects its natural cab when you pick it), a line-out setting, or **your own impulse response** (WAV / AIFF / FLAC). IRs are level-matched to the built-in cab, and a copy of the IR is saved inside your DAW project, so it still opens when the file has moved or is gone.
 - **Tuner page:** switch between AMP and TUNER at the top right. Chromatic, accurate to about 1 cent (drop tunings included), A4 = 420–460 Hz, optional output mute while tuning
 - **Resizable window:** drag the bottom-right corner to make the whole UI bigger or smaller (60–200%). SKUNK remembers the size, and starts smaller if the window wouldn't fit the screen
 - **Bypass:** sends your untouched input to the output (latency-aligned, click-free). DAWs use it as the plugin's own bypass switch
 - **Your own presets:** save, load and delete your settings by name
 - **Opens your last preset:** a new SKUNK window or plugin instance loads the preset you last loaded or saved (a DAW project still restores its own saved settings)
 - **Auto Gain:** click **AUTO ON** next to Input and play for a few seconds; SKUNK sets the input level for your guitar and interface (see below)
+- **Dual Mono:** on a stereo track, left and right each run through their own pedals, amp and cabinet with the same settings, e.g. two double-tracked takes panned left and right (see below)
 - Noise gate with an LED (green = open, red = muting) and output limiter; IN/OUT level meters with clip LEDs (light red when the input or output hits full scale, hold for 2 seconds; click the meters to clear)
 - Runs 4x oversampled to reduce aliasing
 - Knobs follow each amp's hardware: gold-cap knurled knobs on the British stacks, a black skirt printed 1–10 with a silver disc on Black 65 (the number at the top is the setting), cream pointer knobs on Chime 30, black fluted knobs with grey inserts on Hot 100, silver-top ribbed knobs on Crystal 120, chrome-cap knobs and diamond plate on Dual 100, black knobs, chrome trim and rocker Ultra switches on Bass 300, black pointer knobs and rack ears on Rack DI
@@ -138,6 +139,14 @@ SKUNK's amps and pedals are calibrated for a guitar DI that peaks around -12 dBF
 3. The button then shows the correction it found (e.g. **+6.5 dB**). That gain is added to the **Input** knob, which still works as a trim.
 
 Click the button again to **learn again** (new guitar, different interface setting) or **turn Auto Gain off**, which returns to exactly the sound you had before. Click it while it is listening to cancel; if it hears almost nothing for 15 seconds it shows **NO SIGNAL** and changes nothing. The learned gain is saved with your DAW session (so a guitar track and a bass track can each have their own) and becomes the default for new SKUNK windows. It is not stored in presets, so presets sound the same on anyone's setup.
+
+## Dual Mono (double tracking)
+
+Normally SKUNK sums a stereo input to mono before the amp. Turn on **Dual Mono** (next to **Limiter**) and the left and right channels each run through their own noise gate, pedals, amp and cabinet with the same settings, so two double-tracked takes on one stereo track stay separate and wide.
+
+- It needs a stereo input: use SKUNK on a stereo track in your DAW (the plug-in opens with a stereo input; the button is greyed out on a mono input and in the standalone app).
+- It uses about twice the CPU. With it off, SKUNK works exactly as before.
+- Stereo amps (Crystal 120's chorus) run as mono on each side in Dual Mono.
 
 ## Settings (gear button)
 
@@ -299,7 +308,7 @@ The default (dynamic mic A near the cap edge, close, blend 0) sounds exactly lik
 2. Captures that include a cabinet switch the cabinet to **Line Out** (played as captured); amp-only captures switch to the **4x12**, so you can pick any cabinet, mic position or IR.
 3. **Input** drives the capture harder or softer, **Bass / Mid / Treble** shape it (flat at 12 o'clock), **Output** sets the level. Captures are level-normalised from their own loudness data, so switching between them doesn't jump in volume.
 
-The stomp boxes, tuner, presets and MIDI work as with the built-in amps; a preset remembers which `.nam` file it uses. Models at any sample rate work (most are 48 kHz); SKUNK resamples as needed.
+The stomp boxes, tuner, presets and MIDI work as with the built-in amps; a preset remembers which `.nam` file it uses. Your DAW project stores **a copy of the model itself**, so the project opens with the same sound even if the `.nam` file was moved or deleted, or on another computer (portable setups, shared projects). Presets keep only the file location. Models at any sample rate work (most are 48 kHz); SKUNK resamples as needed.
 
 Captures use more CPU than the built-in amps. If the computer can't keep up at the current buffer size, SKUNK pauses the capture (so the audio interface's driver isn't starved), says so on the panel and tries again after a moment; a larger buffer size fixes it for good.
 
@@ -319,7 +328,7 @@ Presets are in name order, so names like "01 Clean", "02 Crunch" set the order. 
 
 ## Using a custom IR
 
-Click **Load IR...** next to the Cabinet menu and choose a WAV, AIFF or FLAC file. SKUNK switches to **Custom IR**. Stereo files use the left channel, and the IR is resampled to the session rate. You can switch back to the built-in cab at any time; the loaded IR is remembered.
+Click **Load IR...** next to the Cabinet menu and choose a WAV, AIFF or FLAC file. SKUNK switches to **Custom IR**. Stereo files use the left channel, and the IR is resampled to the session rate. You can switch back to the built-in cab at any time; the loaded IR is remembered. Your DAW project stores a copy of the IR, so it still opens with the same sound when the file has moved, been deleted or is on another computer; presets keep only the file location.
 
 ## Using the standalone app
 
@@ -376,7 +385,7 @@ tests/
 ```
 
 Signal chain:
-`input (summed to mono) → input gain → noise gate → 4x upsample → amp model → downsample → speaker load → cabinet or IR (per side) → output gain → stereo-linked limiter → L/R`
+`input (summed to mono; with Dual Mono, left and right run as two separate chains up to the cabinet) → input gain → noise gate → 4x upsample → amp model → downsample → speaker load → cabinet or IR (per side) → output gain → stereo-linked limiter → L/R`
 (mono amps feed the same signal to both sides; Crystal 120 produces a real stereo pair)
 (the tuner listens to the raw input)
 

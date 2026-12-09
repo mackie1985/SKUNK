@@ -425,10 +425,11 @@ private:
     void updateAutoGainButton();
     juce::uint32 autoFailUntil = 0;
     juce::ToggleButton limBtn { "Limiter" };
+    juce::ToggleButton dualBtn { "Dual Mono" };
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> ampAtt, cabAtt;
     std::unique_ptr<juce::ParameterAttachment> ampParamAtt;   // amp menu is sorted by family, so it maps by item ID, not position
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> inAtt, gateAtt, outAtt;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> limAtt;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> limAtt, dualAtt;
 
     float mIn = 0, mOut = 0;
     juce::uint32 clipInUntil = 0, clipOutUntil = 0; // clip LEDs stay lit until this time (ms)

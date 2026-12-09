@@ -3075,6 +3075,8 @@ SkunkEditor::SkunkEditor (SkunkProcessor& p) : AudioProcessorEditor (p), proc (p
     outAtt  = std::make_unique<AudioProcessorValueTreeState::SliderAttachment> (proc.apvts, "output", outKnob);
     addAndMakeVisible (limBtn);
     limAtt = std::make_unique<AudioProcessorValueTreeState::ButtonAttachment> (proc.apvts, "limiter", limBtn);
+    addAndMakeVisible (dualBtn);
+    dualAtt = std::make_unique<AudioProcessorValueTreeState::ButtonAttachment> (proc.apvts, "dualmono", dualBtn);
 
     irBtn.onClick = [this]
     {
@@ -3234,7 +3236,7 @@ void SkunkEditor::setRackVisible (bool v)
 {
     for (Component* c : { (Component*) &inKnob, (Component*) &gateKnob, (Component*) &outKnob,
                           (Component*) &inLbl, (Component*) &gateLbl, (Component*) &outLbl, (Component*) &cabLbl,
-                          (Component*) &cabBox, (Component*) &irBtn, (Component*) &limBtn })
+                          (Component*) &cabBox, (Component*) &irBtn, (Component*) &limBtn, (Component*) &dualBtn })
         c->setVisible (v);
 }
 
@@ -3410,6 +3412,16 @@ void SkunkEditor::timerCallback()
     gateShown = gs < 0.0f ? -1.0f : (gateShown < 0.0f ? gs : (gs < gateShown ? gs : gateShown + 0.25f * (gs - gateShown)));
     repaint (toWindow (gateLed.expanded (8)));
     updateAutoGainButton();
+    {
+        const bool stereoIn = proc.getTotalNumInputChannels() >= 2;
+        if (dualBtn.isEnabled() != stereoIn || dualBtn.getTooltip().isEmpty())
+        {
+            dualBtn.setEnabled (stereoIn);
+            dualBtn.setAlpha (stereoIn ? 1.0f : 0.45f);
+            dualBtn.setTooltip (stereoIn ? skunk::tr ("Dual Mono: left and right each go through their own pedals, amp and cabinet with the same settings (e.g. two double-tracked takes). Uses about twice the CPU.")
+                                         : skunk::tr ("Dual Mono needs a stereo input. Use SKUNK on a stereo track (in a DAW)."));
+        }
+    }
 }
 
 // ---- Auto Gain button ----
@@ -3785,7 +3797,11 @@ void SkunkEditor::resized()
     cabRow.removeFromRight (8);
     cabBox.setBounds (cabRow);
     r.removeFromLeft (16);
-    limBtn.setBounds (r.removeFromLeft (96).withSizeKeepingCentre (96, 36).translated (0, 11));
+    {   // Limiter and Dual Mono stacked
+        auto cell = r.removeFromLeft (104);
+        limBtn.setBounds (cell.withSizeKeepingCentre (104, 24).translated (0, -1));
+        dualBtn.setBounds (cell.withSizeKeepingCentre (104, 24).translated (0, 23));
+    }
     r.removeFromLeft (24);
     meterArea = r.withTrimmedTop (16);
 
