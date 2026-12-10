@@ -9,7 +9,7 @@ SKUNK is a free, open-source guitar amp simulator. It runs as a VST3, AU or AAX 
 
 **Download:** [⬇ macOS (.pkg)](https://github.com/mackie1985/SKUNK/releases/latest/download/SKUNK-macOS.pkg) · [⬇ Windows (Setup.exe)](https://github.com/mackie1985/SKUNK/releases/latest/download/SKUNK-Windows-Setup.exe) · [⬇ Linux (.tar.gz)](https://github.com/mackie1985/SKUNK/releases/latest/download/SKUNK-Linux.tar.gz) · [⬇ AAX for Pro Tools: macOS](https://github.com/mackie1985/SKUNK/releases/latest/download/SKUNK-AAX-macOS.zip) / [Windows](https://github.com/mackie1985/SKUNK/releases/latest/download/SKUNK-AAX-Windows.zip) · [All releases](https://github.com/mackie1985/SKUNK/releases) · [Code signing policy](CODE_SIGNING_POLICY.md)
 
-[Install](#install) · [Support SKUNK](#support-skunk) · [Discussions](https://github.com/mackie1985/SKUNK/discussions) · [Report a bug](https://github.com/mackie1985/SKUNK/issues/new/choose) · [Contributing](CONTRIBUTING.md) · [𝕏 @StudioDoreddo](https://x.com/StudioDoreddo)
+[Install](#install) · [☕ Support SKUNK](https://buymeacoffee.com/studiodoreddo) · [Discussions](https://github.com/mackie1985/SKUNK/discussions) · [Report a bug](https://github.com/mackie1985/SKUNK/issues/new/choose) · [Contributing](CONTRIBUTING.md) · [𝕏 @StudioDoreddo](https://x.com/StudioDoreddo)
 
 ![SKUNK with the Lead 22/03 amp](docs/lead2203.png)
 
@@ -157,7 +157,11 @@ Normally SKUNK sums a stereo input to mono before the amp. Turn on **Dual Mono**
 
 ## Support SKUNK
 
-SKUNK is free and always will be. If it's useful to you, a donation helps keep it going. Use the **Sponsor** button at the top of this page. Bug reports and sound feedback in [Issues](https://github.com/mackie1985/SKUNK/issues) help just as much.
+SKUNK is free and always will be. If it's useful to you, a coffee helps keep it going:
+
+[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-studiodoreddo-FFDD00?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/studiodoreddo)
+
+Bug reports and sound feedback in [Issues](https://github.com/mackie1985/SKUNK/issues) help just as much.
 
 ## How SKUNK was made
 
@@ -371,7 +375,7 @@ ThirdParty/          NeuralAmpModelerCore (NAM) and nlohmann/json; Eigen is down
 docs/                Website (GitHub Pages: index.html, ja/, img/) and README screenshots
 licenses/            Licence texts of third-party components (see THIRD_PARTY_NOTICES.md)
 .github/workflows/   build.yml (every push), release.yml (tags: publishes a GitHub Release)
-.github/FUNDING.yml  Sponsor button settings (not active yet)
+.github/FUNDING.yml  Sponsor button settings (Buy Me a Coffee)
 packaging/           Installers: macOS .pkg (macos/), Windows Inno Setup (windows/), Linux install.sh (linux/)
 Resources/
   icon.png             App/plugin icon (1024x1024). Replace it to change the icon.

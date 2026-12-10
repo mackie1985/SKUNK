@@ -51,7 +51,7 @@ def page(L):
          "operatingSystem":"macOS 11+, Windows 10/11, Linux","description":t["desc"],"url":BASE+t["path"],"downloadUrl":REPO+"/releases/latest",
          "image":BASE+"img/og.jpg","screenshot":[BASE+f"img/{a[0]}.jpg" for a in AMPS],"license":"https://www.gnu.org/licenses/agpl-3.0.html",
          "isAccessibleForFree":True,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},
-         "author":{"@type":"Person","name":"mackie1985","url":"https://github.com/mackie1985"},"sameAs":[REPO,"https://x.com/StudioDoreddo"]},
+         "author":{"@type":"Person","name":"mackie1985","url":"https://github.com/mackie1985"},"sameAs":[REPO,"https://x.com/StudioDoreddo","https://buymeacoffee.com/studiodoreddo"]},
         {"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":q,"acceptedAnswer":{"@type":"Answer","text":a}} for q,a in t["faq"]]}]
     e=html.escape
     amps="".join(f'''<article class="amp"><img src="{r}img/{i}.jpg" alt="SKUNK {e(n)} amp panel" loading="lazy" width="1400" height="687"><h3>{e(n)}</h3><p>{e(en if L=="en" else ja)}</p></article>''' for i,n,en,ja in AMPS)
@@ -133,7 +133,7 @@ footer{{border-top:1px solid var(--line);padding:32px 0 48px;color:var(--mute);f
 <section id="install"><div class="wrap"><h2>{e(t["inst_h"])}</h2><div class="grid">{inst}</div></div></section>
 <section id="faq"><div class="wrap"><h2>{e(t["faq_h"])}</h2>{faq}</div></section>
 <footer><div class="wrap">
-<p><a href="{REPO}">GitHub</a><a href="https://x.com/StudioDoreddo">X @StudioDoreddo</a><a href="{REPO}/blob/main/CODE_SIGNING_POLICY.md">{e(t["sign"])}</a><a href="{REPO}/blob/main/LICENSE.md">{e(t["lic"])}</a></p>
+<p><a href="{REPO}">GitHub</a><a href="https://x.com/StudioDoreddo">X @StudioDoreddo</a><a href="https://buymeacoffee.com/studiodoreddo">{"☕ Buy Me a Coffee" if L=="en" else "☕ コーヒーで応援"}</a><a href="{REPO}/blob/main/CODE_SIGNING_POLICY.md">{e(t["sign"])}</a><a href="{REPO}/blob/main/LICENSE.md">{e(t["lic"])}</a></p>
 <p>{e(t["foot_tm"])}</p><p>© 2026 mackie1985 · Studio Doreddo</p>
 </div></footer>
 <script>
