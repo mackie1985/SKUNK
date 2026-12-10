@@ -59,6 +59,7 @@ void Hot100Model::prepare (double sampleRate, int)
     for (auto* s : { &preGain, &s3Wet, &s4Wet, &chGain, &master, &brightDb, &presDb }) s->prepare (fs, 0.02);
     stack.prepare (fs, kStackSLO);
     sag.prepare (fs);
+    supply.prepare (fs, 1.0f, 80.0f);
     sag.set (-13.0f, 14.0f, 2.5f, 0.010f, 0.20f); // stiff, solid-state rectified supply
 
     const auto specs = params();
@@ -75,6 +76,7 @@ void Hot100Model::reset()
     for (auto* b : { &hpIn, &c1, &bright, &v2Shelf, &c2, &c3, &lp3, &c4, &lp4, &c5, &presence, &resonance }) b->reset();
     stack.reset();
     sag.reset();
+    supply.reset();
     dirty = true;
     updateTargets();
     for (auto* s : { &preGain, &s3Wet, &s4Wet, &chGain, &master, &brightDb, &presDb }) s->advance (1 << 30);
@@ -120,22 +122,23 @@ void Hot100Model::process (float* s, int numSamples) noexcept
         stack.update (n);
         for (int i = start; i < start + n; ++i)
         {
+            hNow = supply.headroom();
             float x = hpIn.process (s[i]);
             x = gs1.process (x * 2.8184f);                               // V1a, +9 dB
             x = c1.process (x);
             x = bright.process (x) * preGain.next();              // PREAMP pot
-            x = gs2.process (v2Shelf.process (x) * 2.2387f);             // V1b, +7 dB
+            x = hNow * gs2.process ((v2Shelf.process (x) * 2.2387f) / hNow);             // V1b, +7 dB
             x = c2.process (x);
 
             // V2a cold clipper (crunch + overdrive)
             const float w3 = s3Wet.next();
-            float y = cs1.process (x * 3.5481f);                     // +11 dB
+            float y = hNow * cs1.process ((x * 3.5481f) / hNow);                     // +11 dB
             y = lp3.process (c3.process (y));
             x = y * w3 + x * (1.0f - w3);
 
             // V2b extra stage (overdrive)
             const float w4 = s4Wet.next();
-            float z = gs3.process (x * 2.8184f);                         // +9 dB
+            float z = hNow * gs3.process ((x * 2.8184f) / hNow);                         // +9 dB
             z = lp4.process (c4.process (z));
             x = z * w4 + x * (1.0f - w4);
 
@@ -143,6 +146,7 @@ void Hot100Model::process (float* s, int numSamples) noexcept
             x = stack.process (x) * 3.0f * chGain.next() * master.next();
             x = c5.process (x);
             x = sag.process (x);
+            supply.update (sag.gainReductionDb());
             x = pa.process (x * 1.2f);                            // 6L6-family pair-of-pairs
             x = presence.process (x);
             x = resonance.process (x);

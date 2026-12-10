@@ -31,6 +31,9 @@ public:
         return x * dbToLin (envDb + makeupDb);
     }
 
+    // Current gain reduction in dB (<= 0), e.g. to let a sagging supply reach other stages.
+    float gainReductionDb() const noexcept { return envDb; }
+
     // Stereo-linked: one gain computed from the louder channel, applied to both.
     inline void processLinked (float& l, float& r) noexcept
     {

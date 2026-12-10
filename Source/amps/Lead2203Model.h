@@ -43,6 +43,8 @@ private:
     Biquad hpIn, v1Shelf, c1, bright, v2Shelf, c2, c3hp, miller, c4, presence, resonance;
     ToneStack stack;
     Compressor sag;
+    PreampSupply supply;   // the preamp's share of the sag
+    float hNow = 1.0f;
     Smoother inGain, preGain, master, brightDb, presDb;
 };
 

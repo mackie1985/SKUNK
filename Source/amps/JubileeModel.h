@@ -44,6 +44,7 @@ private:
     Biquad hp0, c1, bright, midP, c2, lp1, c3, presence, resonance;
     ThirdOrderIIR toneStack;
     Compressor sag;
+    PreampSupply supply;   // the preamp's share of the sag
 
     // per-sample smoothed gains
     Smoother d1, d2, dWet, dDry, dDrv, master, pDrv, pOut;

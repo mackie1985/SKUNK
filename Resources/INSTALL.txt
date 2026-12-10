@@ -11,6 +11,9 @@ MANUAL INSTALL (zip packages)
              Windows: C:\Program Files\Common Files\VST3\
              Linux:   ~/.vst3/
   AU (mac)   ~/Library/Audio/Plug-Ins/Components/
+  AAX        macOS:   /Library/Application Support/Avid/Audio/Plug-Ins/
+             Windows: C:\Program Files\Common Files\Avid\Audio\Plug-Ins\
+             (SKUNK-AAX-macOS.zip / SKUNK-AAX-Windows.zip on the releases page)
   Standalone run from anywhere (macOS: drag SKUNK.app to Applications)
   macOS: files copied from a zip may be reported as "damaged". Fix with:
     xattr -dr com.apple.quarantine /Applications/SKUNK.app ~/Library/Audio/Plug-Ins/VST3/SKUNK.vst3 ~/Library/Audio/Plug-Ins/Components/SKUNK.component

@@ -54,6 +54,7 @@ void Super59Model::prepare (double sampleRate, int)
     for (auto* s : { &volN, &volB, &capDb, &presDb }) s->prepare (fs, 0.02);
     stack.prepare (fs, kStack1959);
     sag.prepare (fs);
+    supply.prepare (fs, 1.0f, 80.0f);
     sag.set (-16.0f, 14.0f, 2.5f, 0.012f, 0.25f); // no master: power section works harder
 
     const auto specs = params();
@@ -70,6 +71,7 @@ void Super59Model::reset()
         b->reset();
     stack.reset();
     sag.reset();
+    supply.reset();
     dirty = true;
     updateTargets();
     for (auto* s : { &volN, &volB, &capDb, &presDb }) s->advance (1 << 30);
@@ -114,6 +116,7 @@ void Super59Model::process (float* s, int numSamples) noexcept
 
         for (int i = start; i < start + n; ++i)
         {
+            hNow = supply.headroom();
             const float in = hpIn.process (s[i]);
 
             float nrm = gs1.process (nShelf.process (in) * 2.5119f);   // V1a, +8 dB
@@ -122,13 +125,14 @@ void Super59Model::process (float* s, int numSamples) noexcept
             brt = bCap.process (bC.process (brt));
 
             float x = nrm * volN.next() + brt * volB.next();
-            x = gs3.process (x * 4.4668f);                             // V2a, +13 dB
+            x = hNow * gs3.process ((x * 4.4668f) / hNow);                             // V2a, +13 dB
             x = c2.process (x);
             x = miller.process (x);
             x = std::tanh (x * 1.1f) / 1.1f;                    // cathode follower
             x = stack.process (x) * 3.0f;
             x = c3.process (x);
             x = sag.process (x);
+            supply.update (sag.gainReductionDb());
             x = pa.process (x * 1.8f);                          // no master: driven hard
             x = presence.process (x);
             x = resonance.process (x);

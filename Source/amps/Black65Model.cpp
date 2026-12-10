@@ -55,6 +55,7 @@ void Black65Model::prepare (double sampleRate, int)
     spring.prepare (fs);
     trem.prepare (fs);
     sag.prepare (fs);
+    supply.prepare (fs, 1.0f, 80.0f);
     sag.set (-18.0f, 14.0f, 2.5f, 0.015f, 0.30f); // tube rectifier: soft, deep sag
 
     const auto specs = params();
@@ -71,6 +72,7 @@ void Black65Model::reset()
     stack.reset();
     spring.reset();
     sag.reset();
+    supply.reset();
     dirty = true;
     updateTargets();
     for (auto* s : { &vol, &revMix }) s->advance (1 << 30);
@@ -104,11 +106,12 @@ void Black65Model::process (float* s, int numSamples) noexcept
         stack.update (n);
         for (int i = start; i < start + n; ++i)
         {
+            hNow = supply.headroom();
             float x = hpIn.process (s[i]);
             x = gs1.process (x * 1.6f);                        // V1: clean with most guitars
             x = c1.process (x);
             x = stack.process (x) * 3.2f * vol.next();  // stack before VOLUME (Fender layout)
-            x = gs2.process (x * 3.2f);                        // V2: breaks up when VOLUME is high
+            x = hNow * gs2.process ((x * 3.2f) / hNow);                        // V2: breaks up when VOLUME is high
             x = c2.process (x);
             x = miller.process (x);
 
@@ -118,6 +121,7 @@ void Black65Model::process (float* s, int numSamples) noexcept
             x *= trem.gain();                           // tremolo
             x = c3.process (x);
             x = sag.process (x);
+            supply.update (sag.gainReductionDb());
             x = pa.process (x * 1.5f);                  // two 6V6s
             x = nfb.process (x);
             x = spk.process (x);                                  // the speaker, pushed

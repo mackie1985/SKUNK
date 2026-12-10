@@ -7,7 +7,7 @@
 // relative to it:
 //   position  0 = centre of the dust cap (brightest) ... 1 = edge of the cone (darkest, warmer)
 //   distance  0 = touching the grille (proximity bass) ... 1 = about 30 cm back (less bass, softer top)
-//   type      Dynamic (reference), Ribbon (dark, smooth, full low-mids), Condenser (full lows, flat mids, airy top)
+//   type      Dynamic (57-style, the reference), Ribbon (121-style: smooth top, full lows), Condenser (87-style: flat, full lows, airy top)
 #include "Filters.h"
 #include <cmath>
 #include <algorithm>
@@ -67,29 +67,35 @@ public:
         const double proxDb  = 2.5 * closer - 5.0 * further;          // 180 Hz shelf
         const double airDb   = -3.0 * further;                        // 7 kHz shelf
 
-        // Mic type, relative to the dynamic reference.
-        double typeHiF = 3000.0, typeHiDb = 0.0, typeLoF = 250.0, typeLoDb = 0.0, typeMidDb = 0.0;
-        if (s.type == MicType::Ribbon)    { typeHiF = 2500.0; typeHiDb = -3.5; typeLoF = 250.0; typeLoDb = 1.5; lpHz = std::min (lpHz, 9000.0); }
-        // Condenser vs dynamic: fuller, extended lows (no dynamic bass roll-off), no forward
-        // 1.8 kHz / 4.5 kHz "57" bumps, and an open, airy top above 5 kHz.
-        if (s.type == MicType::Condenser) { typeHiF = 5000.0; typeHiDb = 6.0;  typeLoF = 110.0; typeLoDb = 3.0; typeMidDb = -2.0; }
-        const double typePresDb = s.type == MicType::Condenser ? -3.0 : s.type == MicType::Ribbon ? -3.5 : 0.0; // no dynamic-style presence peak
+        // Mic type, relative to the dynamic reference. The cabinets are voiced as a close-miked
+        // 57-style dynamic (presence peak around 6 kHz, bass rolling off below ~200 Hz, steep top
+        // above 10 kHz); the other two are its difference to their published response shapes:
+        //   Condenser: an 87-style large-diaphragm cardioid, flat mids with a gentle, wide lift up
+        //              top: full lows, no 6 kHz peak, open air above 10 kHz.
+        //   Ribbon:    a 121-style figure-8 ribbon, flat from the lows to ~8 kHz then a smooth
+        //              roll-off: no presence peak, full lows, a stronger proximity effect up close.
+        // (Fitted to those shapes from 40 Hz to 15 kHz, within about 1 dB.)
+        double loF = 100.0, loDb = 0.0, pkF = 6000.0, pkQ = 1.0, pkDb = 0.0, pk2F = 4000.0, pk2Q = 1.0, pk2Db = 0.0, hiF = 14000.0, hiDb = 0.0;
+        if (s.type == MicType::Condenser) { loF = 90.0; loDb = 5.8; pkF = 6280.0; pkQ = 3.0; pkDb = -3.4; pk2F = 4000.0; pk2Q = 0.84; pk2Db = -2.5; hiDb = 10.0; }
+        if (s.type == MicType::Ribbon)    { loF = 63.0; loDb = 8.5; pkF = 7080.0; pkQ = 0.51; pkDb = -5.6; pk2F = 3580.0; pk2Q = 3.0; pk2Db = 0.7; hiDb = 8.2; }
+        const double prox = s.type == MicType::Ribbon ? 1.6 : 1.0;   // figure-8: more bass tip-up close in
 
-        bands[0].setup (T::LowShelf,  sampleRate, 180.0,  0.0, proxDb);
+        bands[0].setup (T::LowShelf,  sampleRate, 180.0,  0.0, proxDb * (proxDb > 0.0 ? prox : 1.0));
         bands[1].setup (T::Peaking,   sampleRate, 300.0,  0.8, bodyDb);
-        bands[2].setup (T::Peaking,   sampleRate, 4500.0, 1.2, presDb + typePresDb);
+        bands[2].setup (T::Peaking,   sampleRate, 4500.0, 1.2, presDb);
         bands[3].setup (T::HighShelf, sampleRate, 3500.0, 0.0, shelfDb);
         bands[4].setup (T::HighShelf, sampleRate, 7000.0, 0.0, airDb);
-        bands[5].setup (T::HighShelf, sampleRate, typeHiF, 0.0, typeHiDb);
-        bands[6].setup (T::Peaking,   sampleRate, typeLoF, s.type == MicType::Condenser ? 0.7 : 0.9, typeLoDb);
-        bands[8].setup (T::Peaking,   sampleRate, 1800.0, 1.0, typeMidDb);
+        bands[5].setup (T::HighShelf, sampleRate, hiF,    0.0, hiDb);
+        bands[6].setup (T::Peaking,   sampleRate, pkF,    pkQ, pkDb);
+        bands[8].setup (T::Peaking,   sampleRate, pk2F,   pk2Q, pk2Db);
+        bands[9].setup (T::LowShelf,  sampleRate, loF,    0.0, loDb);
         bands[7].setup (T::LowPass,   sampleRate, lpHz,   -3.0);      // Q in dB: -3 = Butterworth
         useLowPass = lpHz < 19000.0;
 
         // Level trim: moving the mic mostly changes the tone, not the volume. About 80 % of
         // the measured level change is made up (the cap is a bit louder, the edge and a
         // ribbon a bit quieter), so it still feels natural. Exactly 0 dB at the reference.
-        const double typeLevelDb = s.type == MicType::Ribbon ? -2.9 : s.type == MicType::Condenser ? -1.1 : 0.0;
+        const double typeLevelDb = s.type == MicType::Ribbon ? -1.3 : s.type == MicType::Condenser ? -0.9 : 0.0;
         const double levelDb = 2.3 * toCap - 2.7 * toEdge + typeLevelDb - 0.4 * further;
         trim = (float) std::pow (10.0, -0.8 * levelDb / 20.0);
     }
@@ -98,13 +104,14 @@ public:
     {
         for (int i = 0; i < 7; ++i) x = bands[(size_t) i].process (x);
         x = bands[8].process (x);
+        x = bands[9].process (x);
         return (useLowPass ? bands[7].process (x) : x) * trim;
     }
 
 private:
     double sampleRate = 48000;
     MicSettings settings;
-    Biquad bands[9];
+    Biquad bands[10];
     bool useLowPass = false;
     float trim = 1.0f;
 };

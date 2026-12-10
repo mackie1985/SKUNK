@@ -58,6 +58,7 @@ void Bass300Model::prepare (double sampleRate, int)
 
     for (auto* s : { &drive, &master, &bassDb, &trebDb, &midDb, &uloLowDb, &uloMidDb, &uhiDb }) s->prepare (fs, 0.02);
     sag.prepare (fs);
+    supply.prepare (fs, 1.0f, 80.0f);
     sag.set (-14.0f, 12.0f, 2.2f, 0.012f, 0.25f);  // big supply, a little give on low notes
 
     const auto specs = params();
@@ -73,6 +74,7 @@ void Bass300Model::reset()
     for (auto* g : { &gs1, &gs2 }) g->reset();
     for (auto* b : { &hpIn, &c1, &bassSh, &trebSh, &mid, &uloLow, &uloMid, &uhi, &c2, &lp2, &c3, &outHp, &outLp }) b->reset();
     sag.reset();
+    supply.reset();
     dirty = true;
     updateTargets();
     for (auto* s : { &drive, &master, &bassDb, &trebDb, &midDb, &uloLowDb, &uloMidDb, &uhiDb }) s->advance (1 << 30);
@@ -119,17 +121,19 @@ void Bass300Model::process (float* s, int numSamples) noexcept
         uhi.setGainDb (uhiDb.advance (n));
         for (int i = start; i < start + n; ++i)
         {
+            hNow = supply.headroom();
             float x = hpIn.process (s[i]);
             x = gs1.process (x * 1.7783f);                              // V1 12AX7, +5 dB (clean on a DI)
             x = c1.process (x);
             x = uhi.process (uloMid.process (uloLow.process (x)));
             x = mid.process (trebSh.process (bassSh.process (x)));
             x = x * drive.next();                                 // GAIN
-            x = gs2.process (x * 2.2387f);                               // V2 12AX7, +7 dB
+            x = hNow * gs2.process ((x * 2.2387f) / hNow);                               // V2 12AX7, +7 dB
             x = lp2.process (c2.process (x));
             x = std::tanh (x * 0.9f) / 0.9f;                      // 12AU7 driver
             x = c3.process (x) * 2.6f * master.next();
             x = sag.process (x);
+            supply.update (sag.gainReductionDb());
             x = pa.process (x * 1.1f);                            // 6 x 6550
             x = outLp.process (outHp.process (x));
             x = spk.process (x);                                  // the speaker, pushed

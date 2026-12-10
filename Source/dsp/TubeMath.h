@@ -1,14 +1,72 @@
 #pragma once
 // Static transfer curves shared by the amp models.
 #include <cmath>
+#include <algorithm>
 
 namespace amp {
 
 inline float clampR (float x, float r) { return x > r ? r : (x < -r ? -r : x); }
 
-// 12AX7 gain stage: grid conduction soft-limits at +1, cutoff side at -0.714.
+// 12AX7 gain stage, from the tube itself: Koren's 12AX7 equation on a 100k plate load, 300 V
+// supply and a bypassed 2.7k cathode resistor, solved once into a table. The stage stays almost
+// linear right up to grid conduction and then flattens hard on that side; the other side runs
+// into cutoff. Scaled to the same peak-to-peak headroom as the curve it replaced, with unity
+// small-signal gain. (The old curve, a tanh, started squashing quiet notes already.)
+inline bool realTriodeEnabled = true;   // before/after comparisons only (demo renderer)
+struct TriodeCurve
+{
+    static constexpr int N = 4096;
+    static constexpr float lo = -8.0f, hi = 8.0f;
+    float t[N + 1];
+    TriodeCurve()
+    {
+        const double mu = 100, ex = 1.4, kg1 = 1060, kp = 600, kvb = 300;   // Koren 12AX7
+        const double B = 300, Ra = 100e3, Rk = 2.7e3;
+        auto ip = [&] (double vg, double vp)
+        {
+            vp = std::max (vp, 1e-3);
+            const double a = kp * (1.0 / mu + vg / std::sqrt (kvb + vp * vp));
+            const double e1 = vp / kp * (a > 40 ? a : std::log1p (std::exp (a)));
+            return e1 > 0 ? std::pow (e1, ex) / kg1 * 2.0 : 0.0;
+        };
+        auto plate = [&] (double vgk, double b)
+        {
+            double l = 0, h = b;
+            for (int i = 0; i < 60; ++i) { const double m = 0.5 * (l + h); if (b - Ra * ip (vgk, m) - m > 0) l = m; else h = m; }
+            return 0.5 * (l + h);
+        };
+        double vk = 1.0;                      // DC operating point (cathode bias)
+        for (int i = 0; i < 100; ++i) { const double vp = plate (-vk, B - vk); vk = 0.5 * vk + 0.5 * (B - vk - vp) / Ra * Rk; }
+        const double vp0 = plate (-vk, B - vk);
+        auto out = [&] (double x)             // x: grid swing in units of the bias voltage
+        {
+            double vgk = x * vk - vk;
+            if (vgk > 0) vgk = 0.35 * std::tanh (vgk / 0.35);   // grid current clamps the grid
+            return vp0 - plate (vgk, B - vk);
+        };
+        const double d = 1e-4, g = (out (d) - out (-d)) / (2 * d);
+        const double top = out (20) / g, bottom = out (-20) / g;
+        const double s = (1.0 + 1.0 / 1.4) / (top - bottom);   // same peak-to-peak as the old curve
+        for (int i = 0; i <= N; ++i)
+        {
+            const double x = lo + (hi - lo) * i / N;
+            t[i] = (float) (s * out (x / s) / g);
+        }
+    }
+    inline float operator() (float x) const noexcept
+    {
+        x = clampR (x, 7.999f);
+        const float f = (x - lo) * (N / (hi - lo));
+        const int i = (int) f;
+        const float u = f - (float) i;
+        return t[i] + u * (t[i + 1] - t[i]);
+    }
+};
+inline const TriodeCurve& triodeCurve() { static const TriodeCurve c; return c; }
+
 inline float tube (float x)
 {
+    if (realTriodeEnabled) return triodeCurve() (x);
     x = clampR (x, 6.0f);
     return x >= 0.0f ? std::tanh (x) : (std::exp (1.4f * x) - 1.0f) / 1.4f;
 }
@@ -43,6 +101,28 @@ inline float powerStage (float x)
 // touch response of a real amp. Played softly it behaves exactly like the static curve.
 // The output is measured from the shifted operating point, so the shift itself makes no thump.
 inline bool biasShiftEnabled = true;   // for before/after comparisons only (demo renderer)
+inline bool preampSagEnabled = true;   // for before/after comparisons only (demo renderer)
+
+// The preamp's share of power-supply sag. When the power tubes draw hard the B+ drops; through
+// the supply's RC decoupling the preamp plates see a smaller, slower dip. A stage with less
+// supply voltage has less headroom: it clips earlier and lower, then recovers as the caps
+// recharge. Feed it the power section's sag (gain reduction in dB); headroom() scales a stage:
+// y = h * stage (x / h).
+class PreampSupply
+{
+public:
+    void prepare (double fs, float share, float tauMs)
+    {
+        k = share;
+        a = std::exp (-1.0f / (float) (tauMs * 0.001 * fs));
+        reset();
+    }
+    void reset() { db = 0.0f; }
+    inline void update (float sagDb) noexcept { db = a * db + (1.0f - a) * (k * sagDb); }
+    inline float headroom() const noexcept { return preampSagEnabled ? std::pow (10.0f, db * 0.05f) : 1.0f; }
+private:
+    float k = 0.0f, a = 0.0f, db = 0.0f;
+};
 
 template <float (*Curve) (float), int DepthPermille, int MaxShiftPercent>
 class BiasShiftStage

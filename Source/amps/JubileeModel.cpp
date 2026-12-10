@@ -45,6 +45,7 @@ void JubileeModel::prepare (double sampleRate, int)
         s->prepare (fs, 0.008);
 
     sag.prepare (fs);
+    supply.prepare (fs, 1.0f, 80.0f);
 
     for (int i = 0; i < NumParams; ++i) p[i] = params()[(size_t) i].defaultValue;
     dirty = true;
@@ -60,6 +61,7 @@ void JubileeModel::reset()
         b->reset();
     toneStack.reset();
     sag.reset();
+    supply.reset();
     updateTargets();
     for (auto* s : { &d1, &d2, &dWet, &dDry, &dDrv, &master, &pDrv, &pOut,
                      &brightDb, &midDb, &hp0Hz, &presDb, &tsT, &tsM, &tsL })
@@ -141,20 +143,22 @@ void JubileeModel::process (float* s, int numSamples) noexcept
         for (int i = start; i < start + n; ++i)
         {
             float x = hp0.process (s[i]);
+            const float h = supply.headroom();
             x = gs1.process (x * d1.next());
             x = c1.process (x);
             x = bright.process (x);
             x = midP.process (x);
-            x = gs2.process (x * d2.next());
+            x = h * gs2.process (x * d2.next() / h);
             x = c2.process (x);
             x = lp1.process (x);
 
-            const float wet = diode (x * dDrv.next());
+            const float wet = h * diode (x * dDrv.next() / h);
             x = wet * dWet.next() + x * dDry.next();
 
             x = c3.process (x);
             x = toneStack.process (x) * 3.0f * master.next();
             x = sag.process (x);
+            supply.update (sag.gainReductionDb());
             x = pa.process (x * pDrv.next());
             x = presence.process (x);
             x = resonance.process (x);

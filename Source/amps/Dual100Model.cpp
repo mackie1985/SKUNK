@@ -63,6 +63,7 @@ void Dual100Model::prepare (double sampleRate, int)
     for (auto* s : { &preGain, &s4Wet, &master, &brightDb, &presDb, &scoopDb, &resDb, &outTrim }) s->prepare (fs, 0.02);
     stack.prepare (fs, kStackDual);
     sag.prepare (fs);
+    supply.prepare (fs, 1.0f, 80.0f);
     sagMode = -1;
 
     const auto specs = params();
@@ -79,6 +80,7 @@ void Dual100Model::reset()
     for (auto* b : { &hpIn, &c1, &bright, &v2Shelf, &c2, &c3, &lp3, &c4, &lp4, &c5, &scoop, &presence, &resonance, &fizz }) b->reset();
     stack.reset();
     sag.reset();
+    supply.reset();
     dirty = true;
     updateTargets();
     for (auto* s : { &preGain, &s4Wet, &master, &brightDb, &presDb, &scoopDb, &resDb, &outTrim }) s->advance (1 << 30);
@@ -140,18 +142,19 @@ void Dual100Model::process (float* s, int numSamples) noexcept
         stack.update (n);
         for (int i = start; i < start + n; ++i)
         {
+            hNow = supply.headroom();
             float x = hpIn.process (s[i]);
             x = gs1.process (x * 2.8184f);                               // V1a, +9 dB
             x = c1.process (x);
             x = bright.process (x) * preGain.next();              // GAIN pot
-            x = gs2.process (v2Shelf.process (x) * 2.5119f);             // V1b, +8 dB
+            x = hNow * gs2.process ((v2Shelf.process (x) * 2.5119f) / hNow);             // V1b, +8 dB
             x = c2.process (x);
 
-            float y = cs1.process (x * 3.9811f);                     // V2a cold clipper, +12 dB
+            float y = hNow * cs1.process ((x * 3.9811f) / hNow);                     // V2a cold clipper, +12 dB
             x = lp3.process (c3.process (y));
 
             const float w4 = s4Wet.next();                        // V2b (modern)
-            float z = gs3.process (x * 3.1623f);                         // +10 dB
+            float z = hNow * gs3.process ((x * 3.1623f) / hNow);                         // +10 dB
             z = lp4.process (c4.process (z));
             x = z * w4 + x * (1.0f - w4);
 
@@ -159,6 +162,7 @@ void Dual100Model::process (float* s, int numSamples) noexcept
             x = stack.process (x) * 3.2f * master.next();
             x = scoop.process (c5.process (x));
             x = sag.process (x);
+            supply.update (sag.gainReductionDb());
             x = pa.process (x * 1.25f);                           // 4 x 6L6
             x = presence.process (x);
             x = resonance.process (x);

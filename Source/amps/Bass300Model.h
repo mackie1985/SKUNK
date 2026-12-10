@@ -45,6 +45,8 @@ private:
     SpeakerDrive spk;   // the speaker, pushed
     Biquad hpIn, c1, bassSh, trebSh, mid, uloLow, uloMid, uhi, c2, lp2, c3, outHp, outLp;
     Compressor sag;
+    PreampSupply supply;   // the preamp's share of the sag
+    float hNow = 1.0f;
     Smoother drive, master, bassDb, trebDb, midDb, uloLowDb, uloMidDb, uhiDb;
 };
 

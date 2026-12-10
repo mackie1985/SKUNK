@@ -50,6 +50,7 @@ void SuperBass80Model::prepare (double sampleRate, int)
     resonance.setup (T::Peaking,   fs, 90,   1.0, 2.5);
     for (auto* s : { &inGain, &vol, &slopeGain, &bassDb, &midDb, &trebDb, &slopeDb }) s->prepare (fs, 0.02);
     sag.prepare (fs);
+    supply.prepare (fs, 1.0f, 80.0f);
     sag.set (-15.0f, 14.0f, 2.4f, 0.012f, 0.25f);   // no master: the power section works hard
 
     const auto specs = params();
@@ -65,6 +66,7 @@ void SuperBass80Model::reset()
     for (auto* g : { &gs1, &gs2 }) g->reset();
     for (auto* b : { &hpIn, &v1Shelf, &c1, &c2, &miller, &bass, &mid, &treble, &slopeSh, &c3, &resonance }) b->reset();
     sag.reset();
+    supply.reset();
     dirty = true;
     updateTargets();
     for (auto* s : { &inGain, &vol, &slopeGain, &bassDb, &midDb, &trebDb, &slopeDb }) s->advance (1 << 30);
@@ -107,16 +109,18 @@ void SuperBass80Model::process (float* s, int numSamples) noexcept
         slopeSh.setGainDb (slopeDb.advance (n));
         for (int i = start; i < start + n; ++i)
         {
+            hNow = supply.headroom();
             float x = hpIn.process (s[i]) * inGain.next();
             x = gs1.process (v1Shelf.process (x) * 2.5119f);           // V1, +8 dB
             x = c1.process (x) * vol.next();                          // VOLUME
-            x = gs2.process (x * 4.4668f);                            // V2a, +13 dB
+            x = hNow * gs2.process ((x * 4.4668f) / hNow);                            // V2a, +13 dB
             x = miller.process (c2.process (x));
             x = std::tanh (x * 1.1f) / 1.1f;                          // cathode follower
             x = slopeSh.process (x) * slopeGain.next();               // SLOPE
             x = treble.process (mid.process (bass.process (x))) * 2.6f;
             x = c3.process (x);
             x = sag.process (x);
+            supply.update (sag.gainReductionDb());
             x = pa.process (x * 1.7f);                                // no master: driven by VOLUME
             x = resonance.process (x);
             x = spk.process (x);

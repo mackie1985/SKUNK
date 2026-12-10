@@ -28,6 +28,8 @@ int main (int argc, char** argv)
         amp::pushPullEnabled = false; amp::speakerDriveEnabled = false;
     }
     if (std::getenv ("SKUNK_NO_PUSH_PULL") != nullptr) amp::pushPullEnabled = false;
+    if (std::getenv ("SKUNK_NO_PREAMP_SAG") != nullptr) amp::preampSagEnabled = false;
+    if (std::getenv ("SKUNK_OLD_TRIODE") != nullptr) amp::realTriodeEnabled = false;   // the old tanh curve
     if (std::getenv ("SKUNK_NO_SPEAKER_DRIVE") != nullptr) amp::speakerDriveEnabled = false;
 
     SkunkProcessor::getDataFolder().getChildFile ("LastPreset.txt").deleteFile();

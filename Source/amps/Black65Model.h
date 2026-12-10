@@ -48,6 +48,8 @@ private:
     SpringReverb spring;
     Tremolo trem;
     Compressor sag;
+    PreampSupply supply;   // the preamp's share of the sag
+    float hNow = 1.0f;
     Smoother vol, revMix;
 };
 

@@ -54,6 +54,7 @@ void Lead2203Model::prepare (double sampleRate, int)
     for (auto* s : { &inGain, &preGain, &master, &brightDb, &presDb }) s->prepare (fs, 0.02);
     stack.prepare (fs, kStack2203);
     sag.prepare (fs);
+    supply.prepare (fs, 1.0f, 80.0f);
     sag.set (-14.0f, 14.0f, 2.5f, 0.012f, 0.22f);
 
     const auto specs = params();
@@ -71,6 +72,7 @@ void Lead2203Model::reset()
         b->reset();
     stack.reset();
     sag.reset();
+    supply.reset();
     dirty = true;
     updateTargets();
     for (auto* s : { &inGain, &preGain, &master, &brightDb, &presDb }) s->advance (1 << 30);
@@ -112,19 +114,21 @@ void Lead2203Model::process (float* s, int numSamples) noexcept
 
         for (int i = start; i < start + n; ++i)
         {
+            hNow = supply.headroom();
             float x = hpIn.process (s[i]) * inGain.next();
             x = gs1.process (v1Shelf.process (x) * 2.8184f);      // V1a
             x = c1.process (x);
             x = bright.process (x) * preGain.next();               // PRE-AMP pot
-            x = gs2.process (v2Shelf.process (x) * 1.9953f);      // V1b
+            x = hNow * gs2.process ((v2Shelf.process (x) * 1.9953f) / hNow);      // V1b
             x = c2.process (x);
-            x = cs1.process (x * 3.1623f);                   // V2a cold clipper
+            x = hNow * cs1.process ((x * 3.1623f) / hNow);                   // V2a cold clipper
             x = c3hp.process (x);
             x = miller.process (x);
             x = std::tanh (x * 1.1f) / 1.1f;                       // cathode follower
             x = stack.process (x) * 3.0f * master.next();
             x = c4.process (x);
             x = sag.process (x);
+            supply.update (sag.gainReductionDb());
             x = pa.process (x * 1.3f);
             x = presence.process (x);
             x = resonance.process (x);

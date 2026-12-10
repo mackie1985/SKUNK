@@ -45,6 +45,8 @@ private:
     Biquad hpIn, c1, tbC, nDark, c2, cut, c3, body;
     ToneStack stack;
     Compressor sag;
+    PreampSupply supply;   // the preamp's share of the sag
+    float hNow = 1.0f;
     Smoother vol, tbMix, nMix, cutHz;
 };
 

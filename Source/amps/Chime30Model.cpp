@@ -56,6 +56,7 @@ void Chime30Model::prepare (double sampleRate, int)
     for (auto* s : { &vol, &tbMix, &nMix, &cutHz }) s->prepare (fs, 0.02);
     stack.prepare (fs, kStackTopBoost);
     sag.prepare (fs);
+    supply.prepare (fs, 1.0f, 80.0f);
     sag.set (-17.0f, 14.0f, 2.5f, 0.012f, 0.25f); // GZ34 rectifier
 
     const auto specs = params();
@@ -71,6 +72,7 @@ void Chime30Model::reset()
     for (auto* b : { &hpIn, &c1, &tbC, &nDark, &c2, &cut, &c3, &body }) b->reset();
     stack.reset();
     sag.reset();
+    supply.reset();
     dirty = true;
     updateTargets();
     for (auto* s : { &vol, &tbMix, &nMix, &cutHz }) s->advance (1 << 30);
@@ -108,12 +110,13 @@ void Chime30Model::process (float* s, int numSamples) noexcept
         stack.update (n);
         for (int i = start; i < start + n; ++i)
         {
+            hNow = supply.headroom();
             float x = hpIn.process (s[i]);
             x = gs1.process (x * 1.4f);                               // V1
             x = c1.process (x);
 
             // Top Boost: extra ECC83 stage + cathode follower + treble/bass stack
-            float t = gs2.process (x * 1.8f);
+            float t = hNow * gs2.process ((x * 1.8f) / hNow);
             t = tbC.process (t);
             t = std::tanh (t * 1.1f) / 1.1f;
             t = stack.process (t) * 3.4f;
@@ -121,11 +124,12 @@ void Chime30Model::process (float* s, int numSamples) noexcept
             const float nr = nDark.process (x) * 1.15f;
 
             x = (t * tbMix.next() + nr * nMix.next()) * vol.next();
-            x = gs3.process (x * 3.5f);                               // second stage / PI drive
+            x = hNow * gs3.process ((x * 3.5f) / hNow);                               // second stage / PI drive
             x = c2.process (x);
             x = cut.process (x);                               // CUT
             x = c3.process (x);
             x = sag.process (x);
+            supply.update (sag.gainReductionDb());
             x = pa.process (x * 1.8f);                               // 4 x EL84, class A, no NFB
             x = body.process (x);
             x = spk.process (x);                                  // the speaker, pushed

@@ -70,6 +70,7 @@ void Block120Model::prepare (double sampleRate, int)
     for (auto* s : { &rPre, &lPre, &rPost, &lPost, &crunchWet, &chMix, &brightDb, &presDb, &resDb }) s->prepare (fs, 0.02);
     stack.prepare (fs, kStack5150);
     sag.prepare (fs);
+    supply.prepare (fs, 1.0f, 80.0f);
     sag.set (-13.0f, 14.0f, 2.5f, 0.010f, 0.20f);   // solid-state rectifier: stiff
 
     const auto specs = params();
@@ -87,6 +88,7 @@ void Block120Model::reset()
         b->reset();
     stack.reset();
     sag.reset();
+    supply.reset();
     dirty = true;
     updateTargets();
     for (auto* s : { &rPre, &lPre, &rPost, &lPost, &crunchWet, &chMix, &brightDb, &presDb, &resDb }) s->advance (1 << 30);
@@ -122,10 +124,10 @@ inline float Block120Model::rhythmPath (float x) noexcept
 {
     x = rg1.process (x * 2.8184f);                       // V1a, +9 dB
     x = rBright.process (rC1.process (x)) * rPre.next(); // PRE GAIN (+ BRIGHT)
-    x = rg2.process (x * 2.5119f);                       // V1b, +8 dB
+    x = hNow * rg2.process ((x * 2.5119f) / hNow);                       // V1b, +8 dB
     x = rC2.process (x);
     const float w = crunchWet.next();                     // CRUNCH: one more, cold-clipped, stage
-    const float y = rLp.process (rc1.process (x * 3.1623f));
+    const float y = rLp.process (hNow * rc1.process ((x * 3.1623f) / hNow));
     x = y * w + x * (1.0f - w);
     return x * 1.6f * rPost.next();
 }
@@ -134,13 +136,13 @@ inline float Block120Model::leadPath (float x) noexcept
 {
     x = lg1.process (x * 2.8184f);                       // V1a, +9 dB
     x = lC1.process (x) * lPre.next();                   // PRE GAIN
-    x = lg2.process (lShelf.process (x) * 2.8184f);      // +9 dB
+    x = hNow * lg2.process ((lShelf.process (x) * 2.8184f) / hNow);      // +9 dB
     x = lLp2.process (lC2.process (x));
-    x = lc1.process (x * 3.5481f);                       // cold clipper, +11 dB
+    x = hNow * lc1.process ((x * 3.5481f) / hNow);                       // cold clipper, +11 dB
     x = lLp3.process (lC3.process (x));
-    x = lg3.process (x * 2.5119f);                       // +8 dB
+    x = hNow * lg3.process ((x * 2.5119f) / hNow);                       // +8 dB
     x = lLp4.process (lC4.process (x));
-    x = lc2.process (x * 2.2387f);                       // second cold clipper, +7 dB
+    x = hNow * lc2.process ((x * 2.2387f) / hNow);                       // second cold clipper, +7 dB
     return x * 1.4f * lPost.next();   // level-matched to the rhythm channel (measured)
 }
 
@@ -158,6 +160,7 @@ void Block120Model::process (float* s, int numSamples) noexcept
         stack.update (n);
         for (int i = start; i < start + n; ++i)
         {
+            hNow = supply.headroom();
             const float in = hpIn.process (s[i]);
             const float m = chMix.next();
             // only the active channel runs, both during the 20 ms channel switch
@@ -166,6 +169,7 @@ void Block120Model::process (float* s, int numSamples) noexcept
             x = stack.process (x) * 3.0f;
             x = c5.process (x);
             x = sag.process (x);
+            supply.update (sag.gainReductionDb());
             x = pa.process (x * 1.3f);                       // four 6L6s
             x = presence.process (x);
             x = resonance.process (x);

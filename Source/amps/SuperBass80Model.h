@@ -45,6 +45,8 @@ private:
     SpeakerDrive spk;
     Biquad hpIn, v1Shelf, c1, c2, miller, bass, mid, treble, slopeSh, c3, resonance;
     Compressor sag;
+    PreampSupply supply;   // the preamp's share of the sag
+    float hNow = 1.0f;
     Smoother inGain, vol, slopeGain, bassDb, midDb, trebDb, slopeDb;
 };
 
