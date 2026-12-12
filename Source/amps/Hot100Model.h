@@ -21,6 +21,7 @@ public:
     std::string id() const override          { return "hot100"; }
     std::string name() const override        { return "Hot 100"; }
     std::string description() const override { return "Hot-rodded American 100W: cascaded high gain, clean/crunch/overdrive, 6L6"; }
+    int year() const override { return 1987; }
     std::vector<ParamSpec> params() const override;
     PanelTheme theme() const override;
 
@@ -37,7 +38,7 @@ private:
     float p[NumParams] {};
     bool dirty = true;
 
-    HotGridStage gs1, gs2, gs3;   // preamp tubes with grid conduction (bloom / touch)
+    HotGridStageOn<300, 100, 1500> gs1, gs2, gs3;   // preamp tubes with grid conduction (bloom / touch)
     ColdStage cs1;
     PushPullStage pa;   // output tubes + transformer
     SpeakerDrive spk;   // the speaker, pushed

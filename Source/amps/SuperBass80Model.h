@@ -26,6 +26,7 @@ public:
     PanelTheme theme() const override;
 
     int preferredCabinet() const override { return Cab::Bass4x12; }
+    int year() const override { return 1981; }
     float outputDamping() const override { return 4.0f; }   // EL34s with negative feedback
     void prepare (double fs, int maxBlockSize) override;
     void reset() override;
@@ -40,7 +41,8 @@ private:
     bool dirty = true;
     float lastFreq = -1.0f;
 
-    GridStage gs1, gs2;
+    GridStageOn<300, 100, 2700> gs1;   // JCM800-era: 2.7k on V1a
+    GridStageOn<300, 100, 820> gs2;   // and a hot 820R stage after it
     PushPullStage pa;
     SpeakerDrive spk;
     Biquad hpIn, v1Shelf, c1, c2, miller, bass, mid, treble, slopeSh, c3, resonance;

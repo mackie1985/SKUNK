@@ -37,7 +37,7 @@ PanelTheme Bass300Model::theme() const
 
 void Bass300Model::prepare (double sampleRate, int)
 {
-    pa.prepare (sampleRate); pa.configure ({ -0.6f, 0.01f, 0.4f });
+    pa.prepare (sampleRate); pa.configure ({ -0.6f, 0.01f, 0.4f, PowerTube::Six550 });
     spk.prepare (sampleRate);
     for (auto* g : { &gs1, &gs2 }) g->prepare (sampleRate);
     fs = sampleRate;

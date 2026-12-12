@@ -44,7 +44,7 @@ PanelTheme Block120Model::theme() const
 
 void Block120Model::prepare (double sampleRate, int)
 {
-    pa.prepare (sampleRate); pa.configure ({ -0.6f, 0.02f, 0.6f });
+    pa.prepare (sampleRate); pa.configure ({ -0.6f, 0.02f, 0.6f, PowerTube::SixL6 });
     spk.prepare (sampleRate);
     for (auto* g : { &rg1, &rg2, &lg1, &lg2, &lg3 }) g->prepare (sampleRate);
     for (auto* g : { &rc1, &lc1, &lc2 }) g->prepare (sampleRate);

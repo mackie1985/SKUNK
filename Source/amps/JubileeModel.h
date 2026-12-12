@@ -18,6 +18,7 @@ public:
     std::string id() const override          { return "jubilee"; }
     std::string name() const override        { return "Silver 25/55"; }
     std::string description() const override { return "Late-80s British 100W: diode-clipped preamp, EL34 power amp"; }
+    int year() const override { return 1987; }
     std::vector<ParamSpec> params() const override;
     PanelTheme theme() const override { PanelTheme t; t.numberedScale = 1; return t; }   // default silver face, printed 0-10 scale
 
@@ -38,7 +39,8 @@ private:
     float p[NumParams] {};
     bool dirty = true;
 
-    HotGridStage gs1, gs2;   // preamp tubes with grid conduction (bloom / touch)
+    HotGridStageOn<300, 100, 2700> gs1;   // 2555: 2.7k first stage
+    HotGridStageOn<300, 100, 1500> gs2;   // preamp tubes with grid conduction (bloom / touch)
     PushPullStage pa;   // output tubes + transformer
     SpeakerDrive spk;   // the speaker, pushed
     Biquad hp0, c1, bright, midP, c2, lp1, c3, presence, resonance;

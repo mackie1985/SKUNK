@@ -89,7 +89,8 @@ public:
         std::vector<amp::ParamSpec> specs;
         amp::PanelTheme theme;
         int preferredCabinet = 0;
-        int family = 0;   // amp::AmpFamily: the amp menu groups guitar amps, bass amps and captures
+        int family = 0;
+        int year = 0;     // menu order within the family   // amp::AmpFamily: the amp menu groups guitar amps, bass amps and captures
     };
     const std::vector<AmpInfo>& getAmpInfo() const { return ampInfo; }
     static juce::String paramId (const juce::String& ampId, const std::string& p) { return ampId + "." + juce::String (p); }
@@ -192,7 +193,7 @@ private:
 
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
     void applyStateXml (const juce::XmlElement&, bool keepBypass);
-    static constexpr int kStateLayout = 8; // bump (with a migration) if menu orders change
+    static constexpr int kStateLayout = 9; // bump (with a migration) if menu orders change
     void rememberLastPreset (const juce::String& name);
     static juce::File lastPresetFile() { return getDataFolder().getChildFile ("LastPreset.txt"); }
     juce::uint32 createdAt = 0;

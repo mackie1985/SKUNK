@@ -133,7 +133,7 @@ SkunkProcessor::SkunkProcessor()
     {
         Slot s; s.model = f();
         s.fullRig = s.model->id() == "nam";
-        AmpInfo info { s.model->id(), s.model->name(), s.model->description(), s.model->params(), s.model->theme(), s.model->preferredCabinet(), (int) s.model->family() };
+        AmpInfo info { s.model->id(), s.model->name(), s.model->description(), s.model->params(), s.model->theme(), s.model->preferredCabinet(), (int) s.model->family(), s.model->year() };
         for (auto& spec : info.specs)
             s.values.push_back (apvts.getRawParameterValue (paramId (info.id, spec.id)));
         slots.push_back (std::move (s));
@@ -303,7 +303,7 @@ static void migrateFromLayout3 (XmlElement& xml)
                       [] (int v) { return v >= 4 ? v + 1 : v; });
 }
 
-// Layout 4 -> 5: "4x12 Closed Back (Vintage)" inserted at cab 4.
+// Layout 4 -> 5: the 25 W "green" 4x12 (then "Vintage", now "Old Green") inserted at cab 4.
 static void migrateFromLayout4 (XmlElement& xml)
 {
     remapParams (xml, [] (int v) { return v; },
@@ -333,6 +333,14 @@ static void migrateFromLayout7 (XmlElement& xml)
                       [] (int v) { return v >= 3 ? v + 1 : v; });
 }
 
+// Layout 8 -> 9: four guitar amps added before NAM Capture (amp 14 -> 18); their cabinets
+// inserted: two 1x12s after the 1x12 open back, two 4x12s after the vintage 4x12.
+static void migrateFromLayout8 (XmlElement& xml)
+{
+    remapParams (xml, [] (int v) { return v >= 14 ? v + 4 : v; },
+                      [] (int v) { return v == 0 ? 0 : v <= 5 ? v + 2 : v + 4; });
+}
+
 void SkunkProcessor::applyStateXml (const XmlElement& xmlIn, bool keepBypass)
 {
     ++stateLoads;
@@ -346,6 +354,7 @@ void SkunkProcessor::applyStateXml (const XmlElement& xmlIn, bool keepBypass)
     if (layout < 6) migrateFromLayout5 (xml);
     if (layout < 7) migrateFromLayout6 (xml);
     if (layout < 8) migrateFromLayout7 (xml);
+    if (layout < 9) migrateFromLayout8 (xml);
 
     // Parameters added after the state was saved (e.g. mic placement) get their
     // defaults, not whatever value is currently set.
@@ -1016,14 +1025,15 @@ void SkunkProcessor::processChunk (float* L, float* R, int len, bool dual)
     // Mic placement (built-in speaker cabinets only). Skipped entirely at the
     // defaults, so the cabinet sound is exactly as before.
     {
-        const amp::MicSettings a { (int) pMicA[0]->load(), pMicA[1]->load(), pMicA[2]->load() };
-        const amp::MicSettings bset { (int) pMicB[0]->load(), pMicB[1]->load(), pMicB[2]->load() };
+        const int cone = amp::coneInchesForCab (cabType);
+        const amp::MicSettings a { (int) pMicA[0]->load(), pMicA[1]->load(), pMicA[2]->load(), cone };
+        const amp::MicSettings bset { (int) pMicB[0]->load(), pMicB[1]->load(), pMicB[2]->load(), cone };
         const float blendTarget = pMicBlend->load() * 0.01f;
         const bool speakerCab = cabType != amp::Cab::CustomIR && cabType != amp::Cab::LineOut;
         if (speakerCab && ! (a.isReference() && blendTarget <= 0.0f && micBlendNow <= 0.0f))
         {
-            micAL.configure (a); micAR.configure (a);
-            micBL.configure (bset); micBR.configure (bset);
+            micAL.configure (a);    micAR.configure (a, false, &micAL);      // right copies the left's design
+            micBL.configure (bset); micBR.configure (bset, false, &micBL);
             const float b0 = micBlendNow, step = (blendTarget - b0) / (float) len;
             for (int i = 0; i < len; ++i)
             {

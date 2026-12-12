@@ -27,10 +27,12 @@ struct ParamSpec
     bool centreDetent = false;         // flat / unity at 12 o'clock: marked with small arrows
     bool inlineSwitch = false;         // toggle drawn as a small rocker in the knob row (consecutive ones stack)
     bool rotary = false;               // selector drawn as a stepped rotary knob instead of buttons
+    bool fader = false;                // knob drawn as a vertical slider (graphic EQ bands)
 
     ParamSpec centred() const { ParamSpec c = *this; c.centreDetent = true; return c; }
     ParamSpec inKnobRow() const { ParamSpec c = *this; c.inlineSwitch = true; return c; }
     ParamSpec asRotary() const { ParamSpec c = *this; c.rotary = true; return c; }
+    ParamSpec asFader() const { ParamSpec c = *this; c.fader = true; return c; }
 
     bool isChoice() const { return ! choices.empty(); }
 
@@ -64,7 +66,8 @@ enum class KnobStyle
     SmoothBlack,  // smooth glossy black knob with a white index line (1176 style; FET 76 pedal)
     PointerBlack, // black teardrop pointer knob with a white line, fine dash scale (rack preamp style)
     ClearAcrylic, // clear acrylic knob with a white line (EP Booster style)
-    NumberedGrey  // light grey knob with a black pointer, printed 0-10 numbers around it (Californian high-gain heads)
+    NumberedGrey, // light grey knob with a black pointer, printed 0-10 numbers around it (Californian high-gain heads)
+    LedKey        // MIDI rack preamp: a red LED readout over a square key (drag it to set the value)
 };
 
 // A printed section on the control panel spanning knob-row cells first..last
@@ -123,6 +126,9 @@ public:
     // Cabinet (index into cabinetNames()) selected when the user picks this amp.
     virtual int preferredCabinet() const { return Cab::Closed4x12; }
     virtual AmpFamily family() const { return AmpFamily::Guitar; }   // heading in the amp menu
+    // Year of the amp it is modelled on: the amp menu lists each family by era (which also runs
+    // from clean to high gain) while the list index, saved in presets, never changes.
+    virtual int year() const { return 0; }
     // How stiffly the power amp holds its output against the speaker's impedance swings:
     // nominal load / output impedance. Low = little or no negative feedback (the speaker's
     // resonance and treble rise come through), high = solid state. 0 = no power amp (DI,

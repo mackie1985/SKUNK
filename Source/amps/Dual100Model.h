@@ -25,6 +25,7 @@ public:
     std::vector<ParamSpec> params() const override;
     PanelTheme theme() const override;
     int preferredCabinet() const override { return Cab::Closed4x12; }
+    int year() const override { return 1991; }
 
     float outputDamping() const override { return 3.0f; }   // 6L6s, modest feedback
     void prepare (double fs, int maxBlockSize) override;
@@ -40,7 +41,7 @@ private:
     bool dirty = true;
     int sagMode = -1;
 
-    HotGridStage gs1, gs2, gs3;   // preamp tubes with grid conduction (bloom / touch)
+    HotGridStageOn<400, 100, 1500> gs1, gs2, gs3;   // Rectifier: high-voltage preamp supply   // preamp tubes with grid conduction (bloom / touch)
     ColdStage cs1;
     PushPullStage pa;   // output tubes + transformer
     SpeakerDrive spk;   // the speaker, pushed

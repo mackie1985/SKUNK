@@ -33,7 +33,7 @@ PanelTheme SuperBass70Model::theme() const
 
 void SuperBass70Model::prepare (double sampleRate, int)
 {
-    pa.prepare (sampleRate); pa.configure ({ -0.5f, 0.02f, 0.8f });
+    pa.prepare (sampleRate); pa.configure ({ -0.5f, 0.02f, 0.8f, PowerTube::EL34 });
     spk.prepare (sampleRate);
     for (auto* g : { &gs1, &gs2, &gs3 }) g->prepare (sampleRate);
     fs = sampleRate;

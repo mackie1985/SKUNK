@@ -13,6 +13,10 @@
 #include "Bass300Model.h"
 #include "Bass800Model.h"
 #include "RackDiModel.h"
+#include "Tweed57Model.h"
+#include "CaliCPlusModel.h"
+#include "RackMPModel.h"
+#include "Citrus50Model.h"
 #if SKUNK_WITH_NAM
  #include "NamModel.h"
 #endif
@@ -22,7 +26,7 @@ namespace amp {
 
 const std::vector<AmpFactory>& ampFactories()
 {
-    // Menu order: guitar amps by era (which also runs from clean to high gain), then bass.
+    // List order = the saved "amp" value. The menu shows guitar amps by era, then bass (year()).
     static const std::vector<AmpFactory> list {
         [] () -> std::unique_ptr<AmpModel> { return std::make_unique<Black65Model>(); },  // 1965
         [] () -> std::unique_ptr<AmpModel> { return std::make_unique<Chime30Model>(); },  // 1960s
@@ -38,6 +42,11 @@ const std::vector<AmpFactory>& ampFactories()
         [] () -> std::unique_ptr<AmpModel> { return std::make_unique<Bass300Model>(); },  // bass (1969)
         [] () -> std::unique_ptr<AmpModel> { return std::make_unique<Bass800Model>(); },  // bass, solid state (1980)
         [] () -> std::unique_ptr<AmpModel> { return std::make_unique<RackDiModel>(); },   // bass preamp / DI (2001)
+        // added in 2.0 (layout 9); the menu sorts each family by year()
+        [] () -> std::unique_ptr<AmpModel> { return std::make_unique<Tweed57Model>(); },  // 1957
+        [] () -> std::unique_ptr<AmpModel> { return std::make_unique<CaliCPlusModel>(); },// 1984
+        [] () -> std::unique_ptr<AmpModel> { return std::make_unique<RackMPModel>(); },   // 1987 (rack preamp)
+        [] () -> std::unique_ptr<AmpModel> { return std::make_unique<Citrus50Model>(); }, // 2003
        #if SKUNK_WITH_NAM
         [] () -> std::unique_ptr<AmpModel> { return std::make_unique<NamModel>(); },      // Neural Amp Modeler captures
        #endif

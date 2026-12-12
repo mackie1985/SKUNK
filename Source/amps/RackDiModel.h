@@ -21,6 +21,7 @@ public:
     std::vector<ParamSpec> params() const override;
     PanelTheme theme() const override;
     int preferredCabinet() const override { return Cab::LineOut; }
+    int year() const override { return 2001; }
     AmpFamily family() const override { return AmpFamily::Bass; }
 
     void prepare (double fs, int maxBlockSize) override;

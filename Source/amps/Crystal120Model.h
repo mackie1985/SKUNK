@@ -82,6 +82,7 @@ public:
     PanelTheme theme() const override;
     float outputDamping() const override { return 40.0f; }   // solid-state power amp
     int preferredCabinet() const override { return Cab::Open2x12Clean; }
+    int year() const override { return 1975; }
     bool isStereo() const override { return true; }
 
     void prepare (double fs, int maxBlockSize) override;

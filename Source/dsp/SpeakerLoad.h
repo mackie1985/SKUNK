@@ -28,6 +28,10 @@ inline SpeakerImpedance speakerImpedanceFor (int cab)
     {
         case Cab::Open1x12:      return {  85.0f, 5.0f, 4.0f, 2.8f };   // ceramic 12" in an open combo
         case Cab::Open2x12:      return {  80.0f, 4.5f, 4.0f, 3.0f };   // alnico 12"s
+        case Cab::Open1x12Tweed: return {  90.0f, 5.5f, 4.5f, 3.0f };   // light alnico 12" in a small open box
+        case Cab::Combo1x12:     return {  80.0f, 4.0f, 3.5f, 2.2f };   // heavy hi-fi 12", well damped
+        case Cab::Closed4x12T75: return {  90.0f, 4.5f, 3.0f, 2.6f };
+        case Cab::Closed4x12Birch: return { 95.0f, 4.5f, 3.0f, 2.5f };
         case Cab::Open2x12Clean: return {  75.0f, 4.0f, 3.5f, 2.5f };
         case Cab::Bass8x10:      return {  60.0f, 3.5f, 2.5f, 2.0f };   // eight 10"s in a sealed box
         case Cab::Bass4x12:      return {  75.0f, 4.0f, 3.0f, 2.3f };   // sealed 4x12 bass cab

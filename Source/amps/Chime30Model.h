@@ -25,6 +25,7 @@ public:
     std::vector<ParamSpec> params() const override;
     PanelTheme theme() const override;
     int preferredCabinet() const override { return Cab::Open2x12; } // 2x12 alnico
+    int year() const override { return 1966; }
 
     float outputDamping() const override { return 1.2f; }   // EL84 class A, no negative feedback
     void prepare (double fs, int maxBlockSize) override;
@@ -39,7 +40,7 @@ private:
     float p[NumParams] {};
     bool dirty = true;
 
-    GridStage gs1, gs2, gs3;   // preamp tubes with grid conduction (bloom / touch)
+    GridStageOn<275, 220, 1500> gs1, gs2, gs3;   // AC30 TB: 220k plates, 1.5k cathodes   // preamp tubes with grid conduction (bloom / touch)
     PushPullStage pa;   // output tubes + transformer
     SpeakerDrive spk;   // the speaker, pushed
     Biquad hpIn, c1, tbC, nDark, c2, cut, c3, body;

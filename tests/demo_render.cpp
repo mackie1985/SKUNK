@@ -30,6 +30,10 @@ int main (int argc, char** argv)
     if (std::getenv ("SKUNK_NO_PUSH_PULL") != nullptr) amp::pushPullEnabled = false;
     if (std::getenv ("SKUNK_NO_PREAMP_SAG") != nullptr) amp::preampSagEnabled = false;
     if (std::getenv ("SKUNK_OLD_TRIODE") != nullptr) amp::realTriodeEnabled = false;   // the old tanh curve
+    if (std::getenv ("SKUNK_GENERIC_TRIODE") != nullptr) amp::perStageTriodeEnabled = false;   // the 1.9 one-for-all curve
+    if (std::getenv ("SKUNK_GENERIC_POWER") != nullptr) amp::powerTubeModelEnabled = false;   // the 1.9 power tube curve
+    if (std::getenv ("SKUNK_OLD_CAB_DETAIL") != nullptr) amp::physicalCabEnabled = false;   // the 1.9 box reflection / neighbours
+    if (std::getenv ("SKUNK_OLD_MIC") != nullptr) amp::physicalMicEnabled = false;   // the 1.9 EQ mic placement
     if (std::getenv ("SKUNK_NO_SPEAKER_DRIVE") != nullptr) amp::speakerDriveEnabled = false;
 
     SkunkProcessor::getDataFolder().getChildFile ("LastPreset.txt").deleteFile();

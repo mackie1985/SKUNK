@@ -23,6 +23,7 @@ public:
     std::string id() const override          { return "block120"; }
     std::string name() const override        { return "Block 120"; }
     std::string description() const override { return "Early-90s American 120W high gain: tight, aggressive, rhythm and lead channels, 6L6"; }
+    int year() const override { return 1992; }
     std::vector<ParamSpec> params() const override;
     PanelTheme theme() const override;
 
@@ -41,7 +42,7 @@ private:
     float p[NumParams] {};
     bool dirty = true;
 
-    HotGridStage rg1, rg2, lg1, lg2, lg3;
+    HotGridStageOn<325, 100, 1500> rg1, rg2, lg1, lg2, lg3;
     ColdStage rc1, lc1, lc2;
     PushPullStage pa;
     SpeakerDrive spk;

@@ -37,7 +37,7 @@ PanelTheme Hot100Model::theme() const
 
 void Hot100Model::prepare (double sampleRate, int)
 {
-    pa.prepare (sampleRate); pa.configure ({ -0.55f, 0.02f, 0.6f });
+    pa.prepare (sampleRate); pa.configure ({ -0.55f, 0.02f, 0.6f, PowerTube::SixL6 });
     spk.prepare (sampleRate);
     for (auto* g : { &gs1, &gs2, &gs3 }) g->prepare (sampleRate);
     for (auto* g : { &cs1 }) g->prepare (sampleRate);

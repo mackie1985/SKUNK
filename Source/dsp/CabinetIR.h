@@ -38,12 +38,20 @@ inline CabDetail cabDetailFor (int cab)
     {
         // closed 2x12, 60 W "Vintage 30" style speakers: forward, gritty upper-mid break-up, two cones, a small tight box
         case Cab::Closed2x12:    return { 14, 1400.0f, 5500.0f, 1.5f, 4.5f, 5.0f, 11.0f, 0.11f, 0.13f, 0.8f,  0.20f, 1500.0f, 0x2b30u };
-        // closed 4x12, modern British 12"s: jagged, aggressive break-up, tight boxy back panel
+        // closed 4x12, 60 W "Vintage 30" style 12"s: jagged, aggressive break-up, tight boxy back panel
         case Cab::Closed4x12:    return { 16, 1300.0f, 6000.0f, 1.5f, 5.0f, 5.0f, 12.0f, 0.12f, 0.15f,  1.0f,  0.22f, 1500.0f, 0x4a12u };
         // closed 4x12, vintage 25 W "green" speakers: smoother, warmer break-up, same box
         case Cab::Closed4x12Vintage: return { 12, 1200.0f, 5000.0f, 1.5f, 3.5f, 4.0f, 9.0f, 0.12f, 0.15f, 1.0f, 0.20f, 1500.0f, 0x4b25u };
         // open 1x12 blackface combo, ceramic 12": scooped, glassy, a few smoother modes
         case Cab::Open1x12:      return { 10, 1500.0f, 6500.0f, 1.5f, 4.0f, 4.0f, 10.0f, 0.0f,  0.0f,   3.2f, -0.09f, 1200.0f, 0x1b12u };
+        // tweed 1x12, 15 W alnico in a small open pine box: soft, early break-up, the wall reflection
+        case Cab::Open1x12Tweed: return { 10, 1100.0f, 5000.0f, 2.0f, 4.5f, 4.0f, 10.0f, 0.0f,  0.0f,   2.6f, -0.10f, 1000.0f, 0x1e57u };
+        // Californian 1x12 combo, 200 W hi-fi 12": few, small modes; open back
+        case Cab::Combo1x12:     return {  6, 1800.0f, 7000.0f, 1.0f, 2.5f, 4.0f,  8.0f, 0.0f,  0.0f,   2.8f, -0.08f, 1200.0f, 0x1c2bu };
+        // 4x12, 75 W ceramic 12"s: bright, sharp upper break-up, the usual 4x12 box
+        case Cab::Closed4x12T75: return { 14, 1500.0f, 6500.0f, 1.5f, 4.5f, 5.0f, 12.0f, 0.12f, 0.15f,  1.0f,  0.22f, 1500.0f, 0x4a75u };
+        // thick-birch 4x12, 60 W "Vintage 30" style: gritty upper mids, a stiffer box that rings less
+        case Cab::Closed4x12Birch: return { 14, 1300.0f, 5500.0f, 1.5f, 4.5f, 5.0f, 11.0f, 0.12f, 0.15f, 1.1f, 0.14f, 1400.0f, 0x4b30u };
         // open 2x12, alnico "blue" speakers: chimey, sparkly top
         case Cab::Open2x12:      return { 12, 1400.0f, 6500.0f, 2.0f, 4.5f, 6.0f, 14.0f, 0.10f, 0.12f, 3.6f, -0.08f, 1200.0f, 0x2a1cu };
         // open 2x12 hi-fi speakers for solid-state cleans: smooth and wide
@@ -63,11 +71,50 @@ inline CabDetail cabDetailFor (int cab)
 }
 
 inline bool legacyCabinets = false;   // for before/after comparisons only (demo renderer): EQ-band cabinets
+inline bool physicalCabEnabled = true; // before/after: the 1.9 single box reflection and short neighbour delay
+
+// The cabinet as a box: inside dimensions (m), closed or open back, and the speakers' layout.
+// Closed boxes ring at their standing waves (c / 2L along each dimension and its multiples),
+// which the cone passes on as small peaks and dips in the low mids; stuffing damps the higher
+// ones. The other speakers sit a cone spacing away from the miked one: their sound arrives
+// later by the extra path to the mic, much quieter, and with almost no top (it leaves them
+// sideways, and the mic hears it from the side).
+struct CabGeometry
+{
+    bool closed;
+    float w, h, d;        // inside, m
+    int cols, rows;       // speaker grid (1x1 = single speaker)
+    float pitchX, pitchY; // cone centre spacing, m
+};
+
+inline CabGeometry cabGeometryFor (int cab)
+{
+    switch (cab)
+    {
+        case Cab::Closed2x12:        return { true,  0.70f, 0.44f, 0.26f, 2, 1, 0.33f, 0.0f };
+        case Cab::Closed4x12:
+        case Cab::Closed4x12Vintage:
+        case Cab::Closed4x12T75:     return { true,  0.72f, 0.70f, 0.32f, 2, 2, 0.33f, 0.32f };
+        case Cab::Closed4x12Birch:   return { true,  0.76f, 0.74f, 0.36f, 2, 2, 0.34f, 0.33f };   // a bigger, deeper box
+        case Cab::Open1x12:
+        case Cab::Open1x12Tweed:
+        case Cab::Combo1x12:         return { false, 0.0f,  0.0f,  0.0f,  1, 1, 0.0f,  0.0f };
+        case Cab::Open2x12:
+        case Cab::Open2x12Clean:     return { false, 0.0f,  0.0f,  0.0f,  2, 1, 0.33f, 0.0f };
+        case Cab::Bass8x10:          return { true,  0.58f, 1.20f, 0.40f, 2, 4, 0.27f, 0.27f };
+        case Cab::Bass4x12:          return { true,  0.72f, 0.72f, 0.36f, 2, 2, 0.33f, 0.32f };
+        case Cab::Bass4x10Horn:      return { true,  0.58f, 0.60f, 0.40f, 2, 2, 0.27f, 0.27f };
+        case Cab::Bass1x15:          return { true,  0.52f, 0.58f, 0.34f, 1, 1, 0.0f,  0.0f };
+        case Cab::Bass1x18:          return { true,  0.60f, 0.70f, 0.45f, 1, 1, 0.0f,  0.0f };
+        default:                     return { false, 0.0f,  0.0f,  0.0f,  1, 1, 0.0f,  0.0f };
+    }
+}
 
 inline bool cabHasIR (int cab)
 {
     if (legacyCabinets) return false;
     return cab == Cab::Closed2x12 || cab == Cab::Closed4x12 || cab == Cab::Closed4x12Vintage || cab == Cab::Open1x12 || cab == Cab::Open2x12
+        || cab == Cab::Open1x12Tweed || cab == Cab::Combo1x12 || cab == Cab::Closed4x12T75 || cab == Cab::Closed4x12Birch
         || cab == Cab::Open2x12Clean || cab == Cab::Bass8x10 || cab == Cab::Bass4x12 || cab == Cab::Bass4x10Horn
         || cab == Cab::Bass1x15 || cab == Cab::Bass1x18;
 }
@@ -141,11 +188,35 @@ inline std::vector<float> makeCabinetIR (int cab, double fs)
         auto ramp = [w] (float x) { return x <= 0.0f ? 0.0f : x >= w ? 1.0f : 0.5f - 0.5f * std::cos (juce::MathConstants<float>::pi * x / w); };
         return ramp (e) * ramp (t);
     };
+    // closed box: its axial standing waves, each a small resonance with an anti-resonance just
+    // above (so they add ripple, not a tilt), the first ones strongest, damped from ~1 kHz up
+    const CabGeometry geo = cabGeometryFor (cab);
+    const bool physical = physicalCabEnabled;
+    std::vector<Mode> boxModes;
+    if (physical && geo.closed)
+    {
+        for (float L : { geo.w, geo.h, geo.d })
+            for (int n = 1; n <= 4; ++n)
+            {
+                const float f = 343.0f * (float) n / (2.0f * L);
+                if (f > 1400.0f) break;
+                const float a = 2.2f / (float) n * std::exp (-f / 900.0f);
+                boxModes.push_back ({ f, 6.0f, a });
+                boxModes.push_back ({ f * 1.12f, 6.0f, -0.7f * a });
+            }
+    }
+    auto boxDb = [&] (float f)
+    {
+        float db = 0.0f;
+        for (auto& m : boxModes) { const float x = (f / m.f - m.f / f) * m.q; db += m.db / (1.0f + x * x); }
+        return db;
+    };
+
     std::vector<float> logMag ((size_t) N / 2 + 1);
     for (int k = 0; k <= N / 2; ++k)
     {
         const float f = std::max (1.0f, (float) (k * fs / N));
-        const float db = d.modes > 0 ? modeDb (f) - mean * inBand (f) : 0.0f;
+        const float db = (d.modes > 0 ? modeDb (f) - mean * inBand (f) : 0.0f) + boxDb (f);
         logMag[(size_t) k] = std::log (baseMag[(size_t) k]) + db * (float) (std::log (10.0) / 20.0);
     }
 
@@ -182,8 +253,30 @@ inline std::vector<float> makeCabinetIR (int cab, double fs)
                 if (j + 1 < len) ir[(size_t) j + 1] += gain * lp * fr;
             }
         };
-        addDelayed (d.combMs, d.combGain, 0.0f);
-        addDelayed (d.boxMs, d.boxGain, d.boxLpHz);
+        if (physical)
+        {
+            // the other speakers, from the miked cone at (0, 0) with the mic 3 cm in front:
+            // later by the extra path, about -16 dB at one cone spacing (1/r and the cardioid's
+            // side), and lowpassed: they radiate sideways towards the mic
+            const float mic = 0.03f;
+            for (int cx = 0; cx < geo.cols; ++cx)
+                for (int cy = 0; cy < geo.rows; ++cy)
+                {
+                    if (cx == 0 && cy == 0) continue;
+                    const float dx = cx * geo.pitchX, dy = cy * geo.pitchY;
+                    const float r = std::sqrt (dx * dx + dy * dy + mic * mic);
+                    const float ms = (r - mic) / 343.0f * 1000.0f;
+                    const float gain = 0.16f * (0.33f / r);
+                    addDelayed (ms, gain, 1100.0f);
+                }
+            // open backs keep the wall reflection; a closed box is now in its standing waves
+            if (! geo.closed) addDelayed (d.boxMs, d.boxGain, d.boxLpHz);
+        }
+        else
+        {
+            addDelayed (d.combMs, d.combGain, 0.0f);
+            addDelayed (d.boxMs, d.boxGain, d.boxLpHz);
+        }
 
         // fade the tail so it ends cleanly
         const int fade = len / 4;

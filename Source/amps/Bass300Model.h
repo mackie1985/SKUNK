@@ -24,6 +24,7 @@ public:
     std::vector<ParamSpec> params() const override;
     PanelTheme theme() const override;
     int preferredCabinet() const override { return Cab::Bass8x10; }
+    int year() const override { return 1969; }
     AmpFamily family() const override { return AmpFamily::Bass; }
 
     float outputDamping() const override { return 5.0f; }   // 6550s with negative feedback
@@ -40,7 +41,7 @@ private:
     bool dirty = true;
     int midFreqIdx = -1;
 
-    GridStage gs1, gs2;   // preamp tubes with grid conduction (bloom / touch)
+    GridStageOn<300, 100, 1500> gs1, gs2;   // preamp tubes with grid conduction (bloom / touch)
     PushPullStage pa;   // output tubes + transformer
     SpeakerDrive spk;   // the speaker, pushed
     Biquad hpIn, c1, bassSh, trebSh, mid, uloLow, uloMid, uhi, c2, lp2, c3, outHp, outLp;

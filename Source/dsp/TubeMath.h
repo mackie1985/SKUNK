@@ -13,15 +13,16 @@ inline float clampR (float x, float r) { return x > r ? r : (x < -r ? -r : x); }
 // into cutoff. Scaled to the same peak-to-peak headroom as the curve it replaced, with unity
 // small-signal gain. (The old curve, a tanh, started squashing quiet notes already.)
 inline bool realTriodeEnabled = true;   // before/after comparisons only (demo renderer)
+inline bool perStageTriodeEnabled = true;   // before/after: every stage on the 1.9 generic curve
 struct TriodeCurve
 {
     static constexpr int N = 4096;
     static constexpr float lo = -8.0f, hi = 8.0f;
     float t[N + 1];
-    TriodeCurve()
+    // B: supply at the top of the plate resistor (V), Ra: plate resistor, Rk: bypassed cathode resistor
+    explicit TriodeCurve (double B = 300, double Ra = 100e3, double Rk = 2.7e3)
     {
         const double mu = 100, ex = 1.4, kg1 = 1060, kp = 600, kvb = 300;   // Koren 12AX7
-        const double B = 300, Ra = 100e3, Rk = 2.7e3;
         auto ip = [&] (double vg, double vp)
         {
             vp = std::max (vp, 1e-3);
@@ -69,6 +70,17 @@ inline float tube (float x)
     if (realTriodeEnabled) return triodeCurve() (x);
     x = clampR (x, 6.0f);
     return x >= 0.0f ? std::tanh (x) : (std::exp (1.4f * x) - 1.0f) / 1.4f;
+}
+
+// A 12AX7 stage on its own circuit values: supply volts, plate resistor (kOhm), cathode resistor
+// (Ohm). The bias point sets which side clips first: a hot stage (820R) runs into grid conduction
+// early and has room towards cutoff; a colder one (2.7k) the other way round. Same normalisation
+// as tube(): unity small-signal gain and the same peak-to-peak headroom, so only the shape moves.
+template <int SupplyV, int PlateK, int CathodeOhm>
+inline float triode (float x)
+{
+    static const TriodeCurve c ((double) SupplyV, PlateK * 1e3, (double) CathodeOhm);
+    return perStageTriodeEnabled && realTriodeEnabled ? c (x) : tube (x);
 }
 
 // "Cold clipper" stage (unbypassed cathode biased near cutoff, as in the 2203):
@@ -158,6 +170,9 @@ private:
 // their cold-clipper stages (already biased to clip hard) less still.
 using GridStage    = BiasShiftStage<tube, 250, 80>;
 using HotGridStage = BiasShiftStage<tube, 80, 50>;
+// the same stages on a given circuit: <supply V, plate resistor kOhm, cathode resistor Ohm>
+template <int V, int RaK, int RkOhm> using GridStageOn    = BiasShiftStage<triode<V, RaK, RkOhm>, 250, 80>;
+template <int V, int RaK, int RkOhm> using HotGridStageOn = BiasShiftStage<triode<V, RaK, RkOhm>, 80, 50>;
 using ColdStage    = BiasShiftStage<coldClip, 20, 20>;
 
 } // namespace amp

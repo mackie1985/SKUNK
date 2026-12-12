@@ -20,6 +20,7 @@ public:
     std::string id() const override          { return "lead2203"; }
     std::string name() const override        { return "Lead 22/03"; }
     std::string description() const override { return "Early-80s British 100W master volume: cold-clipper preamp, EL34"; }
+    int year() const override { return 1981; }
     std::vector<ParamSpec> params() const override;
     PanelTheme theme() const override;
 
@@ -36,7 +37,8 @@ private:
     float p[NumParams] {};
     bool dirty = true;
 
-    HotGridStage gs1, gs2;   // preamp tubes with grid conduction (bloom / touch)
+    HotGridStageOn<300, 100, 2700> gs1;   // 2203: V1a 2.7k cathode
+    HotGridStageOn<300, 100, 820> gs2;    // the hot 820R stage   // preamp tubes with grid conduction (bloom / touch)
     ColdStage cs1;
     PushPullStage pa;   // output tubes + transformer
     SpeakerDrive spk;   // the speaker, pushed

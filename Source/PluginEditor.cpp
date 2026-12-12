@@ -320,6 +320,28 @@ void drawClearAcrylic (Graphics& g, Point<float> c, float d, float ang, float, f
 }
 
 // Light grey knob with a black pointer line; printed 0-10 numbers and ticks around it.
+// MIDI rack preamp: a red seven-segment style readout of the value over a light-blue square key.
+void drawLedKey (Graphics& g, Rectangle<float> area, const String& value, Colour key)
+{
+    const float w = jmin (area.getWidth() * 0.62f, 74.0f);
+    auto col = area.withSizeKeepingCentre (w, area.getHeight());
+    auto disp = col.removeFromTop (col.getHeight() * 0.42f).reduced (0.0f, 4.0f);
+    g.setColour (Colour (0xff070707)); g.fillRoundedRectangle (disp, 3.0f);
+    g.setColour (Colour (0xff3a0606)); g.fillRoundedRectangle (disp.reduced (3.0f), 2.0f);   // red filter glass
+    g.setColour (Colour (0xffff2a1a));
+    g.setFont (FontOptions (Font::getDefaultMonospacedFontName(), disp.getHeight() * 0.62f, Font::bold));
+    g.drawText (value, disp, Justification::centred);
+    col.removeFromTop (8.0f);
+    const float ks = jmin (w * 0.72f, col.getHeight() - 4.0f);
+    auto k = Rectangle<float> (ks, ks).withCentre ({ col.getCentreX(), col.getY() + ks * 0.5f + 2.0f });
+    g.setColour (Colours::black.withAlpha (0.45f)); g.fillRoundedRectangle (k.translated (1.5f, 2.5f), 3.0f);
+    g.setGradientFill (ColourGradient (key.brighter (0.30f), k.getX(), k.getY(), key.darker (0.35f), k.getX(), k.getBottom(), false));
+    g.fillRoundedRectangle (k, 3.0f);
+    g.setColour (Colours::white.withAlpha (0.25f)); g.drawRoundedRectangle (k.reduced (0.5f), 3.0f, 1.0f);
+    auto dot = Rectangle<float> (ks * 0.16f, ks * 0.16f).withCentre ({ k.getCentreX(), k.getY() + ks * 0.30f });
+    g.setColour (Colours::black.withAlpha (0.55f)); g.fillRect (dot);   // the key's small printed square
+}
+
 void drawNumberedGrey (Graphics& g, Point<float> c, float d, float ang, float start, float end, Colour ink, Colour cap)
 {
     const float rn = d * 0.5f - 6.0f;
@@ -343,7 +365,8 @@ void drawNumberedGrey (Graphics& g, Point<float> c, float d, float ang, float st
     g.setGradientFill (ColourGradient (cap.brighter (0.4f), top.getX(), top.getY(), cap.darker (0.1f), top.getRight(), top.getBottom(), false));
     g.fillEllipse (top);
     Path pl; pl.addRoundedRectangle (-R * 0.05f, -R * 0.96f, R * 0.10f, R * 0.70f, R * 0.05f);
-    g.setColour (Colour (0xff141416)); g.fillPath (pl, AffineTransform::rotation (ang).translated (c));
+    g.setColour (cap.getPerceivedBrightness() < 0.35f ? Colour (0xfff2f2f0) : Colour (0xff141416));   // white line on a black knob
+    g.fillPath (pl, AffineTransform::rotation (ang).translated (c));
 }
 
 // Black ribbed cylinder with a brushed silver top and a black index line.
@@ -377,7 +400,28 @@ void AmpLookAndFeel::drawLinearSlider (Graphics& g, int x, int y, int w, int h, 
         g.fillRoundedRectangle (cx - 2.0f, (float) y - 6.0f, 4.0f, (float) h + 12.0f, 2.0f);
         const float capW = jmin ((float) w * 0.80f, 18.0f);
         auto cap = Rectangle<float> (capW, capH).withCentre ({ cx, pos });
+        if (s.getProperties().contains ("ticks"))     // amp-panel graphic EQ: dB marks beside the slot, 0 dB longer
+        {
+            const Colour ink ((uint32) (int64) s.getProperties()["ticks"]);
+            const float top = (float) y, bot = (float) (y + h);
+            for (int t = 0; t <= 8; ++t)
+            {
+                const float ty = top + (bot - top) * (float) t / 8.0f, len = t == 4 ? 9.0f : 5.0f;
+                g.setColour (ink.withAlpha (t == 4 ? 0.85f : 0.5f));
+                g.fillRect (cx - 7.0f - len, ty - 0.5f, len, 1.0f);
+                g.fillRect (cx + 7.0f, ty - 0.5f, len, 1.0f);
+            }
+        }
         g.setColour (Colours::black.withAlpha (0.35f)); g.fillRoundedRectangle (cap.translated (1.0f, 2.0f), 2.5f);
+        if (s.getProperties().contains ("fcap"))      // metal cap (amp-panel graphic EQ)
+        {
+            const Colour c ((uint32) (int64) s.getProperties()["fcap"]);
+            g.setGradientFill (ColourGradient (c.brighter (0.25f), cap.getX(), cap.getY(), c.darker (0.55f), cap.getX(), cap.getBottom(), false));
+            g.fillRoundedRectangle (cap, 2.5f);
+            g.setColour (c.getPerceivedBrightness() < 0.35f ? Colour (0xfff2f2ee) : Colours::black.withAlpha (0.75f));
+            g.fillRect (cap.getX() + 1.5f, pos - 1.0f, capW - 3.0f, 2.0f);
+            return;
+        }
         g.setGradientFill (ColourGradient (Colour (0xff3a3a3e), cap.getX(), cap.getY(), Colour (0xff0b0b0c), cap.getX(), cap.getBottom(), false));
         g.fillRoundedRectangle (cap, 2.5f);
         g.setColour (Colours::white.withAlpha (0.10f));
@@ -414,6 +458,8 @@ void AmpLookAndFeel::drawRotarySlider (Graphics& g, int x, int y, int w, int h, 
             case (int) amp::KnobStyle::PointerBlack: drawPointerBlack (g, c, d, ang, start, end, ink); return;
             case (int) amp::KnobStyle::ClearAcrylic: drawClearAcrylic (g, c, d, ang, start, end, ink); return;
             case (int) amp::KnobStyle::NumberedGrey: drawNumberedGrey (g, c, d, ang, start, end, ink, capCol); return;
+            case (int) amp::KnobStyle::LedKey:
+                drawLedKey (g, Rectangle<float> ((float) x, (float) y, (float) w, (float) h), s.getTextFromValue (s.getValue()), capCol); return;
             default: break;
         }
 
@@ -713,8 +759,14 @@ AmpPanel::AmpPanel (SkunkProcessor& p, int ampIndex)
             Knob k; k.label = std::move (label);
             k.centre = s.centreDetent;
             if (theme.stripe != 0) k.label->setColour (Label::textColourId, Colour (theme.stripeInk));
-            k.slider = std::make_unique<Slider> (Slider::RotaryVerticalDrag, Slider::TextBoxBelow);
-            k.slider->getProperties().set ("style", "amp");
+            k.slider = std::make_unique<Slider> (s.fader ? Slider::LinearVertical : Slider::RotaryVerticalDrag, Slider::TextBoxBelow);
+            k.slider->getProperties().set ("style", s.fader ? "fader" : "amp");
+            k.fader = s.fader;
+            if (s.fader)
+            {
+                k.slider->getProperties().set ("fcap", (int64) theme.knobCap);
+                k.slider->getProperties().set ("ticks", (int64) theme.faceInk);
+            }
             k.slider->setRotaryParameters (MathConstants<float>::pi * 1.25f, MathConstants<float>::pi * 2.75f, true);
             k.slider->setTextBoxStyle (Slider::TextBoxBelow, true, 50, 18);
             k.slider->setColour (Slider::textBoxTextColourId, ink.withAlpha (0.85f));
@@ -726,6 +778,8 @@ AmpPanel::AmpPanel (SkunkProcessor& p, int ampIndex)
             if (s.rotary) k.slider->setTextBoxStyle (Slider::TextBoxBelow, true, 84, 18);       // room for the position name
             k.slider->setColour (Slider::textBoxOutlineColourId, Colours::transparentBlack);
             k.slider->setNumDecimalPlacesToDisplay (1);
+            if (theme.knob == amp::KnobStyle::LedKey && ! s.fader)   // the value is on the LED readout
+                k.slider->setTextBoxStyle (Slider::NoTextBox, true, 0, 0);
             if (theme.labelsBelow) // no value box on the panel: show it while dragging
             {
                 k.slider->setTextBoxStyle (Slider::NoTextBox, true, 0, 0);
@@ -748,6 +802,7 @@ AmpPanel::AmpPanel (SkunkProcessor& p, int ampIndex)
                 if (k.label) k.label->setColour (Label::textColourId, Colour (grp.ink));
                 if (k.slider)
                 {
+                    if (k.fader) { k.slider->getProperties().set ("fcap", (int64) grp.ink); k.slider->getProperties().set ("ticks", (int64) grp.ink); }
                     k.slider->getProperties().set ("ink", (int64) grp.ink);
                     k.slider->setColour (Slider::textBoxTextColourId, Colour (grp.ink).withAlpha (0.85f));
                 }
@@ -969,6 +1024,20 @@ void AmpPanel::paint (Graphics& g)
                 float topY = f.getY() + 20.0f;
                 for (auto& k : knobs) if (k.label) { topY = (float) k.label->getBottom() - 8.0f; break; }   // through the knob names
                 auto box = Rectangle<float> (c0.getX() + 3.0f, topY, c1.getRight() - c0.getX() - 6.0f, bottom - topY);
+                if (grp.fill != 0)   // a painted section (knob names inside it), e.g. orange boxes on a white face
+                {
+                    const Colour fc (grp.fill), gi = grp.ink != 0 ? Colour (grp.ink) : ink;
+                    auto sec = box.withTop (topY - 26.0f);
+                    g.setGradientFill (ColourGradient (fc.brighter (0.10f), 0, sec.getY(), fc.darker (0.12f), 0, sec.getBottom(), false));
+                    g.fillRoundedRectangle (sec, 6.0f);
+                    g.setColour (Colours::black.withAlpha (0.35f)); g.drawRoundedRectangle (sec, 6.0f, 1.0f);
+                    if (grp.label[0] != 0)
+                    {
+                        g.setColour (gi);
+                        g.drawText (String (grp.label), Rectangle<float> (sec.getWidth(), 14.0f).withCentre ({ sec.getCentreX(), sec.getBottom() - 10.0f }), Justification::centred);
+                    }
+                    continue;
+                }
                 g.setColour (ink.withAlpha (0.9f));
                 g.drawRoundedRectangle (box, 10.0f, 1.6f);
                 // knob names sit on the top line, the section name in the bottom line: cut gaps
@@ -1072,6 +1141,11 @@ void AmpPanel::resized()
                 continue;
             }
             knobs[(size_t) i].label->setBounds (cell.removeFromTop (30));
+            if (knobs[(size_t) i].fader)   // a tall, narrow slider with its value under it
+            {
+                knobs[(size_t) i].slider->setBounds (cell.withSizeKeepingCentre (jmin (w, 50), cell.getHeight() - 4));
+                continue;
+            }
             const int kw = switches.empty() ? 140 : 112, kh = switches.empty() ? 160 : 128;
             knobs[(size_t) i].slider->setBounds (cell.withSizeKeepingCentre (jmin (w, kw), jmin (cell.getHeight(), kh)));
         }
@@ -2861,8 +2935,254 @@ void SpeakerView::mouseUp (const MouseEvent&)
     dragging = -1;
 }
 
+//==============================================================================
+namespace cabart
+{
+enum class Cover  { Plain, Tweed, BlueCheck, Carpet };
+enum class Grille { Cloth, Basket, Diamond, Sparkle, Wheat, Mesh, Cane };
+struct Look
+{
+    float wIn, hIn;            // outside size in inches (proportions of the real cabinet)
+    uint32_t cover, grille, piping, corner;
+    Cover coverKind; Grille grilleKind;
+    int cols, rows;            // speakers
+    float speakerIn;           // speaker size
+    float panelTop;            // combo: control panel band at the top, fraction of the height (0 = none)
+    uint32_t panel;            // its colour
+    bool slant, horn, pipingFrame;
+};
+
+static Look lookFor (int cab)
+{
+    using C = Cover; using G = Grille;
+    switch (cab)
+    {   //                       w     h     cover        grille       piping       corner
+        case amp::Cab::Open1x12:          return { 24.5f, 17.5f, 0xff141415, 0xff9ea3a8, 0xffd8d8d8, 0,          C::Plain,  G::Sparkle, 1, 1, 12, 0.20f, 0xff1d1d1f, false, false, true };
+        case amp::Cab::Open1x12Tweed:     return { 20.0f, 16.5f, 0xffc8a86c, 0xff7b3a26, 0,          0,          C::Tweed,  G::Wheat,   1, 1, 12, 0.00f, 0,          false, false, false };
+        case amp::Cab::Combo1x12:         return { 22.0f, 16.0f, 0xff111112, 0xff1b1b1c, 0xffbfbfbf, 0xff121212, C::Plain,  G::Cloth,   1, 1, 12, 0.24f, 0xff0e0e0f, false, false, false };
+        case amp::Cab::Open2x12:          return { 27.0f, 22.5f, 0xff151516, 0xff6e4d34, 0xffc8b48a, 0xff1a1a1a, C::Plain,  G::Diamond, 2, 1, 12, 0.18f, 0xff7a2a1c, false, false, true };
+        case amp::Cab::Open2x12Clean:     return { 30.0f, 22.0f, 0xff141415, 0xff2a2b2d, 0xffb9bcc0, 0xffb9bcc0, C::Plain,  G::Mesh,    2, 1, 12, 0.18f, 0xff1c1c1d, false, false, true };
+        case amp::Cab::Closed2x12:        return { 30.0f, 20.0f, 0xff131314, 0xff2a2a2a, 0xffe8e6e0, 0xff1a1a1a, C::Plain,  G::Basket,  2, 1, 12, 0.00f, 0,          false, false, true };
+        case amp::Cab::Closed4x12:        return { 30.0f, 30.0f, 0xff131314, 0xff262626, 0xffe8e6e0, 0xff1a1a1a, C::Plain,  G::Basket,  2, 2, 12, 0.00f, 0,          false, false, true };
+        case amp::Cab::Closed4x12Vintage: return { 30.0f, 30.0f, 0xff131314, 0xffb9ab8c, 0xffe8e6e0, 0xff1a1a1a, C::Plain,  G::Basket,  2, 2, 12, 0.00f, 0,          true,  false, true };
+        case amp::Cab::Closed4x12T75:     return { 30.0f, 30.0f, 0xff131314, 0xff2c2c2d, 0xffe8e6e0, 0xff1a1a1a, C::Plain,  G::Cloth,   2, 2, 12, 0.00f, 0,          true,  false, true };
+        case amp::Cab::Closed4x12Birch:   return { 30.0f, 30.0f, 0xffe8731e, 0xffcdbb94, 0,          0xff111111, C::Plain,  G::Basket,  2, 2, 12, 0.00f, 0,          false, false, false };
+        case amp::Cab::Bass8x10:          return { 24.0f, 48.0f, 0xff121213, 0xff3a3b3d, 0xffd0d0d0, 0xff1a1a1a, C::Plain,  G::Cloth,   2, 4, 10, 0.00f, 0,          false, false, true };
+        case amp::Cab::Bass4x12:          return { 30.0f, 31.0f, 0xff131314, 0xff2a2a2a, 0xffe8e6e0, 0xff1a1a1a, C::Plain,  G::Basket,  2, 2, 12, 0.00f, 0,          false, false, true };
+        case amp::Cab::Bass4x10Horn:      return { 24.0f, 26.0f, 0xff1c1c1d, 0xff3c3e41, 0,          0xff2a2a2a, C::Carpet, G::Mesh,    2, 2, 10, 0.00f, 0,          false, true,  false };
+        case amp::Cab::Bass1x15:          return { 22.0f, 26.0f, 0xff2c4f86, 0xff3a3b3d, 0xffd0d0d0, 0xffc9cbcf, C::BlueCheck, G::Cloth, 1, 1, 15, 0.00f, 0,          false, false, true };
+        case amp::Cab::Bass1x18:          return { 24.0f, 30.0f, 0xff131314, 0xff2a2a2a, 0xffe8e6e0, 0xff1a1a1a, C::Plain,  G::Basket,  1, 1, 18, 0.00f, 0,          false, false, true };
+        default:                          return { 30.0f, 30.0f, 0xff131314, 0xff262626, 0,          0,          C::Plain,  G::Cloth,   0, 0, 12, 0.00f, 0,          false, false, false };
+    }
+}
+
+static void grillePattern (Graphics& g, Rectangle<float> r, Grille kind, Colour c)
+{
+    g.saveState();
+    g.reduceClipRegion (r.toNearestInt());
+    g.setGradientFill (ColourGradient (c.brighter (0.08f), r.getX(), r.getY(), c.darker (0.25f), r.getX(), r.getBottom(), false));
+    g.fillRect (r);
+    const float s = jmax (3.0f, r.getWidth() / 40.0f);
+    switch (kind)
+    {
+        case Grille::Basket:   // woven: alternating short strokes
+            for (float y = r.getY(); y < r.getBottom(); y += s)
+                for (float x = r.getX(); x < r.getRight(); x += s)
+                {
+                    const bool h = ((int) ((x - r.getX()) / s) + (int) ((y - r.getY()) / s)) % 2 == 0;
+                    g.setColour ((h ? c.brighter (0.35f) : c.darker (0.35f)).withAlpha (0.55f));
+                    if (h) g.fillRect (x + 0.5f, y + s * 0.35f, s - 1.0f, s * 0.3f); else g.fillRect (x + s * 0.35f, y + 0.5f, s * 0.3f, s - 1.0f);
+                }
+            break;
+        case Grille::Diamond:  // diamond weave
+            g.setColour (c.brighter (0.45f).withAlpha (0.45f));
+            for (float x = r.getX() - r.getHeight(); x < r.getRight(); x += s * 1.6f)
+            {
+                g.drawLine (x, r.getY(), x + r.getHeight(), r.getBottom(), 1.0f);
+                g.drawLine (x + r.getHeight(), r.getY(), x, r.getBottom(), 1.0f);
+            }
+            break;
+        case Grille::Sparkle:  // silver sparkle: fine flecks
+        {
+            Random rnd (7);
+            for (int i = 0; i < (int) (r.getWidth() * r.getHeight() / 6.0f); ++i)
+            {
+                g.setColour (Colours::white.withAlpha (rnd.nextFloat() * 0.35f));
+                g.fillRect (r.getX() + rnd.nextFloat() * r.getWidth(), r.getY() + rnd.nextFloat() * r.getHeight(), 1.0f, 1.0f);
+            }
+            g.setColour (c.darker (0.4f).withAlpha (0.25f));
+            for (float y = r.getY(); y < r.getBottom(); y += 2.0f) g.drawHorizontalLine ((int) y, r.getX(), r.getRight());
+            break;
+        }
+        case Grille::Wheat:    // coarse weave, horizontal and vertical threads
+        case Grille::Cloth:
+        case Grille::Cane:
+            g.setColour (c.brighter (0.3f).withAlpha (kind == Grille::Wheat ? 0.35f : 0.18f));
+            for (float y = r.getY(); y < r.getBottom(); y += 2.0f) g.drawHorizontalLine ((int) y, r.getX(), r.getRight());
+            g.setColour (c.darker (0.4f).withAlpha (0.25f));
+            for (float x = r.getX(); x < r.getRight(); x += 2.0f) g.drawVerticalLine ((int) x, r.getY(), r.getBottom());
+            break;
+        case Grille::Mesh:     // perforated metal
+            for (float y = r.getY() + s * 0.5f; y < r.getBottom(); y += s * 0.8f)
+                for (float x = r.getX() + s * 0.5f; x < r.getRight(); x += s * 0.8f)
+                {
+                    g.setColour (Colours::black.withAlpha (0.55f));
+                    g.fillEllipse (x - s * 0.22f, y - s * 0.22f, s * 0.44f, s * 0.44f);
+                }
+            break;
+    }
+    g.restoreState();
+}
+
+static void cover (Graphics& g, Rectangle<float> r, const Look& L)
+{
+    const Colour c (L.cover);
+    g.setGradientFill (ColourGradient (c.brighter (0.15f), r.getX(), r.getY(), c.darker (0.3f), r.getX(), r.getBottom(), false));
+    g.fillRoundedRectangle (r, 5.0f);
+    g.saveState();
+    Path clip; clip.addRoundedRectangle (r, 5.0f); g.reduceClipRegion (clip);
+    if (L.coverKind == Cover::Tweed)        // diagonal twill
+    {
+        for (float x = r.getX() - r.getHeight(); x < r.getRight(); x += 3.0f)
+        {
+            g.setColour ((((int) x) / 3 % 2 == 0 ? c.darker (0.35f) : c.brighter (0.2f)).withAlpha (0.35f));
+            g.drawLine (x, r.getBottom(), x + r.getHeight(), r.getY(), 1.2f);
+        }
+    }
+    else if (L.coverKind == Cover::BlueCheck)   // blue diamond check
+    {
+        g.setColour (Colours::white.withAlpha (0.12f));
+        for (float x = r.getX() - r.getHeight(); x < r.getRight(); x += 6.0f)
+        {
+            g.drawLine (x, r.getY(), x + r.getHeight(), r.getBottom(), 1.0f);
+            g.drawLine (x + r.getHeight(), r.getY(), x, r.getBottom(), 1.0f);
+        }
+    }
+    else if (L.coverKind == Cover::Carpet)
+    {
+        Random rnd (3);
+        for (int i = 0; i < (int) (r.getWidth() * r.getHeight() / 3.0f); ++i)
+        {
+            g.setColour (Colours::white.withAlpha (rnd.nextFloat() * 0.07f));
+            g.fillRect (r.getX() + rnd.nextFloat() * r.getWidth(), r.getY() + rnd.nextFloat() * r.getHeight(), 1.0f, 1.0f);
+        }
+    }
+    else    // levant grain
+    {
+        Random rnd (5);
+        for (int i = 0; i < (int) (r.getWidth() * r.getHeight() / 9.0f); ++i)
+        {
+            g.setColour (Colours::white.withAlpha (rnd.nextFloat() * 0.05f));
+            g.fillEllipse (r.getX() + rnd.nextFloat() * r.getWidth(), r.getY() + rnd.nextFloat() * r.getHeight(), 1.5f, 1.5f);
+        }
+    }
+    g.restoreState();
+}
+} // namespace cabart
+
+void CabArt::paint (Graphics& g)
+{
+    using namespace cabart;
+    auto area = getLocalBounds().toFloat();
+    auto nameArea = area.removeFromBottom (36.0f);
+    const auto& names = amp::cabinetNames();
+    g.setColour (col::mute); g.setFont (uiFont (12.0f));
+    if (cab >= 0 && cab < (int) names.size())
+        g.drawFittedText (String (names[(size_t) cab]), nameArea.toNearestInt(), Justification::centred, 2);
+    if (cab < 0 || cab >= amp::Cab::NumSpeakerCabs)
+    {
+        g.setColour (col::line); g.drawRoundedRectangle (area.reduced (10.0f, 30.0f), 8.0f, 1.0f);
+        return;
+    }
+    const Look L = lookFor (cab);
+    // fit the cabinet's real proportions into the area (a full stack of 8 speakers fills the height)
+    const float maxH = area.getHeight() - 8.0f, maxW = area.getWidth() - 8.0f;
+    // one scale for all of them (the widest are 30"), so their sizes compare; only the tall 8x10
+    // is shrunk to fit
+    float sc = jmin (maxW / 30.0f, maxH / 34.0f);
+    if (L.hIn * sc > maxH) sc = maxH / L.hIn;
+    auto body = Rectangle<float> (L.wIn * sc, L.hIn * sc).withCentre ({ area.getCentreX(), area.getBottom() - 4.0f - L.hIn * sc * 0.5f });
+    const float u = body.getWidth() / L.wIn;   // pixels per inch
+
+    // shadow, body
+    g.setColour (Colours::black.withAlpha (0.45f)); g.fillRoundedRectangle (body.translated (2.0f, 4.0f), 6.0f);
+    cover (g, body, L);
+    if (L.slant)   // angled top: the slanted face catches less light
+    {
+        g.setColour (Colours::black.withAlpha (0.22f));
+        g.fillRect (body.withHeight (body.getHeight() * 0.16f).reduced (u * 0.5f, 0.0f));
+    }
+    auto inner = body.reduced (u * 1.2f);
+    if (L.panelTop > 0.0f)   // combo control panel
+    {
+        auto panel = inner.removeFromTop (body.getHeight() * L.panelTop).reduced (u * 0.3f, u * 0.4f);
+        g.setColour (Colour (L.panel)); g.fillRoundedRectangle (panel, 2.0f);
+        g.setColour (Colours::white.withAlpha (0.10f)); g.drawRoundedRectangle (panel, 2.0f, 0.8f);
+        for (int k = 0; k < 6; ++k)
+        {
+            const float kx = panel.getX() + panel.getWidth() * (0.35f + 0.1f * (float) k);
+            g.setColour (Colours::black.withAlpha (0.8f)); g.fillEllipse (kx - u * 0.5f, panel.getCentreY() - u * 0.5f, u, u);
+            g.setColour (Colours::white.withAlpha (0.25f)); g.drawEllipse (kx - u * 0.5f, panel.getCentreY() - u * 0.5f, u, u, 0.6f);
+        }
+        inner.removeFromTop (u * 0.5f);
+    }
+    else if (L.coverKind == Cover::Tweed)
+        inner = inner.withTrimmedTop (u * 1.2f).withTrimmedBottom (u * 1.2f);   // narrow tweed strips above and below
+    auto grille = inner;
+    grillePattern (g, grille, L.grilleKind, Colour (L.grille));
+    if (L.piping != 0 && L.pipingFrame)
+    {
+        g.setColour (Colour (L.piping).withAlpha (0.85f));
+        g.drawRoundedRectangle (grille, 2.0f, jmax (1.0f, u * 0.25f));
+    }
+    // logo plate (blank: no makers' names)
+    {
+        auto plate = Rectangle<float> (u * 6.0f, u * 1.4f).withCentre ({ grille.getCentreX(), grille.getY() + u * 2.0f });
+        if (L.cols * L.rows >= 4) plate = plate.withCentre ({ grille.getCentreX(), grille.getY() + u * 1.6f });
+        g.setColour (Colours::black.withAlpha (0.25f)); g.fillRoundedRectangle (plate.translated (0.5f, 1.0f), 2.0f);
+        g.setColour (L.coverKind == Cover::Tweed ? Colour (0xff3a2414) : Colour (0xffd9d6cc).withAlpha (0.9f));
+        g.fillRoundedRectangle (plate, 2.0f);
+    }
+    // speakers behind the grille, the miked one (top left) highlighted
+    if (L.cols > 0)
+    {
+        auto sp = grille.reduced (u * 0.6f).withTrimmedTop (L.cols * L.rows >= 4 ? u * 2.2f : u * 1.6f);
+        if (L.horn) sp = sp.withTrimmedTop (u * 3.0f);
+        const float cw = sp.getWidth() / (float) L.cols, ch = sp.getHeight() / (float) L.rows;
+        const float d = jmin (cw, ch, L.speakerIn * u) * 0.94f;
+        for (int rIdx = 0; rIdx < L.rows; ++rIdx)
+            for (int cIdx = 0; cIdx < L.cols; ++cIdx)
+            {
+                const auto c = Point<float> (sp.getX() + cw * ((float) cIdx + 0.5f), sp.getY() + ch * ((float) rIdx + 0.5f));
+                const bool miked = rIdx == 0 && cIdx == 0;
+                g.setColour (Colours::black.withAlpha (0.28f)); g.fillEllipse (Rectangle<float> (d, d).withCentre (c));
+                g.setColour (Colours::black.withAlpha (0.35f)); g.fillEllipse (Rectangle<float> (d * 0.36f, d * 0.36f).withCentre (c));
+                if (miked)
+                {
+                    g.setColour (micui::colA.withAlpha (0.9f)); g.drawEllipse (Rectangle<float> (d, d).withCentre (c), 2.0f);
+                    g.setColour (micui::colA); g.fillEllipse (Rectangle<float> (5.0f, 5.0f).withCentre (c));
+                }
+            }
+        if (L.horn)
+        {
+            auto h = Rectangle<float> (u * 6.0f, u * 2.0f).withCentre ({ grille.getCentreX(), grille.getY() + u * 3.6f });
+            g.setColour (Colours::black.withAlpha (0.5f)); g.fillRoundedRectangle (h, 2.0f);
+        }
+    }
+    // corners
+    if (L.corner != 0)
+    {
+        const float cs = u * 2.0f;
+        g.setColour (Colour (L.corner));
+        for (auto p : { body.getTopLeft(), body.getTopRight().translated (-cs, 0), body.getBottomLeft().translated (0, -cs), body.getBottomRight().translated (-cs, -cs) })
+            g.fillRoundedRectangle (Rectangle<float> (p.x, p.y, cs, cs), 2.0f);
+    }
+    g.setColour (Colours::black.withAlpha (0.6f)); g.drawRoundedRectangle (body, 5.0f, 1.0f);
+}
+
 CabView::CabView (SkunkProcessor& p) : proc (p), speaker (p)
 {
+    addAndMakeVisible (art);
     addAndMakeVisible (speaker);
     speaker.onSelect = [this] (int) { repaint(); };
     setupColumn (mic[0], "micA", "MIC A");
@@ -2938,6 +3258,7 @@ void CabView::update()
     }
     speaker.setActive (a);
     speaker.refreshIfChanged();
+    art.setCab (cab == amp::Cab::CustomIR && ! proc.hasIR() ? amp::Cab::Closed4x12 : cab);
 }
 
 void CabView::paint (Graphics& g)
@@ -2966,7 +3287,9 @@ void CabView::paint (Graphics& g)
 void CabView::resized()
 {
     auto b = getLocalBounds().reduced (16);
-    speaker.setBounds (b.removeFromLeft (jmin (400, b.getHeight() + 70)));
+    auto left = b.removeFromLeft (jmin (460, b.getHeight() + 130));
+    art.setBounds (left.removeFromLeft (left.getWidth() * 37 / 100).withTrimmedTop (left.getHeight() / 8));
+    speaker.setBounds (left);
     b.removeFromLeft (20);
     const int colW = (b.getWidth() - 2 * 14) * 2 / 5;
     for (int i = 0; i < 2; ++i)
@@ -3006,7 +3329,10 @@ SkunkEditor::SkunkEditor (SkunkProcessor& p) : AudioProcessorEditor (p), proc (p
         for (int fam = 0; fam < 3; ++fam)
         {
             bool headed = false;
-            for (size_t i = 0; i < infos.size(); ++i)
+            std::vector<size_t> order;
+            for (size_t i = 0; i < infos.size(); ++i) order.push_back (i);
+            std::stable_sort (order.begin(), order.end(), [&] (size_t a, size_t b) { return infos[a].year < infos[b].year; });
+            for (size_t i : order)
             {
                 if (jlimit (0, 2, infos[i].family) != fam) continue;
                 if (! headed) { ampBox.addSectionHeading (skunk::tr (headings[fam])); headed = true; }

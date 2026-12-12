@@ -39,7 +39,7 @@ PanelTheme Chime30Model::theme() const
 
 void Chime30Model::prepare (double sampleRate, int)
 {
-    pa.prepare (sampleRate); pa.configure ({ -0.2f, 0.04f, 0.9f });
+    pa.prepare (sampleRate); pa.configure ({ -0.2f, 0.04f, 0.9f, PowerTube::EL84 });
     spk.prepare (sampleRate);
     for (auto* g : { &gs1, &gs2, &gs3 }) g->prepare (sampleRate);
     fs = sampleRate;

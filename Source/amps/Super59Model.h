@@ -26,6 +26,7 @@ public:
     PanelTheme theme() const override;
 
     int preferredCabinet() const override { return Cab::Closed4x12Vintage; }   // a plexi into vintage 25 W speakers
+    int year() const override { return 1969; }
     float outputDamping() const override { return 3.0f; }   // EL34s, modest feedback
     void prepare (double fs, int maxBlockSize) override;
     void reset() override;
@@ -39,7 +40,7 @@ private:
     float p[NumParams] {};
     bool dirty = true;
 
-    GridStage gs1, gs2, gs3;   // preamp tubes with grid conduction (bloom / touch)
+    GridStageOn<300, 100, 820> gs1, gs2, gs3;   // plexi: hot 820R cathodes   // preamp tubes with grid conduction (bloom / touch)
     PushPullStage pa;   // output tubes + transformer
     SpeakerDrive spk;   // the speaker, pushed
     Biquad hpIn, nShelf, nC, nDark, bShelf, bC, bCap, c2, miller, c3, presence, resonance;

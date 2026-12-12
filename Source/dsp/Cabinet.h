@@ -15,15 +15,18 @@ namespace amp {
 // then no cabinet. The index is what the "cab" parameter stores.
 namespace Cab
 {
-    constexpr int Open1x12 = 0, Open2x12 = 1, Open2x12Clean = 2, Closed2x12 = 3, Closed4x12 = 4, Closed4x12Vintage = 5,
-                  Bass8x10 = 6, Bass4x12 = 7, Bass4x10Horn = 8, Bass1x15 = 9, Bass1x18 = 10, CustomIR = 11, LineOut = 12;
-    constexpr int NumSpeakerCabs = 11;  // the speaker cabinets come first (0 .. 10)
+    constexpr int Open1x12 = 0, Open1x12Tweed = 1, Combo1x12 = 2, Open2x12 = 3, Open2x12Clean = 4, Closed2x12 = 5,
+                  Closed4x12 = 6, Closed4x12Vintage = 7, Closed4x12T75 = 8, Closed4x12Birch = 9,
+                  Bass8x10 = 10, Bass4x12 = 11, Bass4x10Horn = 12, Bass1x15 = 13, Bass1x18 = 14, CustomIR = 15, LineOut = 16;
+    constexpr int NumSpeakerCabs = 15;  // the speaker cabinets come first (0 .. 14)
 }
 
 inline const std::vector<std::string>& cabinetNames()
 {
-    static const std::vector<std::string> names { "1x12 Open Back", "2x12 Open Back (Alnico)", "2x12 Open Back (Clean)", "2x12 Closed Back (British)",
-                                                   "4x12 Closed Back (Modern)", "4x12 Closed Back (Vintage)", "8x10 Bass",
+    static const std::vector<std::string> names { "1x12 Open Back", "1x12 Open Back (Tweed)", "1x12 Combo (Californian)",
+                                                   "2x12 Open Back (Alnico)", "2x12 Open Back (Clean)", "2x12 Closed Back (British)",
+                                                   "4x12 Closed Back (Vintage)", "4x12 Closed Back (Old Green)", "4x12 Closed Back (Standard)",
+                                                   "4x12 Closed Back (Birch)", "8x10 Bass",
                                                    "4x12 Bass (British)", "4x10 Bass + Horn", "1x15 Bass (Vintage)", "1x18 Bass (British)",
                                                    "Custom IR", "Line Out (No Cab)" };
     return names;
@@ -70,7 +73,7 @@ private:
                 add (T::LowPass, 6400, 0.5);
                 outGain = 1.0f;
                 break;
-            case Cab::Closed4x12: // same voicing as the browser prototype
+            case Cab::Closed4x12: // 60 W "Vintage 30" style 12"s (SKUNK's reference 4x12, the browser prototype's voicing)
                 add (T::HighPass, 78, 0.8);
                 add (T::Peaking, 115, 1.4, 3.0);
                 add (T::Peaking, 480, 1.0, -3.0);
@@ -98,6 +101,46 @@ private:
                 add (T::LowPass, 5600, 0.7);
                 add (T::LowPass, 7500, 0.5);
                 outGain = 0.965f; // level-matched to the 4x12
+                break;
+            case Cab::Open1x12Tweed: // late-50s tweed combo: a 15 W alnico 12" in a small open pine box. Lean,
+                add (T::HighPass, 90, 0.7);      // loose lows, a big soft mid hump, an early and smooth top
+                add (T::Peaking, 140, 1.2, 1.0);
+                add (T::Peaking, 500, 1.0, -1.0);
+                add (T::Peaking, 1300, 0.9, 3.0);
+                add (T::Peaking, 2600, 1.2, 2.0);
+                add (T::LowPass, 4600, 0.7);
+                add (T::LowPass, 6000, 0.5);
+                outGain = 0.95f;
+                break;
+            case Cab::Combo1x12: // mid-80s Californian 1x12 combo with a 200 W hi-fi style 12": flat and
+                add (T::HighPass, 75, 0.75);     // extended, tight punchy lows, a clean presence lift, very little
+                add (T::Peaking, 110, 1.2, 2.0); // break-up colour
+                add (T::Peaking, 600, 1.0, -1.0);
+                add (T::Peaking, 2200, 1.1, 1.5);
+                add (T::Peaking, 4500, 1.5, 2.5);
+                add (T::LowPass, 7000, 0.7);
+                add (T::LowPass, 9000, 0.5);
+                outGain = 0.95f;
+                break;
+            case Cab::Closed4x12T75: // late-80s rack-rig 4x12 with 75 W ceramic 12"s: scooped low mids, tight
+                add (T::HighPass, 80, 0.8);       // bass and a sharp, bright upper peak around 4 kHz
+                add (T::Peaking, 110, 1.4, 3.0);
+                add (T::Peaking, 750, 1.0, -3.5);
+                add (T::Peaking, 2300, 1.2, 2.0);
+                add (T::Peaking, 4300, 1.6, 4.5);
+                add (T::LowPass, 5800, 0.7);
+                add (T::LowPass, 7200, 0.5);
+                outGain = 1.0f;
+                break;
+            case Cab::Closed4x12Birch: // 2000s British 4x12 in thick birch ply with 60 W "Vintage 30" style
+                add (T::HighPass, 72, 0.8);       // speakers: deep, solid lows, a strong upper-mid push near 2.8 kHz,
+                add (T::Peaking, 105, 1.2, 3.5);  // a stiff box that rings less
+                add (T::Peaking, 450, 1.0, -2.0);
+                add (T::Peaking, 1500, 1.1, 1.5);
+                add (T::Peaking, 2800, 1.2, 5.0);
+                add (T::LowPass, 4900, 0.7);
+                add (T::LowPass, 6200, 0.5);
+                outGain = 1.0f;
                 break;
             case Cab::Open2x12: // alnico "blue" speakers (chime)
                 add (T::HighPass, 85, 0.8);

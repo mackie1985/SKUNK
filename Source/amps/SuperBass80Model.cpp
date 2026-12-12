@@ -32,9 +32,9 @@ PanelTheme SuperBass80Model::theme() const
 
 void SuperBass80Model::prepare (double sampleRate, int)
 {
-    pa.prepare (sampleRate); pa.configure ({ -0.55f, 0.02f, 0.7f });
+    pa.prepare (sampleRate); pa.configure ({ -0.55f, 0.02f, 0.7f, PowerTube::EL34 });
     spk.prepare (sampleRate);
-    for (auto* g : { &gs1, &gs2 }) g->prepare (sampleRate);
+    gs1.prepare (sampleRate); gs2.prepare (sampleRate);
     fs = sampleRate;
     using T = Biquad::Type;
     hpIn.setup      (T::HighPass,  fs, 18,   0.0);
@@ -63,7 +63,7 @@ void SuperBass80Model::prepare (double sampleRate, int)
 void SuperBass80Model::reset()
 {
     pa.reset(); spk.reset();
-    for (auto* g : { &gs1, &gs2 }) g->reset();
+    gs1.reset(); gs2.reset();
     for (auto* b : { &hpIn, &v1Shelf, &c1, &c2, &miller, &bass, &mid, &treble, &slopeSh, &c3, &resonance }) b->reset();
     sag.reset();
     supply.reset();

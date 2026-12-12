@@ -35,12 +35,36 @@ inline float fastTanh (float x) noexcept
 }
 
 inline bool pushPullEnabled = true, speakerDriveEnabled = true;   // before/after comparisons only (demo renderer)
+inline bool powerTubeModelEnabled = true;   // before/after: the 1.9 generic tube curve
+
+// The power tube type. Each one's plate current follows Koren's pentode model in shape: a soft
+// cutoff whose sharpness is kp / mu, then a current that grows with the ~1.35th power of the
+// grid drive (not in a straight line), which is what shapes the hand-over between the two tubes
+// of a push-pull pair. The top is where the plate swings down to the knee: softer for EL34,
+// EL84 and 6V6 (they break up early and smoothly), harder for 6L6 and 6550 (more headroom, then
+// abrupt). Driven past 0 V the grid draws current and the driver can't push it much further.
+enum class PowerTube { Generic, EL34, SixL6, SixV6, EL84, Six550 };
+struct PowerTubeShape { float sharp, power, knee; };
+inline PowerTubeShape powerTubeShape (PowerTube t)
+{
+    switch (t)
+    {
+        case PowerTube::EL34:   return { 5.5f, 1.35f, 2.0f };   // mu 11, kp 60
+        case PowerTube::SixL6:  return { 5.5f, 1.35f, 3.5f };   // mu 8.7, kp 48
+        case PowerTube::SixV6:  return { 3.9f, 1.31f, 1.8f };   // mu 10.7, kp 41
+        case PowerTube::EL84:   return { 7.5f, 1.35f, 1.8f };   // mu ~19, a sharp cutoff
+        case PowerTube::Six550: return { 7.6f, 1.35f, 4.0f };   // mu 7.9, kp 60
+        case PowerTube::Generic:
+        default:                return { 0.0f, 1.0f, 0.0f };
+    }
+}
 
 struct PushPullSpec
 {
     float bias;        // grid bias relative to cutoff at -1: around -0.2 class A, -0.5..-0.6 class AB
     float imbalance;   // mismatch between the two tubes (0.01 - 0.05)
     float otDrive;     // output transformer saturation: 0 = none, ~1 = small vintage transformer pushed
+    PowerTube tube = PowerTube::Generic;
 };
 
 class PushPullStage
@@ -56,6 +80,9 @@ public:
     void configure (const PushPullSpec& s)
     {
         spec = s;
+        shape = powerTubeShape (s.tube);
+        useTube = s.tube != PowerTube::Generic && powerTubeModelEnabled;
+        tableReady = false;
         // Solve for the saturation level that makes the curve unity-gain at rest and topped
         // out at 1 (a few fixed-point steps), then measure its offset at rest.
         sat = 1.0f; norm = 1.0f; dc = 0.0f;
@@ -68,6 +95,11 @@ public:
             sat *= 1.0f / std::max (0.05f, top * norm);
         }
         dc = raw (0.0f);
+        if (useTube)
+        {   // the tube curve as a table (its pow/exp/log would cost more than the rest of the amp)
+            for (int i = 0; i <= kTable; ++i) table[i] = tubeDirect (kLo + (kHi - kLo) * (float) i / kTable);
+            tableReady = true;
+        }
     }
 
     inline float process (float x) noexcept
@@ -90,6 +122,26 @@ private:
     // as a softplus), soft saturation at sat
     inline float tubeI (float v) const noexcept
     {
+        if (useTube && tableReady)
+        {
+            const float f = (std::clamp (v, kLo, kHi - 1e-4f) - kLo) * ((float) kTable / (kHi - kLo));
+            const int i = (int) f;
+            const float u = f - (float) i;
+            return table[i] + u * (table[i + 1] - table[i]);
+        }
+        return tubeDirect (v);
+    }
+    inline float tubeDirect (float v) const noexcept
+    {
+        if (useTube)
+        {
+            if (v > 0.0f) v = 0.3f * fastTanh (v / 0.3f) + 0.05f * v;   // grid current holds the grid near 0 V
+            const float z = shape.sharp * (v + 1.0f);
+            const float e = (z > 20.0f ? z : std::log1p (std::exp (z))) / shape.sharp;   // Koren's soft cutoff
+            const float i = std::pow (e, shape.power);
+            const float r = i / sat;
+            return i / std::pow (1.0f + std::pow (r, shape.knee), 1.0f / shape.knee);   // the plate knee
+        }
         const float a = v + 1.0f;
         const float i = 0.5f * (a + std::sqrt (a * a + 0.04f));
         return sat * fastTanh (i / sat);
@@ -101,6 +153,11 @@ private:
     }
 
     PushPullSpec spec { -0.55f, 0.02f, 0.0f };
+    PowerTubeShape shape { 0.0f, 1.0f, 0.0f };
+    bool useTube = false, tableReady = false;
+    static constexpr int kTable = 4096;
+    static constexpr float kLo = -9.5f, kHi = 9.5f;
+    float table[kTable + 1] {};
     float sat = 1.0f, norm = 1.0f, dc = 0.0f;
     float aFlux = 0.0f, flux = 0.0f;
 };
@@ -118,6 +175,10 @@ inline SpeakerSpec speakerSpecFor (int cab)
     {
         case Cab::Open1x12:      return { 1.0f, 0.8f, 1.5f };   // ceramic 12" in a combo
         case Cab::Open2x12:      return { 1.6f, 1.1f, 2.5f };   // low-wattage alnicos: the first to give
+        case Cab::Open1x12Tweed: return { 1.8f, 1.2f, 2.5f };   // one 15 W alnico: gives first of all
+        case Cab::Combo1x12:     return { 0.25f, 0.4f, 0.8f };  // 200 W hi-fi 12": stays clean
+        case Cab::Closed4x12T75: return { 0.45f, 0.45f, 1.5f }; // four 75 W 12"s
+        case Cab::Closed4x12Birch: return { 0.6f, 0.55f, 1.7f }; // four 60 W 12"s: gritty upper mids
         case Cab::Open2x12Clean: return { 0.3f, 0.5f, 1.0f };   // hi-fi 12"s with lots of headroom
         case Cab::Bass8x10:      return { 0.4f, 0.7f, 1.0f };   // eight 10"s share the work
         case Cab::Bass4x12:      return { 0.5f, 0.6f, 1.4f };   // heavy-duty 12"s

@@ -86,15 +86,15 @@ static const std::vector<Setting> kSettings {
     { 2, "Jumped",       { { "super59.vol1", 6 }, { "super59.vol2", 7 }, { "super59.ch", 2 } } },
     { 2, "Dimed",        { { "super59.vol1", 10 }, { "super59.vol2", 10 }, { "super59.ch", 2 }, { "super59.bass", 4 },
                            { "super59.middle", 8 }, { "super59.treble", 5 }, { "super59.presence", 4 } } },
-    { 0, "Clean Verb",   { { "cab", 0 }, { "black65.volume", 3.5f }, { "black65.treble", 6 }, { "black65.bass", 4 }, { "black65.reverb", 4 } } },
-    { 0, "Edge Trem",    { { "cab", 0 }, { "black65.volume", 6.5f }, { "black65.reverb", 2.5f }, { "black65.speed", 5 }, { "black65.intensity", 5 } } },
-    { 1, "Chime",        { { "cab", 1 }, { "chime30.volume", 4.5f }, { "chime30.treble", 6 }, { "chime30.bass", 5 }, { "chime30.cut", 3 }, { "chime30.ch", 1 } } },
-    { 1, "Cranked",      { { "cab", 1 }, { "chime30.volume", 8.5f }, { "chime30.treble", 5 }, { "chime30.bass", 6 }, { "chime30.cut", 5 }, { "chime30.ch", 1 } } },
+    { 0, "Clean Verb",   { { "cab", (float) amp::Cab::Open1x12 }, { "black65.volume", 3.5f }, { "black65.treble", 6 }, { "black65.bass", 4 }, { "black65.reverb", 4 } } },
+    { 0, "Edge Trem",    { { "cab", (float) amp::Cab::Open1x12 }, { "black65.volume", 6.5f }, { "black65.reverb", 2.5f }, { "black65.speed", 5 }, { "black65.intensity", 5 } } },
+    { 1, "Chime",        { { "cab", (float) amp::Cab::Open2x12 }, { "chime30.volume", 4.5f }, { "chime30.treble", 6 }, { "chime30.bass", 5 }, { "chime30.cut", 3 }, { "chime30.ch", 1 } } },
+    { 1, "Cranked",      { { "cab", (float) amp::Cab::Open2x12 }, { "chime30.volume", 8.5f }, { "chime30.treble", 5 }, { "chime30.bass", 6 }, { "chime30.cut", 5 }, { "chime30.ch", 1 } } },
     { 8, "Clean",        { { "cab", (float) amp::Cab::Closed4x12 }, { "hot100.preamp", 4 }, { "hot100.ch", 0 }, { "hot100.master", 5 } } },
     { 8, "Crunch",       { { "cab", (float) amp::Cab::Closed4x12 }, { "hot100.preamp", 5 }, { "hot100.ch", 1 }, { "hot100.master", 5 } } },
     { 8, "Lead",         { { "cab", (float) amp::Cab::Closed4x12 }, { "hot100.preamp", 7 }, { "hot100.ch", 2 }, { "hot100.master", 5 }, { "hot100.middle", 7 }, { "hot100.presence", 6 } } },
-    { 4, "Clean Chorus", { { "cab", 2 }, { "crystal120.volume", 4.5f }, { "crystal120.effect", 1 }, { "crystal120.reverb", 3 }, { "crystal120.bright", 1 } } },
-    { 4, "Vibrato",      { { "cab", 2 }, { "crystal120.volume", 4.5f }, { "crystal120.effect", 2 }, { "crystal120.speed", 5 }, { "crystal120.depth", 6 } } },
+    { 4, "Clean Chorus", { { "cab", (float) amp::Cab::Open2x12Clean }, { "crystal120.volume", 4.5f }, { "crystal120.effect", 1 }, { "crystal120.reverb", 3 }, { "crystal120.bright", 1 } } },
+    { 4, "Vibrato",      { { "cab", (float) amp::Cab::Open2x12Clean }, { "crystal120.volume", 4.5f }, { "crystal120.effect", 2 }, { "crystal120.speed", 5 }, { "crystal120.depth", 6 } } },
     { 9, "Modern",       { { "cab", (float) amp::Cab::Closed4x12 }, { "dual100.gain", 7 }, { "dual100.mode", 1 } } },
     { 9, "Vintage Tube", { { "cab", (float) amp::Cab::Closed4x12 }, { "dual100.gain", 6 }, { "dual100.mode", 0 }, { "dual100.rect", 1 }, { "dual100.mid", 6 } } },
     { 11, "Bass Clean",   { { "cab", (float) amp::Cab::Bass8x10 }, { "bass300.gain", 3.5f } } },
@@ -111,6 +111,14 @@ static const std::vector<Setting> kSettings {
     { 10, "Block Lead",   { { "cab", (float) amp::Cab::Closed4x12 }, { "block120.ch", 1 }, { "block120.lpre", 7 } } },
     { 11, "1x15 Cab",     { { "cab", (float) amp::Cab::Bass1x15 }, { "bass300.gain", 3.5f } } },
     { 11, "1x18 Cab",     { { "cab", (float) amp::Cab::Bass1x18 }, { "bass300.gain", 3.5f } } },
+    { 14, "Tweed Edge",   { { "cab", (float) amp::Cab::Open1x12Tweed }, { "tweed57.inst", 5.5f } } },
+    { 14, "Tweed Dimed",  { { "cab", (float) amp::Cab::Open1x12Tweed }, { "tweed57.inst", 12 }, { "tweed57.mic", 6 } } },
+    { 15, "C+ Lead",      { { "cab", (float) amp::Cab::Combo1x12 } } },
+    { 15, "C+ Rhythm",    { { "cab", (float) amp::Cab::Combo1x12 }, { "calicplus.ch", 0 }, { "calicplus.volume", 8 } } },
+    { 16, "MP Dist",      { { "cab", (float) amp::Cab::Closed4x12T75 } } },
+    { 16, "MP Solid",     { { "cab", (float) amp::Cab::Closed4x12T75 }, { "rackmp.voicing", 2 } } },
+    { 17, "Citrus Dirty", { { "cab", (float) amp::Cab::Closed4x12Birch } } },
+    { 17, "Citrus Clean", { { "cab", (float) amp::Cab::Closed4x12Birch }, { "citrus50.ch", 0 } } },
 };
 
 static void apply (SkunkProcessor& p, const Setting& s)
@@ -162,7 +170,7 @@ int main (int argc, char** argv)
     }
     {   // built-in cabinet IRs: finite, start at once, level-matched to the EQ-band voicing
         for (double irFs : { 44100.0, 48000.0, 96000.0 })
-            for (int cab : { amp::Cab::Open1x12, amp::Cab::Open2x12, amp::Cab::Open2x12Clean, amp::Cab::Closed2x12, amp::Cab::Closed4x12, amp::Cab::Closed4x12Vintage, amp::Cab::Bass8x10, amp::Cab::Bass4x12, amp::Cab::Bass4x10Horn, amp::Cab::Bass1x15, amp::Cab::Bass1x18 })
+            for (int cab : { amp::Cab::Open1x12, amp::Cab::Open1x12Tweed, amp::Cab::Combo1x12, amp::Cab::Closed4x12T75, amp::Cab::Closed4x12Birch, amp::Cab::Open2x12, amp::Cab::Open2x12Clean, amp::Cab::Closed2x12, amp::Cab::Closed4x12, amp::Cab::Closed4x12Vintage, amp::Cab::Bass8x10, amp::Cab::Bass4x12, amp::Cab::Bass4x10Horn, amp::Cab::Bass1x15, amp::Cab::Bass1x18 })
             {
                 const auto ir = amp::makeCabinetIR (cab, irFs);
                 bool finite = true; double e = 0; int peakAt = 0; float pk = 0;
@@ -215,7 +223,11 @@ int main (int argc, char** argv)
         for (auto& a : infos) { guitar += a.family == 0; bass += a.family == 1; caps += a.family == 2; }
         auto fam = [&] (const char* id) { for (auto& a : infos) if (a.id == id) return a.family; return -1; };
         const bool ids = infos[(size_t) 3].id == "superbass70" && infos[(size_t) 6].id == "superbass80" && infos[(size_t) 11].id == "bass300";
-        check (ids && guitar == 9 && bass == 5 && caps == 1 && fam ("superbass70") == 1 && fam ("superbass80") == 1 && fam ("bass300") == 1 && fam ("rackdi") == 1,
+        const bool added = infos[(size_t) 14].id == "tweed57" && infos[(size_t) 15].id == "calicplus" && infos[(size_t) 16].id == "rackmp"
+                        && infos[(size_t) 17].id == "citrus50" && infos[(size_t) 18].id == "nam";
+        check (added && infos[(size_t) 14].year < infos[0].year && infos[(size_t) 17].year > infos[(size_t) 10].year,
+               "2.0 amps are added before NAM and sorted into the menu by year");
+        check (ids && guitar == 13 && bass == 5 && caps == 1 && fam ("superbass70") == 1 && fam ("superbass80") == 1 && fam ("bass300") == 1 && fam ("rackdi") == 1,
                "the amp menu groups guitar amps, bass amps (Super 92 70s/80s, Bass 300/800, Rack DI) and captures, without renumbering");
     }
 
@@ -517,8 +529,12 @@ int main (int argc, char** argv)
         // a 121-style ribbon has no 57-style presence peak and fuller lows, but its top stays flat to ~8 kHz
         std::printf ("ribbon vs dynamic, highs relative to level: %.2f dB darker\n", (band (ref, true) - rmsDb (ref)) - (band (ribbon, true) - rmsDb (ribbon)));
         check ((band (ref, true) - rmsDb (ref)) - (band (ribbon, true) - rmsDb (ribbon)) > 1.0, "ribbon mic is darker than the dynamic (relative to its level)");
-        check (std::abs (rmsDb (edge) - rmsDb (ref)) < 1.5 && std::abs (rmsDb (cap) - rmsDb (ref)) < 1.5 && std::abs (rmsDb (ribbon) - rmsDb (ref)) < 1.5,
-               "moving or changing the mic keeps the level within 1.5 dB");
+        // The cone edge is quieter for real (the cone there moves less and beams past the mic):
+        // with the physical cone model about 4-5 dB. The cap and another mic type stay level.
+        check (std::abs (rmsDb (cap) - rmsDb (ref)) < 1.5 && std::abs (rmsDb (ribbon) - rmsDb (ref)) < 1.5,
+               "moving to the cap or changing the mic keeps the level within 1.5 dB");
+        check (rmsDb (edge) - rmsDb (ref) < 0.0 && rmsDb (edge) - rmsDb (ref) > -6.0,
+               "the cone edge is somewhat quieter, but not more than 6 dB");
         check (lrDiff (ref, bSame) < 1e-4, "blend fully to mic B with the same settings sounds the same");
         auto lineRef = micRender ({}, amp::Cab::LineOut);
         auto lineMic = micRender ({ { "micA.position", 1.0f }, { "mic.blend", 50.0f } }, amp::Cab::LineOut);
@@ -640,6 +656,18 @@ int main (int argc, char** argv)
                    && cabAfter ("Layout7d") == amp::Cab::LineOut && cabAfter ("Layout7e") == amp::Cab::Open2x12Clean,
                "v1.7 presets keep their cabinet after the closed 2x12 was added");
         for (auto n : { "Layout7a", "Layout7b", "Layout7c", "Layout7d", "Layout7e" }) proc->deletePreset (n);
+        // a v1.9 preset (layout 8): NAM Capture was amp 14, Rack DI 13 stays
+        for (auto& pr : std::initializer_list<std::pair<const char*, int>> { { "Layout8a", 14 }, { "Layout8b", 13 } })
+            SkunkProcessor::getPresetFolder().getChildFile (String (pr.first) + ".skunkpreset").replaceWithText (
+                "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Skunk layout=\"8\"><PARAM id=\"amp\" value=\"" + String (pr.second) + ".0\"/><PARAM id=\"cab\" value=\"12.0\"/></Skunk>");
+        check ((! proc->hasNamSupport() || ampIdAfter ("Layout8a") == "nam") && ampIdAfter ("Layout8b") == "rackdi"
+                   && (int) getParam (*proc, "cab") == amp::Cab::LineOut,
+               "v1.9 presets keep NAM Capture and their cabinet after the 2.0 amps and cabinets were added");
+        SkunkProcessor::getPresetFolder().getChildFile ("Layout8c.skunkpreset").replaceWithText (
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Skunk layout=\"8\"><PARAM id=\"amp\" value=\"1.0\"/><PARAM id=\"cab\" value=\"1.0\"/></Skunk>");
+        check (cabAfter ("Layout8c") == amp::Cab::Open2x12, "v1.9 presets keep the alnico 2x12 (cab 1 -> 3)");
+        proc->deletePreset ("Layout8c");
+        for (auto n : { "Layout8a", "Layout8b" }) proc->deletePreset (n);
         proc->savePreset ("Temp");
         check (proc->deletePreset ("Temp") && ! proc->getPresetNames().contains ("Temp"), "delete preset");
     }
@@ -670,7 +698,7 @@ int main (int argc, char** argv)
     // ---- screenshots ----
     if (argc > 3)
     {
-        const int shotSetting[] = { 7, 9, 5, 20, 14, 3, 22, 1, 13, 16, 29, 18, 24, 26 }; // per amp, in menu order
+        const int shotSetting[] = { 7, 9, 5, 20, 14, 3, 22, 1, 13, 16, 29, 18, 24, 26, 32, 34, 36, 38 }; // per amp index
         for (int a = 0; a < (int) proc->getAmpInfo().size() && a < (int) std::size (shotSetting); ++a)
         {
             apply (*proc, kSettings[(size_t) shotSetting[a]]);

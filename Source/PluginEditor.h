@@ -65,6 +65,7 @@ private:
     struct Knob // one cell of the knob row: a knob, or a stack of small rocker switches
     {
         bool centre = false; // flat at 12 o'clock (arrows under the label)
+        bool fader = false;  // drawn as a vertical slider
         std::vector<std::unique_ptr<SegmentedChoice>> rockers;
         std::unique_ptr<juce::Slider> slider;
         std::unique_ptr<juce::Label> label;
@@ -275,6 +276,18 @@ private:
     float xToPosition (float x) const;
 };
 
+// CAB page: a front view of the whole selected cabinet, styled after the cabinets each one is
+// modelled on (covering, grille cloth, piping, speaker layout; no makers' logos), with the miked
+// speaker highlighted.
+class CabArt : public juce::Component
+{
+public:
+    void paint (juce::Graphics&) override;
+    void setCab (int c) { if (c != cab) { cab = c; repaint(); } }
+private:
+    int cab = -1;
+};
+
 // CAB page: mic placement on the built-in cabinets.
 class CabView : public juce::Component
 {
@@ -295,6 +308,7 @@ private:
         juce::Rectangle<int> area;
     };
     SkunkProcessor& proc;
+    CabArt art;
     SpeakerView speaker;
     MicColumn mic[2];
     juce::Slider blend;

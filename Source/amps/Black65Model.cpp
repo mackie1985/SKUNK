@@ -38,7 +38,7 @@ PanelTheme Black65Model::theme() const
 
 void Black65Model::prepare (double sampleRate, int)
 {
-    pa.prepare (sampleRate); pa.configure ({ -0.55f, 0.03f, 1.0f });
+    pa.prepare (sampleRate); pa.configure ({ -0.55f, 0.03f, 1.0f, PowerTube::SixV6 });
     spk.prepare (sampleRate);
     for (auto* g : { &gs1, &gs2 }) g->prepare (sampleRate);
     fs = sampleRate;

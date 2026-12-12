@@ -33,9 +33,9 @@ PanelTheme Lead2203Model::theme() const
 
 void Lead2203Model::prepare (double sampleRate, int)
 {
-    pa.prepare (sampleRate); pa.configure ({ -0.55f, 0.02f, 0.6f });
+    pa.prepare (sampleRate); pa.configure ({ -0.55f, 0.02f, 0.6f, PowerTube::EL34 });
     spk.prepare (sampleRate);
-    for (auto* g : { &gs1, &gs2 }) g->prepare (sampleRate);
+    gs1.prepare (sampleRate); gs2.prepare (sampleRate);
     for (auto* g : { &cs1 }) g->prepare (sampleRate);
     fs = sampleRate;
     using T = Biquad::Type;
@@ -66,7 +66,7 @@ void Lead2203Model::prepare (double sampleRate, int)
 void Lead2203Model::reset()
 {
     pa.reset(); spk.reset();
-    for (auto* g : { &gs1, &gs2 }) g->reset();
+    gs1.reset(); gs2.reset();
     for (auto* g : { &cs1 }) g->reset();
     for (auto* b : { &hpIn, &v1Shelf, &c1, &bright, &v2Shelf, &c2, &c3hp, &miller, &c4, &presence, &resonance })
         b->reset();

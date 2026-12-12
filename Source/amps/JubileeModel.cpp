@@ -23,9 +23,9 @@ std::vector<ParamSpec> JubileeModel::params() const
 
 void JubileeModel::prepare (double sampleRate, int)
 {
-    pa.prepare (sampleRate); pa.configure ({ -0.55f, 0.02f, 0.6f });
+    pa.prepare (sampleRate); pa.configure ({ -0.55f, 0.02f, 0.6f, PowerTube::EL34 });
     spk.prepare (sampleRate);
-    for (auto* g : { &gs1, &gs2 }) g->prepare (sampleRate);
+    gs1.prepare (sampleRate); gs2.prepare (sampleRate);
     fs = sampleRate;
     using T = Biquad::Type;
     hp0.setup       (T::HighPass,  fs, 45,   0.7);
@@ -56,7 +56,7 @@ void JubileeModel::prepare (double sampleRate, int)
 void JubileeModel::reset()
 {
     pa.reset(); spk.reset();
-    for (auto* g : { &gs1, &gs2 }) g->reset();
+    gs1.reset(); gs2.reset();
     for (auto* b : { &hp0, &c1, &bright, &midP, &c2, &lp1, &c3, &presence, &resonance })
         b->reset();
     toneStack.reset();
