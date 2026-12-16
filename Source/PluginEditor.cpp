@@ -2037,7 +2037,7 @@ void SlotView::paintRat (Graphics& g)
     g.setColour (white);
     g.drawRect (ratStrip, 1.4f);
     g.setFont (uiFont (10.0f));
-    const int n = (int) jmin<size_t> (3, knobs.size());
+    const int n = jmin (3, (int) knobs.size());
     for (int i = 0; i < n; ++i)
     {
         auto cell = ratStrip.withWidth (ratStrip.getWidth() / 3.0f).translated (ratStrip.getWidth() * (float) i / 3.0f, 0.0f);
