@@ -93,7 +93,8 @@ void Tweed57Model::updateTargets()
 void Tweed57Model::process (float* s, int numSamples) noexcept
 {
     updateTargets();
-    spk.setCabinet (speakerCab);
+    spk.setCabinet (speakerCab, outputDamping());
+    speakerLoadInside = spk.loadInside();
     for (int i = 0; i < numSamples; ++i)
     {
         hNow = supply.headroom();
@@ -112,7 +113,7 @@ void Tweed57Model::process (float* s, int numSamples) noexcept
         x = c3.process (x);
         x = sag.process (x);
         supply.update (sag.gainReductionDb());
-        x = pa.process (x * 1.7f * piDrive.next());         // two 6V6s, no feedback
+        x = pa.process (spk.loadIn (x) * 1.7f * piDrive.next());         // two 6V6s, no feedback
         x = otHigh.process (otLow.process (x));
         x = spk.process (x);
         s[i] = x * 0.42f;

@@ -191,7 +191,7 @@ int main (int argc, char** argv)
 
     {   // the closed 2x12 (60 W "Vintage 30" style): menu entry, and a more forward upper-mid bite than the other closed cabs
         const auto& names = amp::cabinetNames();
-        check ((int) names.size() == amp::Cab::LineOut + 1 && names[(size_t) amp::Cab::Closed2x12] == "2x12 Closed Back (British)"
+        check ((int) names.size() == amp::Cab::LineOut + 1 && names[(size_t) amp::Cab::Closed2x12] == "2x12 Closed Back (Vintage)"
                    && names[(size_t) amp::Cab::CustomIR] == "Custom IR" && names[(size_t) amp::Cab::LineOut] == "Line Out (No Cab)"
                    && names[(size_t) amp::Cab::Bass1x18] == "1x18 Bass (British)",
                "the cabinet menu lists the 2x12 closed back and keeps its order");
@@ -507,7 +507,8 @@ int main (int argc, char** argv)
         {
             apply (*proc, kSettings[1]);
             setParam (*proc, "cab", (float) cab);
-            for (auto* id : { "micA.type", "micA.position", "micA.distance", "micB.type", "micB.position", "micB.distance", "mic.blend" })
+            for (auto* id : { "micA.type", "micA.position", "micA.distance", "micB.type", "micB.position", "micB.distance", "mic.blend",
+                              "micA.pan", "micB.pan", "micA.phase", "micB.phase", "micA.on", "micB.on" })
                 if (auto* prm = proc->apvts.getParameter (id)) prm->setValueNotifyingHost (prm->getDefaultValue());
             for (auto& m : mics) setParam (*proc, m.first, m.second);
             proc->prepareToPlay (fs, bs);
@@ -536,6 +537,26 @@ int main (int argc, char** argv)
         check (rmsDb (edge) - rmsDb (ref) < 0.0 && rmsDb (edge) - rmsDb (ref) > -6.0,
                "the cone edge is somewhat quieter, but not more than 6 dB");
         check (lrDiff (ref, bSame) < 1e-4, "blend fully to mic B with the same settings sounds the same");
+        {   // stereo mics: pan (as a balance), polarity and on / off
+            auto refR = lastRight;   // placeholder, refreshed below
+            auto c = micRender ({});              refR = lastRight;
+            auto hardL = micRender ({ { "micA.pan", -100.0f } });   auto hardLR = lastRight;
+            auto inv = micRender ({ { "micA.phase", 1.0f } });
+            auto off = micRender ({ { "micA.on", 0.0f } });          auto offR = lastRight;
+            double invErr = 0.0, rightRms = 0.0, offRms = 0.0;
+            for (size_t i = 0; i < c.size(); ++i)
+            {
+                invErr = std::max (invErr, (double) std::abs (inv[i] + c[i]));
+                rightRms += (double) hardLR[i] * hardLR[i];
+                offRms += (double) off[i] * off[i] + (double) offR[i] * offR[i];
+            }
+            check (lrDiff (c, ref) == 0.0 && lrDiff (refR, c) == 0.0, "a centred mic plays the same on left and right as before");
+            check (lrDiff (hardL, c) == 0.0 && rightRms == 0.0, "mic A panned hard left: full level on the left, nothing on the right");
+            check (invErr < 1e-6, "the polarity switch flips mic A's signal");
+            check (offRms == 0.0, "mic A switched off (blend at A) is silent");
+            auto none = micRender ({ { "micA.on", 0.0f }, { "micB.on", 0.0f }, { "micA.position", 1.0f }, { "mic.blend", 50.0f } });
+            check (lrDiff (none, ref) == 0.0, "both mics off: the cabinet without any mic colour");
+        }
         auto lineRef = micRender ({}, amp::Cab::LineOut);
         auto lineMic = micRender ({ { "micA.position", 1.0f }, { "mic.blend", 50.0f } }, amp::Cab::LineOut);
         check (lrDiff (lineRef, lineMic) == 0.0, "mics have no effect on Line Out");
@@ -813,7 +834,7 @@ int main (int argc, char** argv)
         for (int page = 0; page < 4; ++page)   // modulation, filter, gate, newer drives, bass pedals
         {
             const int t6[4][4] { { amp::PedalType::Chorus, amp::PedalType::Flanger, amp::PedalType::Phaser, amp::PedalType::NoiseSup },
-                                 { amp::PedalType::Vibe, amp::PedalType::EnvFilter, amp::PedalType::Empty, amp::PedalType::Empty },
+                                 { amp::PedalType::Vibe, amp::PedalType::EnvFilter, amp::PedalType::OD250, amp::PedalType::Empty },
                                  { amp::PedalType::SD1, amp::PedalType::BD2, amp::PedalType::Rat, amp::PedalType::HM2 },
                                  { amp::PedalType::BassDI, amp::PedalType::B7K, amp::PedalType::Empty, amp::PedalType::Empty } };
             for (int sl = 1; sl <= 4; ++sl)

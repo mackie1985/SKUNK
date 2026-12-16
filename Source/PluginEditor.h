@@ -11,6 +11,10 @@ class AmpLookAndFeel : public juce::LookAndFeel_V4
 {
 public:
     AmpLookAndFeel();
+    int getSliderThumbRadius (juce::Slider& s) override
+    {   // the mic pan slider uses its full width (its thumb is drawn narrow)
+        return s.getProperties()["style"] == "pan" ? 6 : LookAndFeel_V4::getSliderThumbRadius (s);
+    }
     void drawRotarySlider (juce::Graphics&, int x, int y, int w, int h, float pos,
                            float start, float end, juce::Slider&) override;
     void drawComboBox (juce::Graphics&, int w, int h, bool down, int, int, int, int, juce::ComboBox&) override;
@@ -154,6 +158,13 @@ private:
 
 // One slot on the board: empty ("+ ADD PEDAL") or a pedal with knobs, footswitch and
 // move-left / move-right / remove buttons.
+// A click area with no look of its own (the pedal face paints the button), e.g. the analog delay's MOD button.
+struct ClickPad : public juce::Component
+{
+    std::function<void()> onClick;
+    void mouseUp (const juce::MouseEvent& e) override { if (contains (e.getPosition()) && onClick) onClick(); }
+};
+
 class SlotView : public juce::Component, public juce::DragAndDropTarget, private juce::Timer
 {
 public:
@@ -182,6 +193,8 @@ private:
     std::vector<Knob> knobs;
     std::vector<std::unique_ptr<PedalRocker>> rockers;   // Uni-Vibe / Mu-Tron switches (pedalDefs order)
     std::unique_ptr<Footswitch> foot;
+    std::unique_ptr<ClickPad> modBtn;      // Moss Echo: MOD on / off (k4 0 or 10)
+    juce::Rectangle<float> modLed, ratStrip, ratLogo;
     std::unique_ptr<SegmentedChoice> mode; // Silver Boost normal / bright
     std::unique_ptr<StackButtons> ratio, meterSel; // FET 76
     std::unique_ptr<VuMeter> meter;                // FET 76
@@ -191,6 +204,7 @@ private:
     void paintKlon (juce::Graphics&);
     void paintMuff (juce::Graphics&);
     void paintMxr (juce::Graphics&);
+    void paintRat (juce::Graphics&);
     void paintTs (juce::Graphics&);
     void paintEp (juce::Graphics&);
     void paintFuzzFace (juce::Graphics&);
@@ -199,6 +213,8 @@ private:
     void paintMutron (juce::Graphics&);
     void paintGeq (juce::Graphics&);    // the White Seven's slider panel (on a BOSS body)
     bool isBoss() const;
+    bool isMxr() const { return type == amp::PedalType::Comp || type == amp::PedalType::Phaser
+                              || type == amp::PedalType::Flanger117 || type == amp::PedalType::CarbonDelay; }
     float plateY = 0.0f, tsBoxY = 0.0f, mxrLogoY = 0.0f, bossStepY = 0.0f, epNameY = 0.0f;
     juce::Rectangle<float> treadle, geqArea, panelArea;
     int bossCentreKnob = 0;
@@ -265,7 +281,7 @@ private:
     SkunkProcessor& proc;
     std::unique_ptr<juce::ParameterAttachment> posA, posB;
     float pA = 0.3f, pB = 0.6f;
-    float seen[3] { -1, -1, -1 };
+    float seen[5] { -1, -1, -1 };
     int dragging = -1, selected = 0;
     juce::Rectangle<float> presetButton (int i) const; // CAP / CONE / EDGE
     static constexpr float presetPos[3] { 0.0f, 0.55f, 1.0f };
@@ -301,10 +317,13 @@ public:
 private:
     struct MicColumn
     {
-        juce::Label title, typeLbl, posLbl, distLbl;
+        juce::Label title, typeLbl, posLbl, distLbl, panLbl, panL, panR;
         std::unique_ptr<SegmentedChoice> type;
-        juce::Slider pos, dist;
-        std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> posAtt, distAtt;
+        juce::Slider pos, dist, pan;
+        juce::TextButton phase { juce::String::fromUTF8 ("\xc3\x98") };   // the usual polarity sign
+        juce::TextButton onOff { "ON" };
+        std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> posAtt, distAtt, panAtt;
+        std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> phaseAtt, onAtt;
         juce::Rectangle<int> area;
     };
     SkunkProcessor& proc;
@@ -316,6 +335,7 @@ private:
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> blendAtt;
     juce::Rectangle<int> blendArea;
     bool active = true;
+    bool micOnShown[2] { true, true };
     void setupColumn (MicColumn&, const juce::String& prefix, const juce::String& title);
 };
 
@@ -445,7 +465,7 @@ private:
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> inAtt, gateAtt, outAtt;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> limAtt, dualAtt;
 
-    float mIn = 0, mOut = 0;
+    float mIn = 0, mOut = 0, cpu = 0;
     juce::uint32 clipInUntil = 0, clipOutUntil = 0; // clip LEDs stay lit until this time (ms)
     void mouseDown (const juce::MouseEvent&) override; // click the meters to clear the clip LEDs
     void mouseMove (const juce::MouseEvent&) override; // hand cursor over the logo (About)

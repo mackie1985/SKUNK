@@ -1141,6 +1141,370 @@ private:
     float g = 10, mix = 0.5f, outGain = 1;
 };
 
+// DOD 250 style overdrive / preamp (the late-70s grey box): a 741 op-amp in non-inverting gain,
+// GAIN a 500k reverse-log pot in the ground leg (10k + pot, 47 nF: the less resistance, the more
+// gain and the higher the bass cut), then a pair of silicon 1N914s to ground behind 10k with
+// 1 nF across them, and LEVEL. No tone control. The 741's slow slew rate and narrow bandwidth
+// at high gain take the edge off the top: grainy rather than fizzy. Low gain with the level up
+// is the classic "preamp" use, pushing an amp; up full it is a raw, open distortion.
+class Grey250 : public Pedal
+{
+public:
+    float gain = 5.0f, level = 5.0f;
+    void prepare (double fs) override
+    {
+        sr = fs;
+        inHp.setup (OnePole::Kind::HighPass, fs, 32.0);     // 10 nF into 500k
+        dcHp.setup (OnePole::Kind::HighPass, fs, 16.0);     // 10 uF out, into the diodes
+        clipLp.setup (OnePole::Kind::LowPass, fs, 15900.0); // 10k + 1 nF across the diodes
+        update(); reset();
+    }
+    void reset() override { inHp.reset(); leg.reset(); gbw.reset(); dcHp.reset(); clipLp.reset(); slew = 0.0f; }
+    void update() override
+    {
+        const float rg = 10e3f + 500e3f * (1.0f - pedalmath::audioTaper (gain / 10.0f));   // reverse-log: gain comes on late
+        a = 1e6f / rg;
+        leg.setup (OnePole::Kind::HighPass, sr, 1.0 / (2.0 * 3.14159265358979 * (double) rg * 47e-9));
+        gbw.setup (OnePole::Kind::LowPass, sr, std::clamp (1.0e6 / (1.0 + (double) a), 3000.0, 20000.0));   // 741: 1 MHz
+        maxStep = (float) (0.5e6 / sr);   // 0.5 V/us slew rate (signal units ~ volts, as the rails below)
+        outGain = 2.0f * pedalmath::audioTaper (level / 10.0f) * 2.0f * kCal;
+    }
+    float process (float x) noexcept override
+    {
+        const float in = inHp.process (x);
+        float v = in + leg.process (in) * a;
+        v = gbw.process (v);
+        v = pedalmath::knee (v, 4.0f, 4.0f);                 // the op-amp runs out of swing on a 9 V battery
+        slew += std::clamp (v - slew, -maxStep, maxStep);    // 741 slew limit
+        v = pedalmath::knee (dcHp.process (slew), 0.55f, 4.5f);    // 1N914 pair to ground
+        return clipLp.process (v) * outGain;
+    }
+    static inline const float kCal = pedalmath::dB (-5.5f); // level 5, gain 4: as loud as the Green 808 at its defaults (measured)
+private:
+    double sr = 48000;
+    OnePole inHp, leg, gbw, dcHp, clipLp;
+    float a = 10, maxStep = 1, slew = 0, outGain = 1;
+};
+
+
+// Mid-60s germanium treble booster (Rangemaster style): one PNP germanium transistor in common
+// emitter, a 5 nF input cap that only lets the treble in (the pickup sees a ~30k load: the lows
+// roll off below ~1 kHz), high gain, and a small output cap into the volume pot. The germanium
+// clips softly and lopsidedly (cutoff one way, a slower saturation the other) - pushed into a
+// British amp it adds bite and sustain rather than fuzz. One knob: BOOST (the output volume).
+class CopperTreble : public Pedal
+{
+public:
+    float boost = 6.0f;
+    void prepare (double fs) override
+    {
+        sr = fs;
+        inHp.setup (OnePole::Kind::HighPass, fs, 950.0);     // 5 nF into the base bias network
+        leak.setup (OnePole::Kind::LowPass, fs, 400.0);      // what the pickup still pushes through below it
+        outHp.setup (OnePole::Kind::HighPass, fs, 320.0);    // 10 nF out, into the pot and the amp
+        topLp.setup (OnePole::Kind::LowPass, fs, 9000.0);    // a slow germanium transistor
+        update(); reset();
+    }
+    void reset() override { inHp.reset(); leak.reset(); outHp.reset(); topLp.reset(); }
+    void update() override { outGain = 2.2f * pedalmath::audioTaper (boost / 10.0f) * kCal; }
+    float process (float x) noexcept override
+    {
+        float v = (inHp.process (x) + 0.12f * leak.process (x)) * 18.0f;   // ~25 dB of gain on the treble
+        // PNP germanium: soft cutoff one way, a rounder, later saturation the other
+        v = v >= 0.0f ? pedalmath::knee (v, 1.1f, 2.6f) : pedalmath::knee (v, 1.8f, 1.7f);
+        return topLp.process (outHp.process (v)) * outGain;
+    }
+    static inline const float kCal = pedalmath::dB (-9.5f);  // boost 6: as loud as the Silver Boost at its default (measured)
+private:
+    double sr = 48000;
+    OnePole inHp, leak, outHp, topLp;
+    float outGain = 1;
+};
+
+// MXR M117 style flanger: a 1024-stage BBD, swept by a triangle LFO *up* from where MANUAL sets
+// it (WIDTH = how far), REGEN feeding the delayed signal back (up to a metallic jet whine), and
+// the wet path half-and-half with the dry. Wider and more resonant than the Purple Flange.
+class NightFlange : public Pedal
+{
+public:
+    float manual = 5.0f, width = 5.0f, speed = 3.0f, regen = 5.0f;
+    void prepare (double fs) override
+    {
+        sr = fs; line.prepare (fs, 30.0);
+        wetLp.setup (Biquad::Type::LowPass, fs, 9000.0, -3.0);
+        fbHp.setup (OnePole::Kind::HighPass, fs, 40.0);
+        update(); reset();
+    }
+    void reset() override { line.reset(); wetLp.reset(); fbHp.reset(); fb = 0.0f; }
+    void update() override
+    {
+        lfo.setRate (0.06 * std::pow (160.0, speed / 10.0), sr);       // 0.06 .. ~10 Hz
+        minMs = (float) (5.0 * std::pow (0.3 / 5.0, manual / 10.0));   // MANUAL up = shorter delay = higher notches
+        oct = 3.5f * width / 10.0f;                                    // up to 3.5 octaves of sweep
+        feedback = 0.93f * std::pow (regen / 10.0f, 0.8f);
+    }
+    float process (float x) noexcept override
+    {
+        line.push (x + fbHp.process (fb) * feedback);
+        const float ms = minMs * std::pow (2.0f, oct * lfo.next());   // the clock sweeps the delay up from MANUAL
+        const float wet = wetLp.process (line.read (std::max (0.15f, ms) * (float) sr / 1000.0f));
+        fb = std::tanh (wet * 1.2f) / 1.2f;
+        return (x + wet) * 0.6f;
+    }
+private:
+    double sr = 48000; BbdLine line; PedalTriLfo lfo; Biquad wetLp; OnePole fbHp;
+    float minMs = 1, oct = 1.5f, feedback = 0.4f, fb = 0;
+};
+
+// MXR Carbon Copy style analog delay: two BBD chips, 20 - 600 ms, dark repeats that darken
+// further each time round, REGEN up to self-oscillation, MIX for the echo level (the dry
+// signal passes untouched), and MOD - the internal wobble of the repeats (0 = off).
+class MossEcho : public Pedal
+{
+public:
+    float regen = 4.0f, mix = 4.0f, delay = 5.0f, mod = 0.0f;
+    void prepare (double fs) override
+    {
+        sr = fs;
+        int size = 1;
+        while (size < (int) (0.65 * fs) + 8) size <<= 1;
+        buf.assign ((size_t) size, 0.0f);
+        mask = size - 1;
+        dcHp.setup (OnePole::Kind::HighPass, fs, 70.0);
+        update(); reset();
+        delaySamples = targetDelay;
+    }
+    void reset() override
+    {
+        std::fill (buf.begin(), buf.end(), 0.0f);
+        lp1.reset(); lp2.reset(); outLp.reset(); dcHp.reset();
+        wPos = 0; ph = 0.0;
+        delaySamples = targetDelay;
+    }
+    void update() override
+    {
+        const double ms = 20.0 * std::pow (30.0, delay / 10.0);                                  // 20 .. 600 ms
+        targetDelay = ms * 0.001 * sr;
+        const double bw = std::clamp (6000.0 * std::pow (20.0 / ms, 0.28), 2200.0, 6000.0);     // slower BBD clock = darker
+        lp1.setup (OnePole::Kind::LowPass, sr, bw);
+        lp2.setup (OnePole::Kind::LowPass, sr, bw * 1.25);
+        outLp.setup (OnePole::Kind::LowPass, sr, bw * 1.1);
+        wet = 1.2f * std::pow (mix / 10.0f, 1.2f);
+        fb = 1.1f * std::pow (regen / 10.0f, 0.85f);
+        glide = (float) (1.0 - std::exp (-1.0 / (0.15 * sr)));
+        modDepth = 0.008 * mod / 10.0;                         // up to +-0.8 % of the delay: a gentle chorus on the repeats
+        phInc = 2.0 * kPi * (0.5 + 1.2 * mod / 10.0) / sr;
+    }
+    float process (float x) noexcept override
+    {
+        delaySamples += (targetDelay - delaySamples) * glide;
+        ph += phInc; if (ph > 2.0 * kPi) ph -= 2.0 * kPi;
+        const double d = std::clamp (delaySamples * (1.0 + 0.0015 * std::sin (0.37 * ph) + modDepth * std::sin (ph)), 2.0, (double) mask - 2.0);
+        const double rp = (double) wPos - d;
+        const int i0 = (int) std::floor (rp);
+        const float fr = (float) (rp - i0);
+        const float a = buf[(size_t) (i0 & mask)], b = buf[(size_t) ((i0 + 1) & mask)];
+        const float tap = lp2.process (lp1.process (a + (b - a) * fr));
+        buf[(size_t) wPos] = dcHp.process (std::tanh ((x + tap * fb) * 0.8f) / 0.8f);
+        wPos = (wPos + 1) & mask;
+        return x + outLp.process (tap) * wet;
+    }
+private:
+    double sr = 48000, delaySamples = 0, targetDelay = 0, ph = 0, phInc = 0, modDepth = 0;
+    std::vector<float> buf;
+    int mask = 0, wPos = 0;
+    OnePole lp1, lp2, outLp, dcHp;
+    float wet = 0.4f, fb = 0.3f, glide = 0.001f;
+};
+
+// Intelligent harmonizer for guitar solos (the "orchestrated" lead of multitracked 70s rock):
+// one or two extra voices a diatonic interval away - a third and a fifth above by default -
+// following the KEY and SCALE you set, so a third is major or minor wherever the scale says.
+//   - pitch: a streaming YIN on a decimated copy (every ~8 ms, 75 Hz .. 1.2 kHz),
+//   - voices: TD-PSOLA - two-period Hann grains taken one period apart from the input and laid
+//     down at the new period, so the shifted voice keeps the guitar's attack and tone (no
+//     chorus-like smear); bends stay parallel (the interval is chosen per note, the ratio is
+//     a fixed number of semitones),
+//   - the voices come in about 25 ms behind the guitar (they need two periods of the lowest
+//     note), which reads as a second player rather than a pitch effect,
+//   - no clear pitch (chords, noise, the attack itself): the voices fade out.
+// Knobs: KEY (C .. B), SCALE (major / minor), VOICE 1 and VOICE 2 (off, -oct, -6th, -5th,
+// -4th, -3rd, +3rd, +4th, +5th, +6th, +oct), MIX (voice level; the guitar stays as it is).
+class IvoryHarmony : public Pedal
+{
+public:
+    float key = 0.0f, scale = 0.0f, voice1 = 6.0f, voice2 = 8.0f, mix = 6.0f;
+
+    static int keyIndex (float k)   { return std::clamp ((int) std::lround (k * 1.1f), 0, 11); }
+    static bool minorScale (float k) { return k >= 5.0f; }
+    static int voiceIndex (float k) { return std::clamp ((int) std::lround (k), 0, 10); }
+    static const char* voiceName (int i)
+    {
+        static const char* n[] = { "off", "-oct", "-6th", "-5th", "-4th", "-3rd", "+3rd", "+4th", "+5th", "+6th", "+oct" };
+        return n[std::clamp (i, 0, 10)];
+    }
+
+    void prepare (double fs) override
+    {
+        sr = fs;
+        dec = std::max (1, (int) std::lround (fs / 12000.0));
+        dfs = fs / dec;
+        int size = 1;
+        while (size < (int) (fs * 0.12)) size <<= 1;
+        in.assign ((size_t) size, 0.0f); out1.assign ((size_t) size, 0.0f); out2.assign ((size_t) size, 0.0f);
+        mask = size - 1;
+        pMax = fs / 75.0;
+        latency = 2.0 * pMax + 8.0;
+        win.assign (kWin + kMaxTau + 2, 0.0f);
+        aLp.setup (OnePole::Kind::LowPass, fs, 1400.0);
+        aLp2.setup (OnePole::Kind::LowPass, fs, 1400.0);
+        voicedA = (float) std::exp (-1.0 / (0.012 * fs));
+        update(); reset();
+    }
+    void reset() override
+    {
+        std::fill (in.begin(), in.end(), 0.0f); std::fill (out1.begin(), out1.end(), 0.0f); std::fill (out2.begin(), out2.end(), 0.0f);
+        std::fill (win.begin(), win.end(), 0.0f);
+        aLp.reset(); aLp2.reset();
+        now = 0; decAcc = 0.0f; decCount = 0; wPos = 0; hopCount = 0;
+        period = sr / 200.0; voiced = false; vGain = 0.0f; note = -1;
+        v[0] = Voice{}; v[1] = Voice{};
+    }
+    void update() override
+    {
+        keyRoot = keyIndex (key); minor = minorScale (scale);
+        vIdx[0] = voiceIndex (voice1); vIdx[1] = voiceIndex (voice2);
+        level = 1.1f * std::pow (mix / 10.0f, 1.3f);
+    }
+
+    float process (float x) noexcept override
+    {
+        in[(size_t) (now & mask)] = x;
+        // decimated copy for the pitch tracker
+        decAcc += aLp2.process (aLp.process (x));
+        if (++decCount >= dec)
+        {
+            pushWin (decAcc / (float) dec); decAcc = 0.0f; decCount = 0;
+            if (++hopCount >= kHop) { hopCount = 0; track(); }
+        }
+        // voices: lay down a grain whenever the output clock reaches the next synthesis mark
+        float y = 0.0f;
+        for (int i = 0; i < 2; ++i)
+        {
+            auto& vc = v[i];
+            const int steps = kSteps[vIdx[i]];
+            if (vIdx[i] == 0) { vc.active = false; continue; }
+            if (! vc.active) { vc.active = true; vc.next = (double) now; }
+            while ((double) now >= vc.next) placeGrain (vc, i == 0 ? out1 : out2, steps);
+            const size_t o = (size_t) (now & mask);
+            y += (i == 0 ? out1 : out2)[o];
+            (i == 0 ? out1 : out2)[o] = 0.0f;   // consumed
+        }
+        vGain = voicedA * vGain + (1.0f - voicedA) * (voiced ? 1.0f : 0.0f);
+        ++now;
+        return x + y * vGain * level;
+    }
+
+private:
+    struct Voice { bool active = false; double next = 0.0, ta = 0.0; float ratio = 1.0f; };
+    static constexpr int kWin = 600, kMaxTau = 170, kHop = 96;     // at ~12 kHz: 50 ms window, 70 Hz, 8 ms hop
+    static constexpr int kSteps[11] = { 0, -7, -5, -4, -3, -2, 2, 3, 4, 5, 7 };
+
+    void pushWin (float s) noexcept
+    {
+        win[(size_t) wPos] = s;
+        wPos = (wPos + 1) % (int) win.size();
+    }
+
+    void track() noexcept
+    {
+        // linearise the newest kWin + kMaxTau samples
+        const int N = kWin + kMaxTau;
+        float buf[kWin + kMaxTau];
+        const int sz = (int) win.size();
+        for (int i = 0; i < N; ++i) buf[i] = win[(size_t) ((wPos - N + i + 2 * sz) % sz)];
+        float e = 0.0f; for (int i = N - kWin; i < N; ++i) e += buf[i] * buf[i];
+        if (e < 1.0e-7f * kWin) { voiced = false; return; }
+        // YIN difference with cumulative mean normalisation
+        const int tMin = (int) (dfs / 1200.0), tMax = std::min (kMaxTau - 1, (int) (dfs / 75.0));
+        float d[kMaxTau]; d[0] = 1.0f;
+        float run = 0.0f; int best = -1;
+        for (int t = 1; t <= tMax; ++t)
+        {
+            float acc = 0.0f;
+            const float* a = buf + kMaxTau; const float* b = buf + kMaxTau - t;
+            for (int i = 0; i < kWin - kMaxTau; ++i) { const float q = a[i] - b[i]; acc += q * q; }
+            run += acc;
+            d[t] = run > 0.0f ? acc * (float) t / run : 1.0f;
+            if (best < 0 && t >= tMin && t >= 2 && d[t - 1] < 0.25f && d[t] > d[t - 1]) best = t - 1;
+        }
+        if (best < 0)
+        {   // no dip under the threshold: take the deepest one if it is still fairly periodic
+            int m = -1;
+            for (int t = std::max (2, tMin); t < tMax; ++t) if (m < 0 || d[t] < d[m]) m = t;
+            if (m > 0 && d[m] < 0.4f) best = m;
+        }
+        if (best < 1 || best >= tMax) { voiced = false; return; }
+        const float a = d[best - 1], b = d[best], c = d[best + 1];
+        const float den = a - 2.0f * b + c;
+        const float tau = (float) best + (std::abs (den) > 1e-9f ? 0.5f * (a - c) / den : 0.0f);
+        const double hz = dfs / tau;
+        if (hz < 75.0 || hz > 1200.0) { voiced = false; return; }
+        voiced = true;
+        period = sr / hz;
+        // the note, with a little hysteresis, then each voice's diatonic interval in semitones
+        const float m = 69.0f + 12.0f * std::log2 ((float) hz / 440.0f);
+        if (note < 0 || std::abs (m - (float) note) > 0.65f) note = (int) std::lround (m);
+        for (int i = 0; i < 2; ++i) v[i].ratio = std::pow (2.0f, (float) semitones (note, kSteps[vIdx[i]]) / 12.0f);
+    }
+
+    int semitones (int midi, int steps) const noexcept
+    {
+        static const int maj[7] = { 0, 2, 4, 5, 7, 9, 11 }, mnr[7] = { 0, 2, 3, 5, 7, 8, 10 };
+        const int* sc = minor ? mnr : maj;
+        const int rel = ((midi - keyRoot) % 12 + 12) % 12;
+        int deg = 0;                                     // the scale degree at or just below the note
+        for (int k = 0; k < 7; ++k) if (sc[k] <= rel) deg = k;
+        const int oct = (deg + steps) >= 0 ? (deg + steps) / 7 : -((6 - (deg + steps)) / 7);
+        const int tdeg = (deg + steps) - oct * 7;
+        return sc[tdeg] + 12 * oct - sc[deg];
+    }
+
+    // TD-PSOLA: one grain, two periods long, centred on an analysis mark one period after the last
+    void placeGrain (Voice& vc, std::vector<float>& out, int steps) noexcept
+    {
+        const double P = std::clamp (period, sr / 1200.0, pMax);
+        const float r = steps == 0 ? 1.0f : vc.ratio;
+        const double target = vc.next + P - latency;            // input time this grain stands for
+        double& ta = vc.ta;
+        if (ta < target - 4.0 * P || ta > target + P) ta = target; // (re)start the marks near here
+        while (ta + P * 0.5 < target) ta += P;                  // analysis marks, a period apart
+        const int L = (int) (2.0 * P);
+        const double inStart = ta - P, outStart = vc.next;
+        const float g = 1.0f / std::max (r, 0.25f);               // Hann overlap at a hop of P / r sums to r
+        for (int k = 0; k < L; ++k)
+        {
+            const float w = 0.5f - 0.5f * std::cos (6.28318530718f * (float) k / (float) L);
+            const double ip = inStart + k;
+            const long long i0 = (long long) std::floor (ip);
+            const float fr = (float) (ip - (double) i0);
+            const float a = in[(size_t) (i0 & mask)], b = in[(size_t) ((i0 + 1) & mask)];
+            out[(size_t) (((long long) outStart + k) & mask)] += (a + (b - a) * fr) * w * g;
+        }
+        vc.next += P / r;
+    }
+
+    double sr = 48000, dfs = 12000, period = 240, pMax = 640, latency = 1300;
+    int dec = 4, decCount = 0, mask = 0, wPos = 0, hopCount = 0, note = -1, keyRoot = 0;
+    long long now = 0;
+    float decAcc = 0.0f, vGain = 0.0f, voicedA = 0.999f, level = 0.6f;
+    bool voiced = false, minor = false;
+    int vIdx[2] { 6, 8 };
+    Voice v[2];
+    std::vector<float> in, out1, out2, win;
+    OnePole aLp, aLp2;
+};
+
 //==============================================================================
 // The board: up to 4 slots, wired left to right. Each slot holds one pedal type (or is
 // empty), can be switched on/off without clicks (10 ms fade), and crossfades when its
@@ -1149,7 +1513,7 @@ namespace PedalType { constexpr int Empty = 0, Comp = 1, Fuzz = 2, OD = 3, Boost
                       Klon = 7, Muff = 8, Delay = 9, Geq = 10, Wah = 11,
                       Octave = 12, Chorus = 13, Flanger = 14, Phaser = 15, Vibe = 16,
                       EnvFilter = 17, NoiseSup = 18, SD1 = 19, BD2 = 20, Rat = 21, HM2 = 22,
-                      BassDI = 23, B7K = 24, Count = 25; }
+                      BassDI = 23, B7K = 24, OD250 = 25, Treble = 26, Flanger117 = 27, CarbonDelay = 28, Harmony = 29, Count = 30; }
 
 class PedalSlot
 {
@@ -1157,7 +1521,8 @@ public:
     SqueezeComp comp; RoundFuzz fuzz; Green808 od; SilverBoost boost; OrangeOne ds; FetComp fet;
     GoldHorse klon; BigPi muff; PinkEcho delay; WhiteSeven geq; BlackWah wah; BlueOctave oct;
     AquaChorus chorus; PurpleFlange flanger; OrangePhase phaser; SwirlVibe vibe; ChromeFilter envf; WhiteHush ns;
-    YellowOne sd1; BlueDrive bd2; Rodent rat; HeavyTwo hm2; SteelBass bassdi; Dark7 b7k;
+    YellowOne sd1; BlueDrive bd2; Rodent rat; HeavyTwo hm2; SteelBass bassdi; Dark7 b7k; Grey250 od250;
+    CopperTreble treble; NightFlange flanger117; MossEcho carbon; IvoryHarmony harmony;
 
     void prepare (double fs)
     {
@@ -1203,6 +1568,11 @@ public:
         hm2.level = k[0]; hm2.low = k[1]; hm2.high = k[2]; hm2.dist = k[3];
         bassdi.level = k[0]; bassdi.blend = k[1]; bassdi.treble = k[2]; bassdi.bass = k[3]; bassdi.drive = k[4]; bassdi.presence = k[5];
         b7k.level = k[0]; b7k.blend = k[1]; b7k.drive = k[2]; b7k.bass = k[3]; b7k.loMid = k[4]; b7k.hiMid = k[5]; b7k.treble = k[6]; b7k.grunt = k[7];
+        od250.level = k[0]; od250.gain = k[1];
+        treble.boost = k[0];
+        flanger117.manual = k[0]; flanger117.width = k[1]; flanger117.speed = k[2]; flanger117.regen = k[3];
+        carbon.regen = k[0]; carbon.mix = k[1]; carbon.delay = k[2]; carbon.mod = k[3];
+        harmony.key = k[0]; harmony.scale = k[1]; harmony.voice1 = k[2]; harmony.voice2 = k[3]; harmony.mix = k[4];
         // only the pedals that can sound need their coefficients (a new type is updated here too)
         if (Pedal* p = get (type)) p->update();
         if (prevType != type) if (Pedal* p = get (prevType)) p->update();
@@ -1238,8 +1608,9 @@ public:
     }
 
 private:
-    std::array<Pedal*, 24> all() { return { &comp, &fuzz, &od, &boost, &ds, &fet, &klon, &muff, &delay, &geq, &wah, &oct,
-                                             &chorus, &flanger, &phaser, &vibe, &envf, &ns, &sd1, &bd2, &rat, &hm2, &bassdi, &b7k }; }
+    std::array<Pedal*, 29> all() { return { &comp, &fuzz, &od, &boost, &ds, &fet, &klon, &muff, &delay, &geq, &wah, &oct,
+                                             &chorus, &flanger, &phaser, &vibe, &envf, &ns, &sd1, &bd2, &rat, &hm2, &bassdi, &b7k, &od250,
+                                             &treble, &flanger117, &carbon, &harmony }; }
     Pedal* get (int t)
     {
         switch (t) { case PedalType::Comp: return &comp; case PedalType::Fuzz: return &fuzz; case PedalType::OD: return &od;
@@ -1249,7 +1620,8 @@ private:
                      case PedalType::Chorus: return &chorus; case PedalType::Flanger: return &flanger; case PedalType::Phaser: return &phaser;
                      case PedalType::Vibe: return &vibe; case PedalType::EnvFilter: return &envf; case PedalType::NoiseSup: return &ns;
                      case PedalType::SD1: return &sd1; case PedalType::BD2: return &bd2; case PedalType::Rat: return &rat;
-                     case PedalType::HM2: return &hm2; case PedalType::BassDI: return &bassdi; case PedalType::B7K: return &b7k;
+                     case PedalType::HM2: return &hm2; case PedalType::BassDI: return &bassdi; case PedalType::B7K: return &b7k; case PedalType::OD250: return &od250;
+                     case PedalType::Treble: return &treble; case PedalType::Flanger117: return &flanger117; case PedalType::CarbonDelay: return &carbon; case PedalType::Harmony: return &harmony;
                      default: return nullptr; }
     }
     int type = PedalType::Empty, prevType = PedalType::Empty;

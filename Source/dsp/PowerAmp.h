@@ -18,8 +18,27 @@
 // cone's upper-mid break-up gets grittier. All of it scales with how hard the speaker is
 // driven, so quiet playing is untouched. Vintage low-wattage speakers (alnico) go first,
 // hi-fi and big cabinets last.
+//
+// From 2.1 the lows and the heating come from the speaker's motor itself (speakerMotorEnabled):
+// the cone is a mass on a spring at the speaker's resonance in its box, driven by the voice coil
+// through the magnet's force factor Bl. Pushed far, the suspension stiffens (the resonance rises,
+// the lows tighten up) and the coil leaves the magnet gap (Bl drops: less drive, and less of the
+// coil's own damping, so the cone rings a little), a bit more one way than the other. A hot coil
+// has more resistance: less current everywhere, except around the resonance where the cone's
+// own motion sets the impedance, so the low end compresses less and blooms. Only the difference
+// from the same speaker played softly is added, so quiet playing is exactly as before.
+//
+// The power amp and the speaker, coupled (speakerCouplingEnabled): the speaker's impedance -
+// its resonance peak, the voice coil's resistance and the inductive rise in the treble -
+// shapes the voltage an amp with a soft output (little feedback) puts across it. loadIn()
+// applies it *before* the power tubes clip, so the tubes run out of swing first where the
+// impedance is high (the low "flub" and the treble bite of a cranked non-master amp), and it
+// follows the speaker live: a hot coil raises the impedance everywhere (the amp pushes back
+// against the compression, more so at the resonance), a cone at the end of its travel has
+// its resonance pushed up and flattened. Small and cold, it is the fixed SpeakerLoad curve.
 #include "Filters.h"
 #include "Cabinet.h"
+#include "SpeakerLoad.h"
 #include <cmath>
 #include <algorithm>
 
@@ -34,7 +53,9 @@ inline float fastTanh (float x) noexcept
     return x * (27.0f + x2) / (27.0f + 9.0f * x2);
 }
 
-inline bool pushPullEnabled = true, speakerDriveEnabled = true;   // before/after comparisons only (demo renderer)
+inline bool pushPullEnabled = true, speakerDriveEnabled = true, speakerMotorEnabled = true;   // before/after comparisons only (demo renderer)
+inline bool speakerCouplingEnabled = true;   // before/after: the power amp sees the speaker live (else: SpeakerLoad, a fixed filter after it)
+inline float speakerMotorScale = 4.0f;   // power amp output (1 = flat out) to cone excursion, relative to the speaker's excursion spec
 inline bool powerTubeModelEnabled = true;   // before/after: the 1.9 generic tube curve
 
 // The power tube type. Each one's plate current follows Koren's pentode model in shape: a soft
@@ -205,15 +226,68 @@ public:
         cab = -2;
         reset();
     }
-    void reset() { env = 0.0f; low = 0.0f; midLp = 0.0f; midHpLp = 0.0f; }
+    void reset() { env = 0.0f; low = 0.0f; midLp = 0.0f; midHpLp = 0.0f; xn = un = xl = ul = 0.0f; loadRes.reset(); loadHf.reset(); zEnv = 0.0f; eNow = 1.0f; loadCount = 0; }
 
-    // Line Out (no speaker) turns it off.
-    void setCabinet (int c)
+    // Line Out (no speaker) turns it off. damping: the amp's outputDamping() (0 = no coupling).
+    void setCabinet (int c, float damping = 0.0f)
     {
-        if (c == cab) return;
+        if (c == cab && damping == ampDamping) return;
         cab = c;
+        ampDamping = damping;
+        coupled = speakerCouplingEnabled && damping > 0.0f && c != Cab::LineOut && speakerLoadEnabled;
+        imp = speakerImpedanceFor (c);
+        if (coupled)
+        {   // the cold, quiet load: the same curve and loudness trim as SpeakerLoad
+            loadRes.setup (Biquad::Type::Peaking, sampleRate, imp.resHz, imp.resQ, divDb (imp.resRatio));
+            loadHf.setup (Biquad::Type::HighShelf, sampleRate, 3000.0, 0.5, divDb (imp.hfRatio));
+            double pw = 0.0, w = 0.0;
+            for (double hz = 80.0; hz < 6000.0; hz *= 1.05)
+            {
+                const double m = loadRes.magnitudeAt (hz) * loadHf.magnitudeAt (hz);
+                pw += m * m; w += 1.0;
+            }
+            loadTrim = (float) (1.0 / std::sqrt (pw / w));
+            loadRes.reset(); loadHf.reset();
+            loadCount = 0; zEnv = 0.0f; eNow = 1.0f;
+            aZ = std::exp (-1.0f / (float) (0.020 * sampleRate));
+        }
         active = c != Cab::LineOut;
         spec = speakerSpecFor (c);
+        // the motor: resonance in the box (as the impedance peak), total Q, and how it splits
+        // into the suspension's own losses and the coil's electrical damping
+        const auto z = speakerImpedanceFor (c);
+        const bool closed = c == Cab::Closed2x12 || c == Cab::Closed4x12 || c == Cab::Closed4x12Vintage || c == Cab::Closed4x12T75
+                         || c == Cab::Closed4x12Birch || c == Cab::Bass8x10 || c == Cab::Bass4x12 || c == Cab::Bass1x15;
+        const float qts = closed ? 0.85f : 0.55f, qms = 5.0f;
+        w0 = 2.0f * 3.14159265f * z.resHz;
+        dampMech = w0 / qms;
+        dampElec = w0 * (1.0f / qts - 1.0f / qms);
+        dt = (float) (1.0 / sampleRate);
+        xn = un = xl = ul = 0.0f;
+    }
+
+    // true when loadIn() carries the speaker's impedance (the processor then skips SpeakerLoad)
+    bool loadInside() const noexcept { return coupled && active && speakerDriveEnabled; }
+
+    // The speaker's impedance as the power amp sees it, before the power tubes.
+    inline float loadIn (float x) noexcept
+    {
+        if (! loadInside()) return x;
+        if (loadCount-- <= 0)
+        {   // follow the speaker every 32 samples: coil temperature and cone travel
+            loadCount = 32;
+            const float rHot = 1.0f / eNow;                                       // coil resistance / cold
+            const float kap = 1.0f + 0.6f * zEnv;                                 // stiffer suspension (mean of z^2)
+            const float bet = 1.0f / (1.0f + 0.5f * zEnv);                        // weaker motor
+            const float zMid = rHot;
+            const float zRes = rHot + (imp.resRatio - 1.0f) * bet * bet;
+            const float zHf  = rHot + (imp.hfRatio - 1.0f);
+            const float mid = divDb (zMid);
+            loadMid = std::pow (10.0f, mid / 20.0f);
+            loadRes.setup (Biquad::Type::Peaking, sampleRate, imp.resHz * std::sqrt (kap), imp.resQ, divDb (zRes) - mid);
+            loadHf.setup  (Biquad::Type::HighShelf, sampleRate, 3000.0, 0.5, divDb (zHf) - mid);
+        }
+        return loadHf.process (loadRes.process (x)) * loadTrim * loadMid;
     }
 
     inline float process (float x) noexcept
@@ -224,6 +298,31 @@ public:
         env = p > env ? aAtt * env + (1.0f - aAtt) * p : aRel * env + (1.0f - aRel) * p;
         const float over = env - 0.12f;                              // only when the power amp is really pushing it
         const float g = over > 0.0f ? 1.0f / std::sqrt (1.0f + spec.thermal * over) : 1.0f;
+        if (speakerMotorEnabled)
+        {
+            // The cone, twice: as it moves now (hot coil, stiffening spider, coil leaving the
+            // gap) and as the same speaker would move played softly. x is in units where a
+            // slow push moves the cone by x; E scales that to the excursion limit.
+            const float E = spec.excursion * speakerMotorScale;
+            const float z = std::clamp (xn * E, -3.0f, 3.0f);
+            const float kappa = 1.0f + 0.6f * z * z;                         // suspension stiffens
+            const float zb = z + 0.15f;                                      // the coil sits a little off-centre
+            const float beta = (1.0f + 0.5f * 0.0225f) / (1.0f + 0.5f * zb * zb);   // Bl falls off out of the gap
+            const float e = g;                                               // hot coil: 1 / (R hot / R cold)
+            eNow = e;
+            zEnv = aZ * zEnv + (1.0f - aZ) * z * z;
+            const float aN = w0 * w0 * (e * beta * x - kappa * xn) - (dampMech + dampElec * e * beta * beta) * un;
+            un += dt * aN; xn += dt * un;
+            const float aL = w0 * w0 * (x - xl) - (dampMech + dampElec) * ul;
+            ul += dt * aL; xl += dt * ul;
+            // breakup grit as before, on the hot coil's level
+            midLp = aMidLp * midLp + (1.0f - aMidLp) * x;
+            midHpLp = aMidHp * midHpLp + (1.0f - aMidHp) * midLp;
+            const float mid = midLp - midHpLp;
+            const float grit = 0.12f * spec.breakup * mid * mid * mid / (1.0f + mid * mid);
+            // what the cone radiates is its acceleration; add only how it differs from soft playing
+            return x + (aN - aL) / (w0 * w0) + grit * e;
+        }
         // cone excursion: the lows run out of suspension (slightly more one way than the other)
         low = aLow * low + (1.0f - aLow) * x;
         const float E = spec.excursion;
@@ -243,6 +342,19 @@ private:
     SpeakerSpec spec { 0.5f, 1.0f, 1.6f };
     float env = 0.0f, aAtt = 0.0f, aRel = 0.0f;
     float aLow = 0.0f, aMidLp = 0.0f, aMidHp = 0.0f, low = 0.0f, midLp = 0.0f, midHpLp = 0.0f;
+    float w0 = 600.0f, dampMech = 120.0f, dampElec = 600.0f, dt = 1.0f / 48000.0f;
+    float xn = 0.0f, un = 0.0f, xl = 0.0f, ul = 0.0f;   // the cone now / played softly: position, velocity
+    // the coupled load
+    float divDb (float zRatio) const noexcept   // voltage across the speaker vs into the nominal load, dB
+    {
+        const float zo = 1.0f / ampDamping;
+        return 20.0f * std::log10 ((zRatio / (zRatio + zo)) / (1.0f / (1.0f + zo)));
+    }
+    float ampDamping = -1.0f, loadTrim = 1.0f, loadMid = 1.0f, zEnv = 0.0f, eNow = 1.0f, aZ = 0.999f;
+    bool coupled = false;
+    int loadCount = 0;
+    SpeakerImpedance imp { 100.0f, 4.0f, 3.0f, 2.5f };
+    Biquad loadRes, loadHf;
     static constexpr float kTanh01 = 0.0996679946f;   // tanh (0.1)
 };
 

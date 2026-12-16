@@ -2,7 +2,7 @@
 // "Black 65" - a model voiced after the 1965 blackface Deluxe Reverb (AB763),
 // vibrato channel. 22W, two 6V6s, tube rectifier.
 // Signal path: V1 input stage -> passive treble/bass stack (fixed mid) ->
-// VOLUME -> V2 gain stage -> spring reverb (parallel) -> tremolo -> 6V6 pair.
+// VOLUME -> V2 gain stage -> spring reverb (parallel) -> optical tremolo -> 6V6 pair.
 // The tone stack sits before the volume pot, so the amp stays clean and
 // sparkly at low volume and breaks up in the power stage when turned up.
 #include "AmpModel.h"

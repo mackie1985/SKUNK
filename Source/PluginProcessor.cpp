@@ -58,6 +58,13 @@ AudioProcessorValueTreeState::ParameterLayout SkunkProcessor::createLayout()
                             NormalisableRange<float> (0.0f, 1.0f, 0.001f), pos, AudioParameterFloatAttributes().withStringFromValueFunction (posText)));
             layout.add (std::make_unique<AudioParameterFloat> (ParameterID { p + ".distance", 1 }, n + " Distance",
                             NormalisableRange<float> (0.0f, 1.0f, 0.001f), dist, AudioParameterFloatAttributes().withStringFromValueFunction (distText)));
+            // stereo: where the mic sits left to right, and its polarity (both default to the old mono sound)
+            layout.add (std::make_unique<AudioParameterFloat> (ParameterID { p + ".pan", 1 }, n + " Pan",
+                            NormalisableRange<float> (-100.0f, 100.0f, 1.0f), 0.0f,
+                            AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int)
+                                { const int i = roundToInt (v); return i == 0 ? String ("C") : (i < 0 ? "L" + String (-i) : "R" + String (i)); })));
+            layout.add (std::make_unique<AudioParameterBool> (ParameterID { p + ".phase", 1 }, n + " Phase Invert", false));
+            layout.add (std::make_unique<AudioParameterBool> (ParameterID { p + ".on", 1 }, n + " On", true));
         }
         // Stomp board: 4 slots wired left to right, all empty by default (so the sound and
         // older presets are unchanged). Per slot: pedal type, footswitch and three knobs whose
@@ -160,6 +167,13 @@ SkunkProcessor::SkunkProcessor()
         pMicB[i] = apvts.getRawParameterValue (String ("micB") + suffix[i]);
     }
     pMicBlend = apvts.getRawParameterValue ("mic.blend");
+    for (int m = 0; m < 2; ++m)
+    {
+        const String pre (m == 0 ? "micA" : "micB");
+        pMicPan[m]   = apvts.getRawParameterValue (pre + ".pan");
+        pMicPhase[m] = apvts.getRawParameterValue (pre + ".phase");
+        pMicOn[m]    = apvts.getRawParameterValue (pre + ".on");
+    }
     for (int i = 0; i < amp::PedalBoard::kSlots; ++i)
     {
         const String pre = "slot" + String (i + 1);
@@ -326,7 +340,7 @@ static void migrateFromLayout6 (XmlElement& xml)
                       [] (int v) { return v >= 8 ? v + 2 : v; });
 }
 
-// Layout 7 -> 8: "2x12 Closed Back (British)" inserted at cab 3.
+// Layout 7 -> 8: the closed 2x12 (then "British", now "Vintage") inserted at cab 3.
 static void migrateFromLayout7 (XmlElement& xml)
 {
     remapParams (xml, [] (int v) { return v; },
@@ -483,6 +497,8 @@ void SkunkProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     for (auto* c : { &cabL, &cabR }) c->prepare (sampleRate);
     for (auto* m : { &micAL, &micAR, &micBL, &micBR }) m->prepare (sampleRate);
     micBlendNow = pMicBlend->load() * 0.01f;
+    micTargets (micBlendNow, micGainNow);
+    if (pMicOn[0]->load() < 0.5f && pMicOn[1]->load() < 0.5f) { micGainNow[0] = micGainNow[1] = 1.0f; micGainNow[2] = micGainNow[3] = 0.0f; }
     limiter.prepare (sampleRate);
     limiter.set (-3.0f, 0.0f, 20.0f, 0.002f, 0.1f);
     inGain.reset (sampleRate, 0.02);
@@ -858,6 +874,40 @@ void SkunkProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&)
     if (clippedIn)  clipIn.store (true);
     if (clippedOut) clipOut.store (true);
     updateNamGuard (startTicks, n);
+    if (hostRate > 0.0 && n > 0)
+    {   // CPU meter: this instance's processing time as a share of the block's real time, smoothed
+        const double used = Time::highResolutionTicksToSeconds (Time::getHighResolutionTicks() - startTicks);
+        cpuLoadAvg += 0.05 * (used * hostRate / n - cpuLoadAvg);
+        cpuLoad.store ((float) cpuLoadAvg);
+    }
+}
+
+// Each mic's gain into the left and right outputs: its share of the blend, on / off, polarity,
+// and pan as a balance (centre = both sides at full level, so the centred default is exactly
+// the old mono sound; turning right turns its left side down).
+void SkunkProcessor::micTargets (float blend, float* out) const
+{
+    for (int m = 0; m < 2; ++m)
+    {
+        const float share = m == 0 ? 1.0f - blend : blend;
+        const float w = share * (pMicOn[m]->load() >= 0.5f ? 1.0f : 0.0f) * (pMicPhase[m]->load() >= 0.5f ? -1.0f : 1.0f);
+        const float pan = jlimit (-1.0f, 1.0f, pMicPan[m]->load() * 0.01f);
+        out[m * 2]     = w * (pan > 0.0f ? 1.0f - pan : 1.0f);
+        out[m * 2 + 1] = w * (pan < 0.0f ? 1.0f + pan : 1.0f);
+    }
+    // Keep each side's level when the mics are split apart: with A on the left and B on the
+    // right at a 50 / 50 blend each side would only get half of its mic. Each side is brought
+    // back up by its missing share, at most 6 dB (so the blend still sets how loud a mic is,
+    // and switching one mic off lets the other play at full level). Centred: unchanged.
+    for (int ch = 0; ch < 2; ++ch)
+    {
+        const float tot = std::abs (out[ch]) + std::abs (out[2 + ch]);
+        if (tot > 1.0e-6f && tot < 1.0f)
+        {
+            const float k = std::min (2.0f, 1.0f / tot);
+            out[ch] *= k; out[2 + ch] *= k;
+        }
+    }
 }
 
 void SkunkProcessor::processChunk (float* L, float* R, int len, bool dual)
@@ -973,7 +1023,9 @@ void SkunkProcessor::processChunk (float* L, float* R, int len, bool dual)
     if (cabType != amp::Cab::LineOut)
     {
         const float damping = slots[(size_t) current].model->outputDamping();
-        if (speakerL.configure (damping, cabType) && speakerR.configure (damping, cabType))
+        // amps that drive the speaker's impedance themselves (before their power tubes) skip this
+        const bool inside = slots[(size_t) current].model->drivesSpeakerLoad();
+        if (! inside && speakerL.configure (damping, cabType) && speakerR.configure (damping, cabType))
             for (int i = 0; i < len; ++i) { L[i] = speakerL.process (L[i]); R[i] = speakerR.process (R[i]); }
     }
     if (cabType == amp::Cab::LineOut && slots[(size_t) current].fullRig)
@@ -1030,22 +1082,33 @@ void SkunkProcessor::processChunk (float* L, float* R, int len, bool dual)
         const amp::MicSettings bset { (int) pMicB[0]->load(), pMicB[1]->load(), pMicB[2]->load(), cone };
         const float blendTarget = pMicBlend->load() * 0.01f;
         const bool speakerCab = cabType != amp::Cab::CustomIR && cabType != amp::Cab::LineOut;
-        if (speakerCab && ! (a.isReference() && blendTarget <= 0.0f && micBlendNow <= 0.0f))
+        float target[4];
+        micTargets (blendTarget, target);
+        auto isDefault = [] (const float* g) { return g[0] == 1.0f && g[1] == 1.0f && g[2] == 0.0f && g[3] == 0.0f; };
+        // both mics off: no mic at all, the cabinet as it is (no mic placement or mic colour)
+        const bool noMics = pMicOn[0]->load() < 0.5f && pMicOn[1]->load() < 0.5f;
+        if (noMics) { target[0] = target[1] = 1.0f; target[2] = target[3] = 0.0f; }
+        if (speakerCab && ! noMics && ! (a.isReference() && isDefault (target) && isDefault (micGainNow)))
         {
             micAL.configure (a);    micAR.configure (a, false, &micAL);      // right copies the left's design
             micBL.configure (bset); micBR.configure (bset, false, &micBL);
-            const float b0 = micBlendNow, step = (blendTarget - b0) / (float) len;
+            float step[4];
+            for (int k = 0; k < 4; ++k) step[k] = (target[k] - micGainNow[k]) / (float) len;
             for (int i = 0; i < len; ++i)
             {
-                const float bl = b0 + step * (float) (i + 1);
-                L[i] = micAL.process (L[i]) * (1.0f - bl) + micBL.process (L[i]) * bl;
-                R[i] = micAR.process (R[i]) * (1.0f - bl) + micBR.process (R[i]) * bl;
+                const float t = (float) (i + 1);
+                const float aL = micAL.process (L[i]), aR = micAR.process (R[i]);
+                const float bL = micBL.process (L[i]), bR = micBR.process (R[i]);
+                L[i] = aL * (micGainNow[0] + step[0] * t) + bL * (micGainNow[2] + step[2] * t);
+                R[i] = aR * (micGainNow[1] + step[1] * t) + bR * (micGainNow[3] + step[3] * t);
             }
+            for (int k = 0; k < 4; ++k) micGainNow[k] = target[k];
             micBlendNow = blendTarget;
         }
         else
         {
             micBlendNow = blendTarget;
+            for (int k = 0; k < 4; ++k) micGainNow[k] = target[k];
             for (auto* m : { &micAL, &micAR, &micBL, &micBR }) m->reset();
         }
     }

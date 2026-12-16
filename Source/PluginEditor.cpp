@@ -390,6 +390,27 @@ void drawRibbedSilver (Graphics& g, Point<float> c, float d, float ang, float st
 void AmpLookAndFeel::drawLinearSlider (Graphics& g, int x, int y, int w, int h, float pos, float minPos, float maxPos,
                                        Slider::SliderStyle style, Slider& s)
 {
+    if (s.getProperties()["style"] == "pan")   // mic pan: a thin track, a centre mark, the fill from the centre
+    {
+        const float cy = (float) y + (float) h * 0.5f + 5.0f, x0 = (float) x, x1 = (float) (x + w);
+        const float cx = (x0 + x1) * 0.5f, px = jlimit (x0, x1, pos);
+        g.setColour (Colour (0xff2d2c2f)); g.fillRoundedRectangle (x0, cy - 2.0f, x1 - x0, 4.0f, 2.0f);
+        g.setColour (Colour (0xff6f6d69));
+        g.fillRect (cx - 0.75f, cy - 8.0f, 1.5f, 16.0f);
+        g.setFont (Font (FontOptions (12.0f, Font::bold)));
+        g.setColour (std::abs (s.getValue()) < 0.5 ? Colour (0xffffb547) : Colour (0xffa9a7a2));
+        g.drawText ("C", Rectangle<float> (20.0f, 13.0f).withCentre ({ cx, cy - 15.5f }), Justification::centred);
+        g.setColour (Colour (0xff6f6d69));
+        for (float tx : { x0, x1 }) g.fillRect (tx - 0.5f, cy - 5.0f, 1.0f, 10.0f);
+        const Colour acc { 0xffffb547 };
+        g.setColour (acc.withAlpha (0.9f)); g.fillRoundedRectangle (jmin (cx, px), cy - 2.0f, std::abs (px - cx), 4.0f, 2.0f);
+        auto thumb = Rectangle<float> (10.0f, 18.0f).withCentre ({ px, cy });
+        g.setColour (Colours::black.withAlpha (0.4f)); g.fillRoundedRectangle (thumb.translated (0.5f, 1.5f), 2.5f);
+        g.setGradientFill (ColourGradient (Colour (0xffe9e7e3), thumb.getX(), thumb.getY(), Colour (0xffa9a7a2), thumb.getX(), thumb.getBottom(), false));
+        g.fillRoundedRectangle (thumb, 2.5f);
+        g.setColour (Colours::black.withAlpha (0.7f)); g.fillRect (px - 0.75f, thumb.getY() + 4.0f, 1.5f, thumb.getHeight() - 8.0f);
+        return;
+    }
     const auto st = s.getProperties()["style"].toString();
     if (st == "hidden") return;                       // drawn by its owner (the wah treadle)
     if (st == "fader")                                // BOSS GE-7 slider: slot and a black cap with a white line
@@ -1302,6 +1323,11 @@ namespace stompui
         { 0xff151515, 0xffee7d2a, false, "METAL DISTORTION" }, // Heavy Two
         { 0xffb4b8bc, 0xff141414, false, "BASS PREAMP" },      // Steel Bass
         { 0xff222326, 0xffd8b25a, false, "BASS OVERDRIVE" },   // Dark 7
+        { 0xff8e9196, 0xff151515, false, "OVERDRIVE PREAMP" }, // Grey 250
+        { 0xffb06a3c, 0xff1a120c, false, "TREBLE BOOSTER" },   // Copper Treble
+        { 0xff2c2f36, 0xffe4e6ea, false, "FLANGER" },          // Night Flange
+        { 0xff2f4a2e, 0xffe9ecd8, false, "ANALOG DELAY" },     // Moss Echo
+        { 0xffe8e2cf, 0xff2a2218, false, "HARMONIZER" },       // Ivory Harmony
     };
 }
 
@@ -1579,18 +1605,20 @@ void SlotView::choosePedal (Component* target)
     m.addSectionHeader (skunk::tr ("DYNAMICS"));
     for (int t : { amp::PedalType::Comp, amp::PedalType::Fet, amp::PedalType::NoiseSup }) add (t);
     m.addSectionHeader (skunk::tr ("DRIVE"));
-    for (int t : { amp::PedalType::Boost, amp::PedalType::OD, amp::PedalType::SD1, amp::PedalType::BD2, amp::PedalType::Klon,
+    for (int t : { amp::PedalType::Treble, amp::PedalType::Boost, amp::PedalType::OD250, amp::PedalType::OD, amp::PedalType::SD1, amp::PedalType::BD2, amp::PedalType::Klon,
                    amp::PedalType::Dist, amp::PedalType::Rat, amp::PedalType::HM2, amp::PedalType::Muff, amp::PedalType::Fuzz }) add (t);
     m.addSectionHeader (skunk::tr ("FILTER / EQ"));
     for (int t : { amp::PedalType::Wah, amp::PedalType::EnvFilter, amp::PedalType::Geq }) add (t);
     m.addSectionHeader (skunk::tr ("MODULATION"));
-    for (int t : { amp::PedalType::Chorus, amp::PedalType::Flanger, amp::PedalType::Phaser, amp::PedalType::Vibe }) add (t);
+    for (int t : { amp::PedalType::Chorus, amp::PedalType::Flanger, amp::PedalType::Flanger117, amp::PedalType::Phaser, amp::PedalType::Vibe }) add (t);
     m.addSectionHeader (skunk::tr ("PITCH"));
     add (amp::PedalType::Octave);
+    add (amp::PedalType::Harmony);
     m.addSectionHeader (skunk::tr ("BASS"));
     for (int t : { amp::PedalType::BassDI, amp::PedalType::B7K }) add (t);
     m.addSectionHeader (skunk::tr ("DELAY"));
     add (amp::PedalType::Delay);
+    add (amp::PedalType::CarbonDelay);
     static constexpr int kRemove = 1000;   // static: usable in the lambda without capturing (MSVC)
     if (type > 0) { m.addSeparator(); m.addItem (kRemove, skunk::tr ("Remove pedal")); }
     m.showMenuAsync (PopupMenu::Options().withTargetComponent (target), [this] (int t)
@@ -1609,7 +1637,7 @@ void SlotView::choosePedal (Component* target)
 
 void SlotView::rebuild()
 {
-    knobs.clear(); rockers.clear(); foot.reset(); mode.reset(); ratio.reset(); meterSel.reset(); meter.reset();
+    knobs.clear(); rockers.clear(); foot.reset(); modBtn.reset(); mode.reset(); ratio.reset(); meterSel.reset(); meter.reset();
     stopTimer();
     const bool empty = type <= 0 || type > (int) pedalDefs().size();
     addBtn.setVisible (empty);
@@ -1664,7 +1692,9 @@ void SlotView::rebuild()
             if (type == amp::PedalType::Fet || type == amp::PedalType::Klon || type == amp::PedalType::Muff) ks = amp::KnobStyle::SmoothBlack;
             if (isBoss()) ks = amp::KnobStyle::RibbedSilver;   // BOSS: black skirt, silver cap
             if (type == amp::PedalType::Comp || type == amp::PedalType::Phaser || type == amp::PedalType::Vibe || type == amp::PedalType::EnvFilter
-                || type == amp::PedalType::Rat || type == amp::PedalType::BassDI || type == amp::PedalType::B7K) ks = amp::KnobStyle::SmoothBlack;
+                || type == amp::PedalType::Rat || type == amp::PedalType::BassDI || type == amp::PedalType::B7K || type == amp::PedalType::OD250
+                || type == amp::PedalType::Treble || type == amp::PedalType::Flanger117 || type == amp::PedalType::CarbonDelay
+                || type == amp::PedalType::Harmony) ks = amp::KnobStyle::SmoothBlack;
             if (type == amp::PedalType::Boost) ks = amp::KnobStyle::ClearAcrylic;   // MXR: plain black knobs (TS keeps the knurled ones)
             if (type == amp::PedalType::Wah) ks = amp::KnobStyle::SmoothBlack;      // AUTO: small knob on the side
             kn.s->getProperties().set ("kstyle", (int) ks);
@@ -1672,6 +1702,18 @@ void SlotView::rebuild()
             addAndMakeVisible (*kn.s);
             kn.att = std::make_unique<AudioProcessorValueTreeState::SliderAttachment> (proc.apvts, pre + ".k" + String (k + 1), *kn.s);
             knobs.push_back (std::move (kn));
+        }
+        if (type == amp::PedalType::Harmony)
+            for (auto& kn : knobs) kn.s->onValueChange = [this] { repaint(); };   // the labels show the setting
+        if (type == amp::PedalType::CarbonDelay && knobs.size() > 3)
+        {   // MOD is a push button with its own LED, like the original: on = the full wobble
+            auto* sl = knobs[3].s.get();
+            sl->setVisible (false);
+            sl->onValueChange = [this] { repaint(); };
+            modBtn = std::make_unique<ClickPad>();
+            modBtn->setMouseCursor (MouseCursor::PointingHandCursor);
+            modBtn->onClick = [sl] { sl->setValue (sl->getValue() > 0.0 ? 0.0 : 10.0, sendNotificationSync); };
+            addAndMakeVisible (*modBtn);
         }
         if (type == amp::PedalType::Boost)
         {
@@ -1725,7 +1767,8 @@ void SlotView::paint (Graphics& g)
     if (isBoss()) { paintBoss (g); if (type == amp::PedalType::Geq) paintGeq (g); return; }
     if (type == amp::PedalType::Klon) { paintKlon (g); return; }
     if (type == amp::PedalType::Muff) { paintMuff (g); return; }
-    if (type == amp::PedalType::Comp || type == amp::PedalType::Phaser) { paintMxr (g); return; }
+    if (isMxr()) { paintMxr (g); return; }
+    if (type == amp::PedalType::Rat) { paintRat (g); return; }
     if (type == amp::PedalType::OD)   { paintTs (g); return; }
     if (type == amp::PedalType::Boost) { paintEp (g); return; }
     if (type == amp::PedalType::Fuzz) { paintFuzzFace (g); return; }
@@ -1745,8 +1788,23 @@ void SlotView::paint (Graphics& g)
     g.setColour (Colours::black.withAlpha (0.5f)); g.drawEllipse (led, 1.0f);
 
     g.setColour (ink); g.setFont (uiFont (11.0f));
-    for (auto& k : knobs)
-        g.drawText (k.label.toUpperCase(), k.s->getBounds().toFloat().withY ((float) k.s->getBottom() - 2.0f).withHeight (14.0f).expanded (14, 0), Justification::centred);
+    for (size_t i = 0; i < knobs.size(); ++i)
+    {
+        auto& k = knobs[i];
+        String text = k.label.toUpperCase();
+        if (type == amp::PedalType::Harmony && i < 4)
+        {   // stepped knobs: what they are set to, on a line under the name
+            static const char* keys[] = { "C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B" };
+            const float v = (float) k.s->getValue();
+            const String val = i == 0 ? String (keys[amp::IvoryHarmony::keyIndex (v)])
+                             : i == 1 ? String (amp::IvoryHarmony::minorScale (v) ? "minor" : "major")
+                                      : String (amp::IvoryHarmony::voiceName (amp::IvoryHarmony::voiceIndex (v)));
+            g.setColour (Colour (0xff9a2a1c)); g.setFont (uiFont (12.0f));
+            g.drawText (val, k.s->getBounds().toFloat().withY ((float) k.s->getBottom() + 11.0f).withHeight (14.0f).expanded (14, 0), Justification::centred);
+            g.setColour (ink); g.setFont (uiFont (11.0f));
+        }
+        g.drawText (text, k.s->getBounds().toFloat().withY ((float) k.s->getBottom() - 2.0f).withHeight (14.0f).expanded (14, 0), Justification::centred);
+    }
 
     auto nameArea = round ? shell.withTrimmedTop (shell.getHeight() * 0.42f).withHeight (42.0f)
                           : shell.withTrimmedTop (shell.getHeight() * 0.47f).withHeight (46.0f);
@@ -1891,7 +1949,8 @@ static void knobLabels (Graphics& g, const KnobList& knobs, Colour ink, float si
 // MXR style: small, glossy red box, black knobs, italic script name.
 void SlotView::paintMxr (Graphics& g)
 {
-    const Colour body (stompui::looks[type - 1].body), ink (0xff141414);
+    const bool darkBox = type == amp::PedalType::Flanger117 || type == amp::PedalType::CarbonDelay;
+    const Colour body (stompui::looks[type - 1].body), ink (darkBox ? Colour (stompui::looks[type - 1].ink) : Colour (0xff141414));
     g.setColour (Colours::black.withAlpha (0.5f)); g.fillRoundedRectangle (shell.translated (3, 6), 12.0f);
     g.setGradientFill (ColourGradient (body.brighter (0.12f), shell.getX(), shell.getY(), body.darker (0.2f), shell.getRight(), shell.getBottom(), false));
     g.fillRoundedRectangle (shell, 12.0f);
@@ -1908,6 +1967,17 @@ void SlotView::paintMxr (Graphics& g)
     g.restoreState();
     g.setColour (Colours::white.withAlpha (0.2f)); g.drawRoundedRectangle (shell.reduced (1.0f), 12.0f, 1.2f);
 
+    if (type == amp::PedalType::CarbonDelay)
+    {   // metal-flake green: fine bright sparkles over the wrinkle
+        g.saveState(); g.reduceClipRegion (shell.toNearestInt());
+        Random sp (29);
+        for (int i = 0; i < 1400; ++i)
+        {
+            g.setColour (Colour (0xff9fe07a).withAlpha (0.10f + sp.nextFloat() * 0.25f));
+            g.fillRect (shell.getX() + sp.nextFloat() * shell.getWidth(), shell.getY() + sp.nextFloat() * shell.getHeight(), 1.0f, 1.0f);
+        }
+        g.restoreState();
+    }
     knobLabels (g, knobs, ink, 10.5f, 0.0f);
     // boxed logo
     auto logoBox = Rectangle<float> (0, 0, 104.0f, 30.0f).withCentre ({ shell.getCentreX(), mxrLogoY });
@@ -1918,8 +1988,89 @@ void SlotView::paintMxr (Graphics& g)
     g.setColour (Colour (0xff111111)); g.fillEllipse (led.expanded (4.0f));
     drawLed (g, led, foot != nullptr && foot->isOn());
     // lower-case name at the bottom
+    if (type == amp::PedalType::CarbonDelay && knobs.size() > 3)
+    {   // MOD: a pale round button, its small LED under the label
+        const auto b = knobs[3].s->getBounds().toFloat();
+        g.setColour (Colours::black.withAlpha (0.45f)); g.fillEllipse (b.translated (0.0f, 1.5f));
+        g.setGradientFill (ColourGradient (Colour (0xffeef3f0), b.getX(), b.getY(), Colour (0xffb9c4bf), b.getRight(), b.getBottom(), false));
+        g.fillEllipse (b);
+        const bool modOn = knobs[3].s->getValue() > 0.0;
+        g.setColour (Colour (0xff111111)); g.fillEllipse (modLed.expanded (1.5f));
+        g.setColour (modOn ? Colour (0xff9dff9a) : Colour (0xff2b3a2b)); g.fillEllipse (modLed);
+        // name in two lines, like the original's model / kind
+        g.setColour (ink);
+        auto nm = shell.withTrimmedTop (shell.getHeight() - 50.0f).withTrimmedBottom (4.0f);
+        g.setFont (FontOptions (Font::getDefaultSansSerifFontName(), 22.0f, Font::plain));
+        g.drawText ("moss echo", nm.removeFromTop (25.0f), Justification::centred);
+        g.setFont (FontOptions (Font::getDefaultSansSerifFontName(), 15.0f, Font::plain));
+        g.drawText ("analog delay", nm, Justification::centred);
+        return;
+    }
     g.setColour (ink); g.setFont (FontOptions (Font::getDefaultSansSerifFontName(), 24.0f, Font::plain));
-    g.drawText (String (pedalDefs()[(size_t) type - 1].name).toLowerCase().replace ("orange ", ""), shell.withTrimmedTop (shell.getHeight() - 46.0f).withTrimmedBottom (12.0f), Justification::centred);
+    g.drawText (String (pedalDefs()[(size_t) type - 1].name).toLowerCase().replace ("orange ", "").replace ("night ", ""), shell.withTrimmedTop (shell.getHeight() - 46.0f).withTrimmedBottom (12.0f), Justification::centred);
+}
+
+// RAT style: black wrinkle box, the control names in a boxed strip across the top, white
+// scale arcs round the knobs, the name big in a white box, a small switch near the bottom.
+void SlotView::paintRat (Graphics& g)
+{
+    const Colour body (0xff1c1c1d), white (0xffeeeeee);
+    g.setColour (Colours::black.withAlpha (0.5f)); g.fillRoundedRectangle (shell.translated (3, 6), 6.0f);
+    g.setGradientFill (ColourGradient (body.brighter (0.15f), shell.getX(), shell.getY(), body.darker (0.3f), shell.getRight(), shell.getBottom(), false));
+    g.fillRoundedRectangle (shell, 6.0f);
+    g.saveState(); g.reduceClipRegion (shell.toNearestInt());          // wrinkle finish
+    Random rnd (7);
+    for (int i = 0; i < 1100; ++i)
+    {
+        const float x = shell.getX() + rnd.nextFloat() * shell.getWidth(), y = shell.getY() + rnd.nextFloat() * shell.getHeight();
+        const float d = 1.2f + rnd.nextFloat() * 2.6f;
+        g.setColour ((rnd.nextBool() ? Colours::white : Colours::black).withAlpha (0.04f + rnd.nextFloat() * 0.05f));
+        g.fillEllipse (x, y, d, d * (0.6f + rnd.nextFloat() * 0.6f));
+    }
+    g.restoreState();
+    // the side plates of the folded-steel box
+    g.setColour (Colours::black.withAlpha (0.55f));
+    g.fillRect (shell.withWidth (6.0f)); g.fillRect (shell.withLeft (shell.getRight() - 6.0f));
+    g.setColour (Colours::white.withAlpha (0.12f)); g.drawRoundedRectangle (shell.reduced (1.0f), 6.0f, 1.0f);
+
+    // the label strip: one cell per knob
+    g.setColour (white);
+    g.drawRect (ratStrip, 1.4f);
+    g.setFont (uiFont (10.0f));
+    const int n = (int) jmin<size_t> (3, knobs.size());
+    for (int i = 0; i < n; ++i)
+    {
+        auto cell = ratStrip.withWidth (ratStrip.getWidth() / 3.0f).translated (ratStrip.getWidth() * (float) i / 3.0f, 0.0f);
+        if (i > 0) g.drawLine (cell.getX(), cell.getY(), cell.getX(), cell.getBottom(), 1.4f);
+        g.drawText (knobs[(size_t) i].label.toUpperCase(), cell, Justification::centred);
+        // the scale: a white arc round the knob with a tick at each end
+        const auto kb = knobs[(size_t) i].s->getBounds().toFloat();
+        const float r = kb.getWidth() * 0.5f + 1.0f;
+        Path arc; arc.addCentredArc (kb.getCentreX(), kb.getCentreY(), r, r, 0.0f, -MathConstants<float>::pi * 0.75f, MathConstants<float>::pi * 0.75f, true);
+        g.strokePath (arc, PathStrokeType (1.6f));
+        for (float a : { -MathConstants<float>::pi * 0.75f, MathConstants<float>::pi * 0.75f })
+            g.drawLine (kb.getCentreX() + std::sin (a) * r, kb.getCentreY() - std::cos (a) * r,
+                        kb.getCentreX() + std::sin (a) * (r - 5.0f), kb.getCentreY() - std::cos (a) * (r - 5.0f), 1.6f);
+    }
+    // the name, big, white in a white box
+    g.drawRect (ratLogo, 2.2f);
+    g.drawRect (ratLogo.reduced (4.0f), 1.0f);
+    const Font logoFont (FontOptions (Font::getDefaultSansSerifFontName(), 27.0f, Font::bold).withHorizontalScale (1.1f));
+    g.setFont (logoFont);
+    g.drawText ("RODENT", ratLogo, Justification::centred);
+    // the LED is a little triangle inside the logo's O, as the original's sits in the A
+    GlyphArrangement ga;
+    ga.addFittedText (logoFont, "RODENT", ratLogo.getX(), ratLogo.getY(), ratLogo.getWidth(), ratLogo.getHeight(), Justification::centred, 1);
+    if (ga.getNumGlyphs() > 1)
+    {
+        const auto o = ga.getGlyph (1).getBounds();
+        const auto c = juce::Point<float> (o.getCentreX(), o.getCentreY() + o.getHeight() * 0.04f);
+        const float t = o.getWidth() * 0.22f;
+        Path tri; tri.addTriangle (c.x, c.y - t, c.x - t * 0.95f, c.y + t * 0.7f, c.x + t * 0.95f, c.y + t * 0.7f);
+        const bool on = foot != nullptr && foot->isOn();
+        if (on) { g.setColour (Colour (0x66ff2a1a)); g.fillEllipse (Rectangle<float> (t * 2.2f, t * 2.2f).withCentre (c)); }
+        g.setColour (on ? Colour (0xffff3b2a) : Colour (0xff4a1612)); g.fillPath (tri);
+    }
 }
 
 // Ibanez TS style: green box, DRIVE and LEVEL at the corners, small TONE between,
@@ -2444,6 +2595,17 @@ void SlotView::resized()
         if (foot) foot->setBounds (Rectangle<float> (46, 46).withCentre ({ s.getCentreX(), s.getBottom() - 36.0f }).toNearestInt());
         return;
     }
+    if (type == amp::PedalType::Rat) // RAT: the boxed label strip on top, three knobs with scales, a big boxed logo
+    {
+        ratStrip = Rectangle<float> (s.getX() + 12.0f, s.getY() + 12.0f, s.getWidth() - 24.0f, 22.0f);
+        const float kd = 54.0f, ky = ratStrip.getBottom() + 16.0f + kd * 0.5f;
+        for (int i = 0; i < (int) knobs.size() && i < 3; ++i)
+            knobs[(size_t) i].s->setBounds (Rectangle<float> (kd, kd).withCentre ({ ratStrip.getX() + ratStrip.getWidth() * (0.5f + (float) i) / 3.0f, ky }).toNearestInt());
+        ratLogo = Rectangle<float> (s.getWidth() * 0.72f, 48.0f).withCentre ({ s.getCentreX(), ky + kd * 0.5f + 56.0f });
+        if (foot) foot->setBounds (Rectangle<float> (40, 40).withCentre ({ s.getCentreX(), s.getBottom() - 46.0f }).toNearestInt());
+        led = {};   // the LED is in the logo (paintRat)
+        return;
+    }
     if (type == amp::PedalType::Fuzz) // Fuzz Face: knobs as eyes, small switch in the rubber pad
     {
         const auto c = s.getCentre();
@@ -2457,13 +2619,36 @@ void SlotView::resized()
         if (foot) foot->setBounds (Rectangle<float> (32, 32).withCentre ({ c.x, c.y + R * 0.52f }).toNearestInt());
         return;
     }
-    if (type == amp::PedalType::Comp || type == amp::PedalType::Phaser) // MXR: big knobs, boxed logo, LED, switch, name at the bottom
+    if (isMxr()) // MXR: big knobs, boxed logo, LED, switch, name at the bottom
     {
-        const float kd = 86.0f, rowY = s.getY() + 8.0f;   // big black knobs like the original
-        const bool one = knobs.size() == 1;               // Phase 90: one SPEED knob in the middle
-        for (int i = 0; i < (int) knobs.size() && i < 2; ++i)
-            knobs[(size_t) i].s->setBounds (Rectangle<float> (kd, kd).withCentre ({ s.getX() + s.getWidth() * (one ? 0.5f : i == 0 ? 0.28f : 0.72f), rowY + kd * 0.5f }).toNearestInt());
-        mxrLogoY = rowY + kd + 30.0f;
+        const float rowY = s.getY() + 8.0f;
+        // the knob row: one or two big ones (Phase 90, Dyna Comp), four across (M117 flanger), or the
+        // delay's three with MOD as a small knob below (on the Carbon Copy it is a button)
+        // One layout for every MXR box: the knobs sit on the same line (bottoms level, so the
+        // labels line up), and the logo, LED and switch are always in the same place.
+        const float zone = 86.0f;
+        if (type == amp::PedalType::CarbonDelay && knobs.size() > 3)
+        {   // the analog delay's triangle: MIX on top, REGEN and DELAY below it; MOD button top left
+            const float kd = 56.0f, W = s.getWidth();
+            knobs[1].s->setBounds (Rectangle<float> (kd, kd).withCentre ({ s.getX() + W * 0.5f,  rowY + kd * 0.5f }).toNearestInt());
+            knobs[0].s->setBounds (Rectangle<float> (kd, kd).withCentre ({ s.getX() + W * 0.24f, rowY + zone - kd * 0.5f }).toNearestInt());
+            knobs[2].s->setBounds (Rectangle<float> (kd, kd).withCentre ({ s.getX() + W * 0.76f, rowY + zone - kd * 0.5f }).toNearestInt());
+            const auto btn = Rectangle<float> (16, 16).withCentre ({ s.getX() + W * 0.13f, rowY + 6.0f });
+            knobs[3].s->setBounds (btn.toNearestInt());                   // hidden: carries the parameter and the MOD label
+            if (modBtn) modBtn->setBounds (btn.expanded (6.0f).toNearestInt());
+            modLed = Rectangle<float> (6, 6).withCentre ({ btn.getCentreX() + 2.0f, btn.getBottom() + 22.0f });
+        }
+        else
+        {
+            const int row = (int) knobs.size();
+            const float kd = row <= 2 ? zone : row == 3 ? 66.0f : 54.0f;
+            for (int i = 0; i < row; ++i)
+            {
+                const float fx = row == 1 ? 0.5f : row == 2 ? (i == 0 ? 0.28f : 0.72f) : (0.5f + (float) i) / (float) row;
+                knobs[(size_t) i].s->setBounds (Rectangle<float> (kd, kd).withCentre ({ s.getX() + s.getWidth() * fx, rowY + zone - kd * 0.5f }).toNearestInt());
+            }
+        }
+        mxrLogoY = rowY + zone + 30.0f;
         led = Rectangle<float> (8, 8).withCentre ({ s.getCentreX(), mxrLogoY + 32.0f });
         if (foot) foot->setBounds (Rectangle<float> (48, 48).withCentre ({ s.getCentreX(), mxrLogoY + 72.0f }).toNearestInt());
         return;
@@ -2801,12 +2986,14 @@ Rectangle<float> SpeakerView::presetButton (int i) const
 
 void SpeakerView::refreshIfChanged()
 {
-    const float now[3] { proc.apvts.getRawParameterValue ("micA.distance")->load(),
+    const float now[5] { proc.apvts.getRawParameterValue ("micA.distance")->load(),
                          proc.apvts.getRawParameterValue ("micB.distance")->load(),
-                         proc.apvts.getRawParameterValue ("mic.blend")->load() };
-    if (now[0] != seen[0] || now[1] != seen[1] || now[2] != seen[2])
+                         proc.apvts.getRawParameterValue ("mic.blend")->load(),
+                         proc.apvts.getRawParameterValue ("micA.on")->load(),
+                         proc.apvts.getRawParameterValue ("micB.on")->load() };
+    if (! std::equal (now, now + 5, seen))
     {
-        std::copy (now, now + 3, seen);
+        std::copy (now, now + 5, seen);
         repaint();
     }
 }
@@ -2876,7 +3063,9 @@ void SpeakerView::paint (Graphics& g)
         const float blendB = proc.apvts.getRawParameterValue ("mic.blend")->load() * 0.01f;
         const float level = m == 0 ? 1.0f - blendB : blendB;
         const float rm = jmap (dist, 17.0f, 9.0f);
-        const Colour cc = (m == 0 ? micui::colA : micui::colB).withMultipliedAlpha (0.35f + 0.65f * jlimit (0.0f, 1.0f, level * 1.5f));
+        const bool on = proc.apvts.getRawParameterValue (m == 0 ? "micA.on" : "micB.on")->load() >= 0.5f;
+        const Colour cc = on ? (m == 0 ? micui::colA : micui::colB).withMultipliedAlpha (0.35f + 0.65f * jlimit (0.0f, 1.0f, level * 1.5f))
+                             : Colour (0xff6f6d69).withAlpha (0.45f);   // switched off: a grey outline
         g.setColour (Colours::black.withAlpha (0.5f)); g.fillEllipse (Rectangle<float> (rm * 2 + 6, rm * 2 + 6).withCentre (pt.translated (2, 3)));
         g.setColour (Colour (0xff1a1a1a)); g.fillEllipse (Rectangle<float> (rm * 2, rm * 2).withCentre (pt));
         g.setColour (cc); g.drawEllipse (Rectangle<float> (rm * 2, rm * 2).withCentre (pt), 2.5f);
@@ -3236,6 +3425,51 @@ void CabView::setupColumn (MicColumn& m, const String& prefix, const String& tit
         c->addMouseListener (this, false);
     m.posAtt  = std::make_unique<AudioProcessorValueTreeState::SliderAttachment> (proc.apvts, prefix + ".position", m.pos);
     m.distAtt = std::make_unique<AudioProcessorValueTreeState::SliderAttachment> (proc.apvts, prefix + ".distance", m.dist);
+    // stereo row: a small PAN knob (centre detent) and the polarity switch
+    m.pan.setSliderStyle (Slider::LinearHorizontal);
+    m.pan.getProperties().set ("style", "pan");
+    m.pan.setTextBoxStyle (Slider::NoTextBox, true, 0, 0);   // the value is shown in the label
+    m.pan.setColour (Slider::textBoxOutlineColourId, Colours::transparentBlack);
+    m.pan.setColour (Slider::textBoxTextColourId, col::ink);
+    m.pan.setDoubleClickReturnValue (true, 0.0);
+    addAndMakeVisible (m.pan);
+    m.panLbl.setText ("Pan", dontSendNotification);
+    m.onOff.setClickingTogglesState (true);
+    m.onOff.setTooltip ("Mic on / off");
+    m.onOff.setColour (TextButton::buttonOnColourId, micui::colA.withAlpha (0.9f));
+    m.onOff.setColour (TextButton::textColourOnId, Colours::black);
+    addAndMakeVisible (m.onOff);
+    m.onOff.addMouseListener (this, false);
+    m.panLbl.setFont (uiFont (13.0f)); m.panLbl.setColour (Label::textColourId, col::mute);
+    m.panLbl.setJustificationType (Justification::centredLeft);
+    addAndMakeVisible (m.panLbl);
+    m.phase.setClickingTogglesState (true);
+    m.phase.setTooltip ("Polarity invert");
+    m.phase.setColour (TextButton::buttonOnColourId, micui::colA.withAlpha (0.9f));   // both lit amber
+    m.phase.setColour (TextButton::textColourOnId, Colours::black);
+    addAndMakeVisible (m.phase);
+    for (Component* c : { (Component*) &m.pan, (Component*) &m.panLbl, (Component*) &m.phase }) c->addMouseListener (this, false);
+    m.panAtt   = std::make_unique<AudioProcessorValueTreeState::SliderAttachment> (proc.apvts, prefix + ".pan", m.pan);
+    // the value sits on the side the mic is panned to: L.. left of the slider, R.. right of it
+    for (auto* l : { &m.panL, &m.panR })
+    {
+        l->setFont (uiFont (13.0f)); l->setColour (Label::textColourId, col::ink);
+        addAndMakeVisible (*l);
+        l->addMouseListener (this, false);
+    }
+    m.panL.setJustificationType (Justification::centredRight);
+    m.panR.setJustificationType (Justification::centredLeft);
+    auto showPan = [&m]
+    {
+        const int v = roundToInt (m.pan.getValue());
+        m.panL.setText (v < 0 ? "L" + String (-v) : String(), dontSendNotification);
+        m.panR.setText (v > 0 ? "R" + String (v) : String(), dontSendNotification);
+        m.pan.repaint();
+    };
+    m.pan.onValueChange = showPan;
+    showPan();
+    m.phaseAtt = std::make_unique<AudioProcessorValueTreeState::ButtonAttachment> (proc.apvts, prefix + ".phase", m.phase);
+    m.onAtt    = std::make_unique<AudioProcessorValueTreeState::ButtonAttachment> (proc.apvts, prefix + ".on", m.onOff);
 }
 
 void CabView::mouseDown (const MouseEvent& e)
@@ -3252,9 +3486,30 @@ void CabView::update()
     if (a != active)
     {
         active = a;
-        for (auto& m : mic) for (Component* c : { (Component*) m.type.get(), (Component*) &m.pos, (Component*) &m.dist }) c->setEnabled (a);
+        for (auto& m : mic) for (Component* c : { (Component*) m.type.get(), (Component*) &m.pos, (Component*) &m.dist,
+                                                  (Component*) &m.pan, (Component*) &m.phase, (Component*) &m.onOff }) c->setEnabled (a);
         blend.setEnabled (a);
         repaint();
+    }
+    {   // both mics off: say what you hear
+        const bool none = ! mic[0].onOff.getToggleState() && ! mic[1].onOff.getToggleState();
+        const String hint = none ? skunk::tr ("Both mics off: the cabinet as it is") : skunk::tr ("Turn right to mix in mic B");
+        if (blendHint.getText() != hint) blendHint.setText (hint, dontSendNotification);
+        blend.setAlpha (none ? 0.3f : 1.0f);
+    }
+    // a mic switched off: its whole column greys out (only its ON switch stays bright)
+    for (int i = 0; i < 2; ++i)
+    {
+        auto& m = mic[i];
+        const bool on = m.onOff.getToggleState();
+        if (on == micOnShown[i]) continue;
+        micOnShown[i] = on;
+        const float al = on ? 1.0f : 0.3f;
+        for (Component* c : { (Component*) &m.title, (Component*) m.type.get(), (Component*) &m.pos, (Component*) &m.dist,
+                              (Component*) &m.posLbl, (Component*) &m.distLbl, (Component*) &m.pan, (Component*) &m.panLbl,
+                              (Component*) &m.panL, (Component*) &m.panR, (Component*) &m.phase })
+            c->setAlpha (al);
+        repaint (m.area);
     }
     speaker.setActive (a);
     speaker.refreshIfChanged();
@@ -3270,8 +3525,9 @@ void CabView::paint (Graphics& g)
     {
         auto& m = mic[i];
         const bool sel = speaker.getSelected() == i;
-        g.setColour (Colour (0xff151417)); g.fillRoundedRectangle (m.area.toFloat(), 10.0f);
-        g.setColour (sel ? (i == 0 ? micui::colA : micui::colB).withAlpha (0.7f) : col::line);
+        const bool on = mic[i].onOff.getToggleState();
+        g.setColour (on ? Colour (0xff151417) : Colour (0xff121113)); g.fillRoundedRectangle (m.area.toFloat(), 10.0f);
+        g.setColour (sel && on ? (i == 0 ? micui::colA : micui::colB).withAlpha (0.7f) : col::line);
         g.drawRoundedRectangle (m.area.toFloat().reduced (0.5f), 10.0f, sel ? 1.5f : 1.0f);
     }
     g.setColour (Colour (0xff151417)); g.fillRoundedRectangle (blendArea.toFloat(), 10.0f);
@@ -3298,10 +3554,23 @@ void CabView::resized()
         m.area = b.removeFromLeft (colW);
         b.removeFromLeft (14);
         auto a = m.area.reduced (14, 12);
-        m.title.setBounds (a.removeFromTop (24));
+        {   // title row: the mic name, and the polarity switch at the right
+            auto t = a.removeFromTop (28);
+            m.phase.setBounds (t.removeFromRight (40).withSizeKeepingCentre (38, 28));
+            t.removeFromRight (6);
+            m.onOff.setBounds (t.removeFromRight (46).withSizeKeepingCentre (44, 28));
+            m.title.setBounds (t);
+        }
         a.removeFromTop (4);
         m.type->setBounds (a.removeFromTop (34));
-        a.removeFromTop (12);
+        a.removeFromTop (10);
+        // bottom row: Pan (small knob with its value) and the polarity switch
+        auto row = a.removeFromBottom (40);
+        m.panLbl.setBounds (row.removeFromLeft (32));
+        m.panL.setBounds (row.removeFromLeft (36));
+        m.panR.setBounds (row.removeFromRight (36));
+        m.pan.setBounds (row);
+        a.removeFromBottom (6);
         auto knobs = a.withHeight (jmin (a.getHeight(), 150)).withY (a.getY() + jmax (0, (a.getHeight() - 150) / 2));
         auto left = knobs.removeFromLeft (knobs.getWidth() / 2);
         m.posLbl.setBounds (left.removeFromTop (20));
@@ -3721,6 +3990,7 @@ void SkunkEditor::timerCallback()
     seenStateLoads = proc.stateLoads.load();
     if (panel && panel->isNamPanel()) panel->setNamPaused (proc.isNamPaused());
     mIn  = proc.meterIn.load();
+    cpu  = proc.cpuLoad.load();
     mOut = proc.meterOut.load();
     const auto now = Time::getMillisecondCounter();
     if (proc.clipIn.exchange (false))  clipInUntil  = now + 2000;  // hold for 2 s after the last clip
@@ -3729,7 +3999,7 @@ void SkunkEditor::timerCallback()
         && (presetBox.getText() != proc.getCurrentPresetName()
             || deleteBtn.isEnabled() != proc.getPresetNames().contains (proc.getCurrentPresetName())))
         refreshPresetList(); // e.g. host restored a session
-    repaint (toWindow (meterArea));
+    repaint (toWindow (meterArea.withTop (meterArea.getY() - 16)));   // the meters and the CPU line above them
     if (tuner->isVisible() && (++tick % 2) == 0) tuner->update();
     if (cabView->isVisible()) cabView->update();
     repaint (toWindow (irNameArea));
@@ -3871,6 +4141,16 @@ void SkunkEditor::paint (Graphics& g)
         g.setGradientFill (ColourGradient (Colour (0xff6fd36f), r.getX(), 0, col::lamp, r.getRight(), 0, false));
         g.fillRoundedRectangle (r.withWidth (r.getWidth() * w), 4.0f);
     };
+    {   // CPU: this SKUNK's share of the audio block's time, above the meters
+        const float pc = cpu * 100.0f;
+        const auto row = meterArea.toFloat().withY ((float) meterArea.getY() - 16.0f).withHeight (14.0f);
+        g.setFont (uiFont (12.0f, false));
+        g.setColour (col::mute);
+        g.drawText ("CPU", row.withWidth (30.0f), Justification::centredLeft);
+        g.setColour (pc >= 80.0f ? col::lamp : pc >= 50.0f ? Colour (0xffffb547) : col::mute);
+        g.drawText (pc < 10.0f ? String (pc, 1) + " %" : String (roundToInt (pc)) + " %",
+                    row.withTrimmedLeft (30.0f), Justification::centredLeft);
+    }
     drawMeter (m.removeFromTop (m.getHeight() * 0.5f).reduced (0, 3), mIn, "IN", now < clipInUntil);
     auto outBar = m.reduced (0, 3);
     drawMeter (outBar, mOut, "OUT", now < clipOutUntil);

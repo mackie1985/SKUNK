@@ -8,10 +8,15 @@
 //     speaker type (fixed pseudo-random "fingerprints", the same on every run),
 //   - the cabinet: for closed backs the reflection off the back panel (boxy low mids), for
 //     open backs the out-of-phase rear wave coming back off the wall behind the amp,
-//   - several speakers in one cab: the slightly later arrival of the neighbouring cones.
+//   - several speakers in one cab: the slightly later arrival of the neighbouring cones, each
+//     a slightly different speaker (no two cones of the same model measure the same).
+// The guitar speakers' break-up follows the fine structure of their makers' published
+// response graphs (peaks and dips placed by hand, see speakerFingerprint()); the bass
+// speakers keep a seeded pseudo-random one.
 // The result is made minimum-phase (like a close-miked speaker), so it starts instantly and
 // adds no latency, then level-matched to the EQ-band design in the 150 Hz - 5 kHz range.
 #include "Cabinet.h"
+#include "SpeakerLoad.h"
 #include <juce_dsp/juce_dsp.h>
 #include <algorithm>
 #include <cmath>
@@ -70,6 +75,43 @@ inline CabDetail cabDetailFor (int cab)
     }
 }
 
+// The break-up of each guitar speaker model: its narrow peaks and dips (centre Hz, Q, dB),
+// placed after the fine structure of the published 1 W / 1 m on-axis response graphs.
+// Broad shape (the overall voicing) stays with the EQ-band design: anything wider than a
+// third of an octave is corrected back to it in makeCabinetIR(). Empty = pseudo-random.
+struct BreakupMode { float f, q, db; };
+inline std::vector<BreakupMode> speakerFingerprint (int cab)
+{
+    switch (cab)
+    {
+        case Cab::Closed2x12:
+        case Cab::Closed4x12:
+        case Cab::Closed4x12Birch:     // "Vintage 30" style: the notch under the big 2.5 kHz peak, jagged 3-5 kHz
+            return { { 1250, 6, -3.0f }, { 1600, 7, 2.0f }, { 2100, 6, 3.0f }, { 2550, 7, 4.5f }, { 3050, 9, -3.0f },
+                     { 3500, 8, -4.0f }, { 4100, 7, 3.5f }, { 4700, 8, 2.5f }, { 5300, 9, -4.0f } };
+        case Cab::Closed4x12Vintage:   // 25 W "green": a woody 1-2 kHz, softer peaks, an early dip before the top
+            return { { 1150, 5, 2.0f }, { 1500, 6, -2.0f }, { 1900, 5, 2.5f }, { 2300, 6, 1.5f }, { 2800, 7, -3.0f },
+                     { 3400, 6, 2.0f }, { 4100, 7, -3.5f } };
+        case Cab::Closed4x12T75:       // 75 W ceramic: scooped low mids, a sharp peak near 5 kHz
+            return { { 900, 4, -2.5f }, { 1300, 6, -1.5f }, { 2000, 6, 2.0f }, { 2600, 7, 3.5f }, { 3200, 8, -3.0f },
+                     { 4000, 9, 2.0f }, { 5000, 10, 5.0f }, { 5800, 10, -3.0f } };
+        case Cab::Open1x12:            // blackface ceramic 12": glassy 3 kHz and 4.5 kHz peaks
+            return { { 1400, 5, -2.0f }, { 2100, 6, 2.0f }, { 2900, 7, 3.0f }, { 3600, 8, -2.5f }, { 4400, 8, 3.0f }, { 5400, 9, -3.0f } };
+        case Cab::Open1x12Tweed:       // light alnico 12": a broad, lumpy mid hump, an early top
+            return { { 1100, 4, 2.5f }, { 1500, 5, -2.0f }, { 2000, 5, 3.0f }, { 2600, 6, -2.0f }, { 3200, 6, 2.0f }, { 4000, 7, -3.0f } };
+        case Cab::Combo1x12:           // 200 W hi-fi 12": nearly flat, small ripples
+            return { { 1900, 5, 1.5f }, { 2700, 6, -1.0f }, { 3600, 6, 1.5f }, { 4800, 7, 1.5f }, { 5800, 8, -1.5f } };
+        case Cab::Open2x12:            // alnico "blue": the chime at 2.5 and 3.8 kHz, sparkle up top
+            return { { 1300, 5, -1.5f }, { 1800, 6, 2.0f }, { 2500, 7, 3.5f }, { 3100, 9, -3.0f }, { 3800, 8, 4.0f },
+                     { 4600, 9, -2.0f }, { 5600, 9, 2.5f } };
+        case Cab::Open2x12Clean:       // hi-fi 12"s: smooth
+            return { { 2000, 5, 1.0f }, { 3000, 6, 1.5f }, { 4200, 6, -1.0f }, { 5500, 7, 1.0f } };
+        default:
+            return {};
+    }
+}
+
+inline bool cab21Enabled = true;      // before/after (demo renderer): 2.1 speaker curves, speaker-to-speaker variation, longer IRs
 inline bool legacyCabinets = false;   // for before/after comparisons only (demo renderer): EQ-band cabinets
 inline bool physicalCabEnabled = true; // before/after: the 1.9 single box reflection and short neighbour delay
 
@@ -119,11 +161,12 @@ inline bool cabHasIR (int cab)
         || cab == Cab::Bass1x15 || cab == Cab::Bass1x18;
 }
 
-// Length of the generated IRs: about 23 ms (1024 taps at 44.1/48 kHz). A close-miked speaker's
-// response, its resonances and the cabinet reflections are all in there; longer only costs CPU.
+// Length of the generated IRs: about 85 ms (4096 taps at 44.1/48 kHz), so the low resonances
+// of the speaker in its box (a 1x18 rings at 45 Hz for tens of ms) die away on their own
+// instead of being faded out. (1.x/2.0: about 23 ms.)
 inline int cabIRLength (double fs)
 {
-    return juce::nextPowerOfTwo ((int) std::ceil (fs * 0.020));
+    return juce::nextPowerOfTwo ((int) std::ceil (fs * (cab21Enabled ? 0.080 : 0.020)));
 }
 
 inline std::vector<float> makeCabinetIR (int cab, double fs)
@@ -154,8 +197,10 @@ inline std::vector<float> makeCabinetIR (int cab, double fs)
     const CabDetail d = cabDetailFor (cab);
     std::mt19937 rng (d.seed);
     std::uniform_real_distribution<float> u (0.0f, 1.0f);
-    struct Mode { float f, q, db; };
+    using Mode = BreakupMode;
     std::vector<Mode> modes;
+    if (cab21Enabled) modes = speakerFingerprint (cab);
+    if (modes.empty())
     for (int m = 0; m < d.modes; ++m)
     {
         const float f  = d.loHz * std::pow (d.hiHz / d.loHz, (m + u (rng)) / (float) d.modes);   // spread across the band
@@ -163,6 +208,16 @@ inline std::vector<float> makeCabinetIR (int cab, double fs)
         const float db = (u (rng) < 0.55f ? 1.0f : -1.0f) * (d.minDb + (d.maxDb - d.minDb) * u (rng));
         modes.push_back ({ f, q, db });
     }
+    auto modesDb = [] (const std::vector<Mode>& ms, float f)
+    {
+        float db = 0.0f;
+        for (auto& m : ms)
+        {
+            const float x = (f / m.f - m.f / f) * m.q;
+            db += m.db / (1.0f + x * x);
+        }
+        return db;
+    };
     auto modeDb = [&] (float f)
     {
         float db = 0.0f;
@@ -220,6 +275,52 @@ inline std::vector<float> makeCabinetIR (int cab, double fs)
         logMag[(size_t) k] = std::log (baseMag[(size_t) k]) + db * (float) (std::log (10.0) / 20.0);
     }
 
+    // minimum phase from a target log magnitude
+    auto minPhase = [&] (const std::vector<float>& target)
+    {
+        std::vector<C> X ((size_t) N);
+        for (int k = 0; k <= N / 2; ++k) X[(size_t) k] = C (target[(size_t) k], 0.0f);
+        for (int k = N / 2 + 1; k < N; ++k) X[(size_t) k] = X[(size_t) (N - k)];
+        run (X, true);
+        for (int n = 1; n < N / 2; ++n) X[(size_t) n] *= 2.0f;
+        for (int n = N / 2 + 1; n < N; ++n) X[(size_t) n] = 0.0f;
+        run (X, false);
+        for (auto& x : X) x = std::exp (x);
+        run (X, true);
+        std::vector<float> ir ((size_t) len);
+        for (int n = 0; n < len; ++n) ir[(size_t) n] = X[(size_t) n].real();
+        return ir;
+    };
+
+    // The neighbouring speakers: the same model, but no two cones measure the same. Each
+    // gets its own break-up (peaks a few percent off, bigger or smaller) and its own
+    // resonance (a few percent off), fixed per cabinet. Built once, before the main IR.
+    std::vector<std::vector<float>> neighbourIR;
+    if (cab21Enabled && physicalCabEnabled && geo.cols * geo.rows > 1)
+    {
+        std::mt19937 vr (d.seed ^ 0x5eedu);
+        std::normal_distribution<float> nd (0.0f, 1.0f);
+        const float imp = speakerImpedanceFor (cab).resHz;
+        for (int sp = 1; sp < geo.cols * geo.rows; ++sp)
+        {
+            std::vector<Mode> var (modes);
+            for (auto& m : var) { m.f *= 1.0f + 0.035f * nd (vr); m.db *= std::max (0.4f, 1.0f + 0.25f * nd (vr)); m.q *= 1.0f + 0.1f * nd (vr); }
+            const float fr = imp * (1.0f + 0.04f * nd (vr));   // this cone's resonance, vs the miked one's
+            std::vector<float> t (logMag);
+            for (int k = 1; k <= N / 2; ++k)
+            {
+                const float f = (float) (k * fs / N);
+                float db = modesDb (var, f) - modesDb (modes, f);
+                // the resonance moved: a small peak where it now is, a dip where the miked one's was
+                auto pk = [f] (float f0, float a) { const float x = (f / f0 - f0 / f) * 3.0f; return a / (1.0f + x * x); };
+                db += pk (fr, 1.5f) - pk (imp, 1.5f);
+                t[(size_t) k] += db * (float) (std::log (10.0) / 20.0);
+            }
+            t[0] = t[1];
+            neighbourIR.push_back (minPhase (t));
+        }
+    }
+
     // 3.-4. one pass: minimum phase from the target magnitude, then the delayed copies
     auto build = [&] (const std::vector<float>& target)
     {
@@ -237,6 +338,21 @@ inline std::vector<float> makeCabinetIR (int cab, double fs)
         for (int n = 0; n < len; ++n) ir[(size_t) n] = X[(size_t) n].real();
 
         // neighbouring speakers and the cabinet reflection
+        auto addDelayedFrom = [&] (const std::vector<float>& src, float ms, float gain, float lpHz)
+        {
+            if (gain == 0.0f || ms <= 0.0f) return;
+            const double del = ms * 0.001 * fs;
+            const int di = (int) del; const float fr = (float) (del - di);
+            const float a = lpHz > 0.0f ? std::exp (-2.0f * juce::MathConstants<float>::pi * lpHz / (float) fs) : 0.0f;
+            float lp = 0.0f;
+            for (int n = 0; n < len; ++n)
+            {
+                lp = (1.0f - a) * src[(size_t) n] + a * lp;
+                const int j = n + di;
+                if (j < len)     ir[(size_t) j]     += gain * lp * (1.0f - fr);
+                if (j + 1 < len) ir[(size_t) j + 1] += gain * lp * fr;
+            }
+        };
         auto addDelayed = [&] (float ms, float gain, float lpHz)
         {
             if (gain == 0.0f || ms <= 0.0f) return;
@@ -259,6 +375,7 @@ inline std::vector<float> makeCabinetIR (int cab, double fs)
             // later by the extra path, about -16 dB at one cone spacing (1/r and the cardioid's
             // side), and lowpassed: they radiate sideways towards the mic
             const float mic = 0.03f;
+            int sp = 0;
             for (int cx = 0; cx < geo.cols; ++cx)
                 for (int cy = 0; cy < geo.rows; ++cy)
                 {
@@ -267,7 +384,9 @@ inline std::vector<float> makeCabinetIR (int cab, double fs)
                     const float r = std::sqrt (dx * dx + dy * dy + mic * mic);
                     const float ms = (r - mic) / 343.0f * 1000.0f;
                     const float gain = 0.16f * (0.33f / r);
-                    addDelayed (ms, gain, 1100.0f);
+                    ++sp;
+                    if (sp - 1 < (int) neighbourIR.size()) addDelayedFrom (neighbourIR[(size_t) (sp - 1)], ms, gain, 1100.0f);
+                    else                                   addDelayed (ms, gain, 1100.0f);   // 2.0: copies of the miked one
                 }
             // open backs keep the wall reflection; a closed box is now in its standing waves
             if (! geo.closed) addDelayed (d.boxMs, d.boxGain, d.boxLpHz);

@@ -109,7 +109,8 @@ void RackMPModel::updateTargets()
 void RackMPModel::process (float* s, int numSamples) noexcept
 {
     updateTargets();
-    spk.setCabinet (speakerCab);
+    spk.setCabinet (speakerCab, outputDamping());
+    speakerLoadInside = spk.loadInside();
     for (int i = 0; i < numSamples; ++i)
     {
         hNow = supply.headroom();
@@ -134,7 +135,7 @@ void RackMPModel::process (float* s, int numSamples) noexcept
         x = c3.process (x) * master.next();
         x = sag.process (x);
         supply.update (sag.gainReductionDb());
-        x = pa.process (x * 1.8f);
+        x = pa.process (spk.loadIn (x) * 1.8f);
         x = presence.process (x);
         x = resonance.process (x);
         x = spk.process (x);

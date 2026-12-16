@@ -138,6 +138,9 @@ public:
     // The speaker the amp is playing into (Cab::...), set by the processor every block; amps
     // with a SpeakerDrive use it to push that speaker type (Line Out = no speaker).
     void setSpeaker (int cab) noexcept { speakerCab = cab; }
+    // True when the amp drives the speaker's impedance itself (SpeakerDrive::loadIn before its
+    // power tubes); the processor then leaves out its fixed SpeakerLoad filter.
+    bool drivesSpeakerLoad() const noexcept { return speakerLoadInside; }
 
     // fs is the *oversampled* rate the model runs at.
     virtual void prepare (double fs, int maxBlockSize) = 0;
@@ -161,6 +164,7 @@ public:
 
 protected:
     int speakerCab = Cab::Closed4x12;
+    bool speakerLoadInside = false;   // set by amps with a coupled SpeakerDrive
 };
 
 using AmpFactory = std::unique_ptr<AmpModel> (*)();

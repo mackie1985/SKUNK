@@ -7,12 +7,15 @@
 //   LEAD:   LEAD DRIVE -> cold-biased clipper stage -> one more gain stage -> cathode follower.
 // -> MASTER -> five-band graphic EQ (80 / 240 / 750 / 2200 / 6600 Hz, the famous "V" by
 // default) -> 6L6 pair with PRESENCE in the feedback loop.
+// REVERB (on the back panel, next to PRESENCE): the tube-driven spring tank, mixed back in
+// after the masters, before the graphic EQ.
 #include "AmpModel.h"
 #include "../dsp/TubeMath.h"
 #include "../dsp/PowerAmp.h"
 #include "../dsp/Filters.h"
 #include "../dsp/Dynamics.h"
 #include "../dsp/ToneStack.h"
+#include "../dsp/Modulation.h"
 
 namespace amp {
 
@@ -20,9 +23,9 @@ class CaliCPlusModel : public AmpModel
 {
 public:
     // panel order as on the amp: VOLUME 1, TREBLE, BASS, MIDDLE, MASTER 1, LEAD DRIVE, LEAD MASTER,
-    // then the five EQ sliders; PRESENCE (on the back panel) and the EQ OUT / IN / AUTO switch below
+    // then the five EQ sliders; PRESENCE and REVERB (on the back panel) and the EQ OUT / IN / AUTO switch below
     enum Param { Volume, Treble, Bass, Middle, Master, LeadDrive, LeadMaster,
-                 Eq80, Eq240, Eq750, Eq2200, Eq6600, Presence, Channel, EqMode, NumParams };
+                 Eq80, Eq240, Eq750, Eq2200, Eq6600, Presence, Reverb, Channel, EqMode, NumParams };
     enum ChannelType { Rhythm = 0, Lead = 1 };
     enum EqModeType { EqOut = 0, EqIn = 1, EqAuto = 2 };
 
@@ -60,7 +63,8 @@ private:
     Compressor sag;
     PreampSupply supply;
     float hNow = 1.0f;
-    Smoother vol, drive, leadWet, master, leadMaster, outTrim;
+    SpringReverb spring;
+    Smoother vol, drive, leadWet, master, leadMaster, revMix, outTrim;
 };
 
 } // namespace amp

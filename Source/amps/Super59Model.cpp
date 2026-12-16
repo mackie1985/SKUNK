@@ -105,7 +105,8 @@ void Super59Model::updateTargets()
 void Super59Model::process (float* s, int numSamples) noexcept
 {
     updateTargets();
-    spk.setCabinet (speakerCab);
+    spk.setCabinet (speakerCab, outputDamping());
+    speakerLoadInside = spk.loadInside();
     constexpr int sub = 64;
     for (int start = 0; start < numSamples; start += sub)
     {
@@ -133,7 +134,7 @@ void Super59Model::process (float* s, int numSamples) noexcept
             x = c3.process (x);
             x = sag.process (x);
             supply.update (sag.gainReductionDb());
-            x = pa.process (x * 1.8f);                          // no master: driven hard
+            x = pa.process (spk.loadIn (x) * 1.8f);                          // no master: driven hard
             x = presence.process (x);
             x = resonance.process (x);
             x = spk.process (x);                                  // the speaker, pushed

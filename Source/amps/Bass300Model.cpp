@@ -108,7 +108,8 @@ void Bass300Model::updateTargets()
 void Bass300Model::process (float* s, int numSamples) noexcept
 {
     updateTargets();
-    spk.setCabinet (speakerCab);
+    spk.setCabinet (speakerCab, outputDamping());
+    speakerLoadInside = spk.loadInside();
     constexpr int sub = 64;
     for (int start = 0; start < numSamples; start += sub)
     {
@@ -134,7 +135,7 @@ void Bass300Model::process (float* s, int numSamples) noexcept
             x = c3.process (x) * 2.6f * master.next();
             x = sag.process (x);
             supply.update (sag.gainReductionDb());
-            x = pa.process (x * 1.1f);                            // 6 x 6550
+            x = pa.process (spk.loadIn (x) * 1.1f);                            // 6 x 6550
             x = outLp.process (outHp.process (x));
             x = spk.process (x);                                  // the speaker, pushed
             s[i] = x * 1.15f;                                    // level-matched to the guitar amps (measured)

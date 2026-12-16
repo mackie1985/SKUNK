@@ -24,7 +24,7 @@ namespace Cab
 inline const std::vector<std::string>& cabinetNames()
 {
     static const std::vector<std::string> names { "1x12 Open Back", "1x12 Open Back (Tweed)", "1x12 Combo (Californian)",
-                                                   "2x12 Open Back (Alnico)", "2x12 Open Back (Clean)", "2x12 Closed Back (British)",
+                                                   "2x12 Open Back (Alnico)", "2x12 Open Back (Clean)", "2x12 Closed Back (Vintage)",
                                                    "4x12 Closed Back (Vintage)", "4x12 Closed Back (Old Green)", "4x12 Closed Back (Standard)",
                                                    "4x12 Closed Back (Birch)", "8x10 Bass",
                                                    "4x12 Bass (British)", "4x10 Bass + Horn", "1x15 Bass (Vintage)", "1x18 Bass (British)",

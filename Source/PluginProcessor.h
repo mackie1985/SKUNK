@@ -17,7 +17,7 @@ struct PedalKnobDef { const char* id; const char* label; float def; };
 struct PedalDef { const char* id; const char* name; std::vector<PedalKnobDef> knobs; };
 inline const std::vector<PedalDef>& pedalDefs()
 {
-    // Pedal type t (1..24, amp::PedalType) is pedalDefs()[t - 1]; knobs map to slotN.k1..k8.
+    // Pedal type t (1..29, amp::PedalType) is pedalDefs()[t - 1]; knobs map to slotN.k1..k8.
     static const std::vector<PedalDef> defs {
         { "comp", "Squeeze",    { { "output", "Output", 5.0f }, { "sens", "Sensitivity", 5.0f } } },
         { "fuzz", "Round Fuzz", { { "volume", "Volume", 5.0f }, { "fuzz", "Fuzz", 6.0f } } },
@@ -47,6 +47,11 @@ inline const std::vector<PedalDef>& pedalDefs()
                                     { "bass", "Bass", 5.0f }, { "drive", "Drive", 4.0f }, { "presence", "Presence", 5.0f } } },
         { "b7k",   "Dark 7", { { "level", "Level", 5.0f }, { "blend", "Blend", 5.0f }, { "drive", "Drive", 5.0f }, { "bass", "Bass", 5.0f },
                                { "lomid", "Lo Mids", 5.0f }, { "himid", "Hi Mids", 5.0f }, { "treble", "Treble", 5.0f }, { "grunt", "Grunt", 5.0f } } },
+        { "od250", "Grey 250", { { "level", "Level", 5.0f }, { "gain", "Gain", 4.0f } } },
+        { "treble", "Copper Treble", { { "boost", "Boost", 6.0f } } },
+        { "flanger117", "Night Flange", { { "manual", "Manual", 5.0f }, { "width", "Width", 5.0f }, { "speed", "Speed", 3.0f }, { "regen", "Regen", 5.0f } } },
+        { "carbon", "Moss Echo", { { "regen", "Regen", 4.0f }, { "mix", "Mix", 4.0f }, { "delay", "Delay", 5.0f }, { "mod", "Mod", 0.0f } } },
+        { "harmony", "Ivory Harmony", { { "key", "Key", 0.0f }, { "scale", "Scale", 0.0f }, { "voice1", "Voice 1", 6.0f }, { "voice2", "Voice 2", 8.0f }, { "mix", "Mix", 6.0f } } },
     };
     return defs;
 }
@@ -153,6 +158,8 @@ public:
 
     // Level meters for the UI (peak, linear).
     std::atomic<float> meterIn { 0.0f }, meterOut { 0.0f };
+    std::atomic<float> cpuLoad { 0.0f };   // processing time / real time of the block (1 = 100 %), smoothed
+    double cpuLoadAvg = 0.0;
     // Noise gate state for the LED: -1 = gate off, otherwise gain 0 (closed) .. 1 (open).
     std::atomic<float> gateState { -1.0f };
     // Set by the audio thread when a sample reaches full scale; the UI clears them.
@@ -266,6 +273,8 @@ private:
     // Mic placement on the built-in cabinets: mic A and mic B per channel, blended.
     amp::MicFilter micAL, micAR, micBL, micBR;
     float micBlendNow = 0.0f;
+    float micGainNow[4] { 1.0f, 1.0f, 0.0f, 0.0f };
+    void micTargets (float blend, float* out) const;   // mic A to L / R, mic B to L / R (blend, on, polarity, pan)
     // Stomp boxes in front of the amp (STOMP page), run at the oversampled rate.
     amp::PedalBoard board, boardR;
     void pushPedals();
@@ -278,6 +287,7 @@ private:
     std::atomic<float>* pMicA[3] {}; // type, position, distance
     std::atomic<float>* pMicB[3] {};
     std::atomic<float>* pMicBlend = nullptr;
+    std::atomic<float>* pMicPan[2] {}, * pMicPhase[2] {}, * pMicOn[2] {};   // per mic: pan -100..100, polarity, on
     amp::Compressor limiter;
     juce::SmoothedValue<float> inGain, outGain;
 

@@ -26,6 +26,7 @@ std::vector<ParamSpec> CaliCPlusModel::params() const
         ParamSpec::knob ("eq2200", "2200", 1.0f, -12.0f, 12.0f).asFader(),
         ParamSpec::knob ("eq6600", "6600", 3.0f, -12.0f, 12.0f).asFader(),
         ParamSpec::knob ("presence", "PRESENCE", 6.0f),
+        ParamSpec::knob ("reverb",   "REVERB",   0.0f),   // 0: off, as the amp was before it had one
         ParamSpec::choice ("ch",     "CHANNEL",    { "RHYTHM", "LEAD" }, 1),
         // AUTO: the EQ comes in with the lead channel only
         ParamSpec::choice ("eq",     "EQ",         { "OUT", "IN", "AUTO" }, 1),
@@ -70,7 +71,8 @@ void CaliCPlusModel::prepare (double sampleRate, int)
     resonance.setup (T::Peaking,   fs, 100,  1.0, 1.5);
     for (int b = 0; b < 5; ++b) eq[b].setup (T::Peaking, fs, kEqHz[b], 1.2, 0.0);
 
-    for (auto* s : { &vol, &drive, &leadWet, &master, &leadMaster, &outTrim }) s->prepare (fs, 0.02);
+    for (auto* s : { &vol, &drive, &leadWet, &master, &leadMaster, &revMix, &outTrim }) s->prepare (fs, 0.02);
+    spring.prepare (fs);
     stack.prepare (fs, kStackCali);
     sag.prepare (fs);
     sag.set (-13.0f, 14.0f, 2.5f, 0.010f, 0.20f);   // silicon rectifier: firm
@@ -91,9 +93,10 @@ void CaliCPlusModel::reset()
     stack.reset();
     sag.reset();
     supply.reset();
+    spring.reset();
     dirty = true;
     updateTargets();
-    for (auto* s : { &vol, &drive, &leadWet, &master, &leadMaster, &outTrim }) s->advance (1 << 30);
+    for (auto* s : { &vol, &drive, &leadWet, &master, &leadMaster, &revMix, &outTrim }) s->advance (1 << 30);
     stack.snap();
 }
 
@@ -115,6 +118,7 @@ void CaliCPlusModel::updateTargets()
     leadMaster.setTarget (std::pow (p[LeadMaster] / 10.0f, 2.0f));
     outTrim.setTarget (lead ? 0.79f : 1.26f);   // level-matched to the other amps at default settings (measured)
     presence.setGainDb ((p[Presence] - 5.0f) * 1.6f);
+    revMix.setTarget (std::pow (p[Reverb] / 10.0f, 1.5f) * 1.4f);
     stack.setKnobs (p[Treble], p[Middle], p[Bass]);
     const int em = (int) std::lround (p[EqMode]);
     const bool eqOn = em == EqIn || (em == EqAuto && lead);
@@ -124,7 +128,8 @@ void CaliCPlusModel::updateTargets()
 void CaliCPlusModel::process (float* s, int numSamples) noexcept
 {
     updateTargets();
-    spk.setCabinet (speakerCab);
+    spk.setCabinet (speakerCab, outputDamping());
+    speakerLoadInside = spk.loadInside();
     constexpr int sub = 64;
     for (int start = 0; start < numSamples; start += sub)
     {
@@ -151,11 +156,15 @@ void CaliCPlusModel::process (float* s, int numSamples) noexcept
             y = std::tanh (y * 1.1f) / 1.1f;
             const float mR = master.next(), mL = leadMaster.next();
             x = y * w * mL + x * 0.6f * (1.0f - w) * mR;           // MASTER 1 for rhythm, LEAD MASTER for lead
+            {   // REVERB (the tank sleeps while the knob is at 0: it costs a few % CPU)
+                const float rm = revMix.next();
+                if (rm > 1.0e-6f || p[Reverb] > 0.0f) x += spring.process (x) * rm;
+            }
             for (auto& b : eq) x = b.process (x);                   // graphic EQ (before the power amp)
             x = c5.process (x);
             x = sag.process (x);
             supply.update (sag.gainReductionDb());
-            x = pa.process (x * 2.2f);                              // two 6L6s
+            x = pa.process (spk.loadIn (x) * 2.2f);                              // two 6L6s
             x = presence.process (x);
             x = resonance.process (x);
             x = spk.process (x);

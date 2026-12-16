@@ -149,7 +149,8 @@ inline float Block120Model::leadPath (float x) noexcept
 void Block120Model::process (float* s, int numSamples) noexcept
 {
     updateTargets();
-    spk.setCabinet (speakerCab);
+    spk.setCabinet (speakerCab, outputDamping());
+    speakerLoadInside = spk.loadInside();
     constexpr int sub = 64;
     for (int start = 0; start < numSamples; start += sub)
     {
@@ -170,7 +171,7 @@ void Block120Model::process (float* s, int numSamples) noexcept
             x = c5.process (x);
             x = sag.process (x);
             supply.update (sag.gainReductionDb());
-            x = pa.process (x * 1.3f);                       // four 6L6s
+            x = pa.process (spk.loadIn (x) * 1.3f);                       // four 6L6s
             x = presence.process (x);
             x = resonance.process (x);
             x = spk.process (x);

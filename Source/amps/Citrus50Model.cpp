@@ -121,7 +121,8 @@ void Citrus50Model::updateTargets()
 void Citrus50Model::process (float* s, int numSamples) noexcept
 {
     updateTargets();
-    spk.setCabinet (speakerCab);
+    spk.setCabinet (speakerCab, outputDamping());
+    speakerLoadInside = spk.loadInside();
     constexpr int sub = 64;
     for (int start = 0; start < numSamples; start += sub)
     {
@@ -156,7 +157,7 @@ void Citrus50Model::process (float* s, int numSamples) noexcept
             x = c5.process (x);
             x = sag.process (x);
             supply.update (sag.gainReductionDb());
-            x = pa.process (x * 1.6f);                               // two EL34s
+            x = pa.process (spk.loadIn (x) * 1.6f);                               // two EL34s
             x = presence.process (x);
             x = resonance.process (x);
             x = spk.process (x);

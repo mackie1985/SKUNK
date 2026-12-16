@@ -101,7 +101,8 @@ void Chime30Model::updateTargets()
 void Chime30Model::process (float* s, int numSamples) noexcept
 {
     updateTargets();
-    spk.setCabinet (speakerCab);
+    spk.setCabinet (speakerCab, outputDamping());
+    speakerLoadInside = spk.loadInside();
     constexpr int sub = 64;
     for (int start = 0; start < numSamples; start += sub)
     {
@@ -130,7 +131,7 @@ void Chime30Model::process (float* s, int numSamples) noexcept
             x = c3.process (x);
             x = sag.process (x);
             supply.update (sag.gainReductionDb());
-            x = pa.process (x * 1.8f);                               // 4 x EL84, class A, no NFB
+            x = pa.process (spk.loadIn (x) * 1.8f);                               // 4 x EL84, class A, no NFB
             x = body.process (x);
             x = spk.process (x);                                  // the speaker, pushed
             s[i] = x * 0.513f;   // +1.75 dB: makes up for the preamp bias shift and the speaker compression

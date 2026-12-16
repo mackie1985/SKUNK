@@ -7,6 +7,7 @@
 #include "../Source/PluginProcessor.h"
 #include "../Source/dsp/TubeMath.h"
 #include "../Source/dsp/PowerAmp.h"
+#include "../Source/dsp/Modulation.h"
 #include "../Source/PluginEditor.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -34,6 +35,12 @@ int main (int argc, char** argv)
     if (std::getenv ("SKUNK_GENERIC_POWER") != nullptr) amp::powerTubeModelEnabled = false;   // the 1.9 power tube curve
     if (std::getenv ("SKUNK_OLD_CAB_DETAIL") != nullptr) amp::physicalCabEnabled = false;   // the 1.9 box reflection / neighbours
     if (std::getenv ("SKUNK_OLD_MIC") != nullptr) amp::physicalMicEnabled = false;   // the 1.9 EQ mic placement
+    if (std::getenv ("SKUNK_OLD_CAB20") != nullptr) { amp::cab21Enabled = false; amp::speakerMotorEnabled = false; }   // the 2.0 cabinets and speaker drive
+    if (std::getenv ("SKUNK_NO_MOTOR") != nullptr) amp::speakerMotorEnabled = false;
+    if (std::getenv ("SKUNK_OLD_SPRING") != nullptr) amp::physicalSpringEnabled = false;   // the 2.0 spring tank
+    if (std::getenv ("SKUNK_OLD_TREM") != nullptr) amp::opticalTremEnabled = false;   // the 2.0 LFO tremolo
+    if (std::getenv ("SKUNK_NO_COUPLING") != nullptr) amp::speakerCouplingEnabled = false;   // the fixed speaker load after the power amp
+    if (auto* m = std::getenv ("SKUNK_MOTOR_SCALE")) amp::speakerMotorScale = (float) std::atof (m);
     if (std::getenv ("SKUNK_NO_SPEAKER_DRIVE") != nullptr) amp::speakerDriveEnabled = false;
 
     SkunkProcessor::getDataFolder().getChildFile ("LastPreset.txt").deleteFile();
