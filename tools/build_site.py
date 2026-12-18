@@ -35,7 +35,7 @@ T={
  inst_h="Install", inst=[("macOS","Open the .pkg. The first time, right-click it and choose <b>Open</b> (SKUNK is not notarized by Apple yet). Allow microphone access so the standalone app can hear your guitar."),("Windows","Run the installer. If SmartScreen warns about an unknown publisher, click <b>More info → Run anyway</b>."),("Linux","Unpack the .tar.gz and run <code>./install.sh</code>.")],
  faq_h="FAQ", faq=[("Is SKUNK really free?","Yes. SKUNK is free software under the GNU AGPLv3. There is no paid version, no account and no license key."),("Which DAWs does it work with?","Any host that loads VST3 plug-ins (Cubase, Reaper, Studio One, Ableton Live, Bitwig, FL Studio…) and, on macOS, Audio Unit hosts such as Logic Pro and GarageBand. For Pro Tools there is a signed AAX version (macOS / Windows): download SKUNK-AAX-macOS.zip or SKUNK-AAX-Windows.zip from the releases page and copy SKUNK.aaxplugin into the Avid Plug-Ins folder."),("Do I need an audio interface?","For playing live, yes: plug your guitar into the instrument (Hi-Z) input of an audio interface and select it in SKUNK's audio settings."),("Who made SKUNK?","mackie1985, a guitarist who didn't write a single line of code: every line was written by Claude (Anthropic), while he ordered features and tested every build by ear.")],
  foot_tm="Amp makers' names are trademarks of their respective owners and are used only to describe the sounds SKUNK is designed to resemble. SKUNK is not affiliated with or endorsed by any of them.",
- sign="Code signing policy", lic="Licence (AGPLv3)", other="日本語", otherhref="ja/", shots_h="Screenshots", tuner="Tuner"),
+ sign="Code signing policy", lic="Licence (AGPLv3)", other="日本語", otherhref="ja/", shots_h="Screenshots", tuner="Tuner", sl_pause="Pause slideshow", sl_play="Play slideshow", sl_label="SKUNK amps"),
 "ja":dict(lang="ja",path="ja/",title="SKUNK – 無料のギターアンプシミュレーター（VST3 / AU / スタンドアロン）｜オープンソース",
  desc="SKUNK は Mac・Windows・Linux で使える無料・オープンソースのギターアンプシミュレーター。ギターアンプ13台とベースアンプ4台・ベース用プリアンプ（真空管・ソリッドステート）、エフェクター、キャビネット、IR読み込み、ノイズゲート、チューナーを搭載。VST3 / AU / スタンドアロン。",
  h1="無料のギターアンプシミュレーター", sub="名機をモデルにしたアンプ18台（ベース用を含む）、エフェクター、キャビネット、IR読み込み、チューナー。VST3・AU・スタンドアロンで、Mac・Windows・Linux に対応。無料・オープンソース。",
@@ -46,10 +46,60 @@ T={
  inst_h="インストール", inst=[("Mac","ダウンロードした .pkg を開きます。初回だけ、右クリック →「開く」を選んでください（Apple の公証をまだ受けていないため）。アプリ版はマイクの使用を許可すると、ギターの音が入ります。"),("Windows","インストーラーを実行します。「Windows によって PC が保護されました」と出たら「詳細情報」→「実行」を押してください。"),("Linux",".tar.gz を展開して <code>./install.sh</code> を実行します。")],
  faq_h="よくある質問", faq=[("本当に無料ですか？","はい。SKUNK は GNU AGPLv3 の自由なソフトウェアです。有料版、アカウント登録、ライセンスキーはありません。"),("どの DAW で使えますか？","VST3 プラグインが使える DAW（Cubase、Reaper、Studio One、Ableton Live、Bitwig、FL Studio など）と、Mac では Logic Pro や GarageBand などの AU 対応ソフトで使えます。Pro Tools 用には署名済みの AAX 版（Mac / Windows）があります。リリースページから SKUNK-AAX-macOS.zip または SKUNK-AAX-Windows.zip をダウンロードし、SKUNK.aaxplugin を Avid の Plug-Ins フォルダにコピーしてください。"),("オーディオインターフェースは必要ですか？","弾きながら使うなら必要です。ギターをインターフェースの楽器用入力（Hi-Z）につないで、SKUNK のオーディオ設定で選んでください。"),("誰が作ったのですか？","ギタリストの mackie1985 です。ただしコードは1行も書いていません。機能の注文と、全ビルドを弾いて確かめるテストだけを繰り返し、コードはすべて Claude（Anthropic）が書きました。")],
  foot_tm="アンプメーカー名は各社の商標で、SKUNK が目指した音を説明するためだけに使っています。SKUNK はそれらのメーカーと関係がなく、承認も受けていません。",
- sign="コード署名ポリシー", lic="ライセンス（AGPLv3）", other="English", otherhref="../", shots_h="スクリーンショット", tuner="チューナー"),
+ sign="コード署名ポリシー", lic="ライセンス（AGPLv3）", other="English", otherhref="../", shots_h="スクリーンショット", tuner="チューナー", sl_pause="スライドを一時停止", sl_play="スライドを再生", sl_label="SKUNK のアンプ"),
 }
+BASS={"superbass70","superbass80","bass300","bass800","rackdi"}
+PEDALS=[ # category en, ja, [(name, after)]
+ ("Dynamics","ダイナミクス",[("Squeeze","Dyna Comp"),("FET 76","1176"),("White Hush","NS-2")]),
+ ("Drive","歪み",[("Copper Treble","Rangemaster"),("Silver Boost","EP Booster"),("Grey 250","DOD 250"),("Green 808","TS-808"),("Yellow One","SD-1"),("Blue Drive","BD-2"),("Gold Horse","Klon"),("Orange One","DS-1"),("Rodent","RAT"),("Heavy Two","HM-2"),("Big Pi","Big Muff"),("Round Fuzz","Fuzz Face")]),
+ ("Filter / EQ","フィルター／EQ",[("Black Wah","Cry Baby"),("Chrome Filter","Mu-Tron III"),("White Seven","GE-7")]),
+ ("Modulation","モジュレーション",[("Aqua Chorus","CE-2"),("Purple Flange","BF-2"),("Night Flange","M117"),("Orange Phase","Phase 90"),("Swirl Vibe","Uni-Vibe")]),
+ ("Bass","ベース",[("Steel Bass","Bass Driver"),("Dark 7","B7K")]),
+ ("Pitch","ピッチ",[("Blue Octave","OC-2"),("Ivory Harmony","harmonizer")]),
+ ("Delay","ディレイ",[("Pink Echo","DM-2"),("Moss Echo","Carbon Copy")]),
+]
+NPED=sum(len(p) for _,_,p in PEDALS)
+X={
+"en":dict(
+ nav_feat="Features", nav_faq="FAQ", get="Download",
+ badges=["Free","Open source (AGPLv3)","No account or licence key","VST3 · AU · AAX · Standalone","macOS · Windows · Linux"],
+ aax="AAX for Pro Tools:", aax_mac="macOS", aax_win="Windows",
+ stats=[("18","amps"),(str(NPED),"pedals"),("15","cabinets"),("NAM","captures"),("IR","loader")],
+ f_all="All", f_gtr="Guitar", f_bass="Bass", t_gtr="Guitar", t_bass="Bass", zoom="Enlarge", close="Close",
+ nam_t="NAM Capture", nam_p="The nineteenth slot: load any Neural Amp Modeler capture of a real amp, pedal or rig.",
+ rows_h="A whole rig in one plug-in", rows_p="Pedals, amp, cabinet and tuner, each on its own page: switch with STOMP, AMP, CAB and TUNER at the top of the window.",
+ stomp_t="Stomp boxes", stomp_p="Build a pedal board of up to 16 pedals in front of the amp. Four are on screen at a time; drag a pedal to move it, and use the same pedal twice if you like.",
+ cab_t="Cabinets & mic placement", tun_t="Tuner", tun_p="A chromatic tuner on its own page, accurate to about 1 cent, drop tunings included. A4 = 420–460 Hz, with an optional mute while you tune.",
+ ped_h=f"{NPED} pedals", ped_p="Each one modelled after a classic box. The names are SKUNK's; the classic it follows is shown under each.", ped_style="style",
+ more_h="And everything else",
+ extra=[("Auto Gain","Click AUTO ON and play for a few seconds: SKUNK sets the input level for your guitar and interface, so amps aren't too clean or too fuzzy."),("Dual Mono","On a stereo track, left and right each run through their own pedals, amp and cabinet: double-tracked takes stay separate and wide."),("English & 日本語","The plug-in itself speaks English or Japanese. Resize the window from 60 to 200%.")],
+ aax_t="Pro Tools (AAX)", aax_i="Download the AAX zip for macOS or Windows and copy <b>SKUNK.aaxplugin</b> into the Avid <b>Plug-Ins</b> folder.",
+ cta_h="Plug in and play. It's free.", cta_p="No account, no licence key, no paid version.",
+ sup_h="Help SKUNK grow", sup=[("☕ Buy Me a Coffee","https://buymeacoffee.com/studiodoreddo"),("Discussions","https://github.com/mackie1985/SKUNK/discussions"),("Report a bug","https://github.com/mackie1985/SKUNK/issues/new/choose")],
+),
+"ja":dict(
+ nav_feat="機能", nav_faq="よくある質問", get="ダウンロード",
+ badges=["無料","オープンソース（AGPLv3）","アカウント・ライセンスキー不要","VST3・AU・AAX・スタンドアロン","Mac・Windows・Linux"],
+ aax="Pro Tools 用 AAX：", aax_mac="Mac", aax_win="Windows",
+ stats=[("18","アンプ"),(str(NPED),"エフェクター"),("15","キャビネット"),("NAM","キャプチャー"),("IR","読み込み")],
+ f_all="すべて", f_gtr="ギター", f_bass="ベース", t_gtr="ギター", t_bass="ベース", zoom="拡大", close="閉じる",
+ nam_t="NAM Capture", nam_p="19台目の枠。実機のアンプやペダル、システムを取り込んだ Neural Amp Modeler のファイルを読み込めます。",
+ rows_h="プラグイン1つで、機材一式", rows_p="エフェクター・アンプ・キャビネット・チューナーはそれぞれ専用ページ。画面右上の STOMP・AMP・CAB・TUNER で切り替えます。",
+ stomp_t="エフェクター", stomp_p="アンプの前に最大16台のペダルボードを組めます。画面には4台ずつ表示され、ドラッグで並べ替え。同じペダルを2台使うこともできます。",
+ cab_t="キャビネットとマイク", tun_t="チューナー", tun_p="専用ページのクロマチックチューナー。精度は約1セントで、ドロップチューニングにも対応。A4 = 420〜460 Hz、チューニング中のミュート付き。",
+ ped_h=f"{NPED}台のエフェクター", ped_p="どれも定番ペダルがモデル。名前は SKUNK 独自のもので、元になったペダルを下に書いています。", ped_style="系",
+ more_h="ほかにも",
+ extra=[("オートゲイン","AUTO ON を押して数秒弾くだけで、ギターとインターフェースに合わせて入力レベルを自動調整。歪みすぎ・クリーンすぎを防ぎます。"),("デュアルモノ","ステレオトラックの左右を、別々のペダル・アンプ・キャビに通します。ダブリングした2本のギターが広がったまま。"),("日本語表示","プラグインの画面は日本語と英語に対応。ウィンドウは60〜200%に拡大縮小できます。")],
+ aax_t="Pro Tools（AAX）", aax_i="Mac 用または Windows 用の AAX の zip をダウンロードし、<b>SKUNK.aaxplugin</b> を Avid の <b>Plug-Ins</b> フォルダにコピーします。",
+ cta_h="つないで、すぐ弾ける。無料です。", cta_p="アカウント登録、ライセンスキー、有料版はありません。",
+ sup_h="SKUNK を応援する", sup=[("☕ コーヒーで応援","https://buymeacoffee.com/studiodoreddo"),("ディスカッション","https://github.com/mackie1985/SKUNK/discussions"),("不具合を報告","https://github.com/mackie1985/SKUNK/issues/new/choose")],
+),
+}
+OS_ICON={"mac":'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.4 12.6c0-2.4 2-3.5 2-3.6-1.1-1.6-2.8-1.8-3.4-1.8-1.4-.1-2.8.9-3.5.9s-1.8-.8-3-.8C7 7.3 5.6 8.2 4.8 9.6c-1.7 2.9-.4 7.2 1.2 9.6.8 1.2 1.7 2.5 3 2.4 1.2 0 1.6-.8 3.1-.8s1.8.8 3.1.8c1.3 0 2.1-1.2 2.9-2.3.9-1.3 1.3-2.6 1.3-2.7 0 0-2.5-1-2.5-3.9zM14.1 5.5c.6-.8 1.1-1.9 1-3-1 0-2.1.7-2.8 1.4-.6.7-1.1 1.8-1 2.9 1.1.1 2.2-.5 2.8-1.3z"/></svg>',
+ "win":'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.5 10.4 4.5v7H3zM11.4 4.3 21 3v8.5h-9.6zM3 12.5h7.4v7L3 18.5zM11.4 12.5H21V21l-9.6-1.3z"/></svg>',
+ "linux":'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c-2.3 0-3.6 1.9-3.6 4.6 0 1.4-.4 2.4-1.4 3.8-1.2 1.6-2.4 3.7-2.4 6 0 .6.1 1.1.3 1.6-.6.4-1.4.6-1.4 1.3 0 .9 1.6 1 3.2 1.6 1 .4 1.8.9 2.6.9.6 0 1.1-.3 1.4-.8h2.6c.3.5.8.8 1.4.8.8 0 1.6-.5 2.6-.9 1.6-.6 3.2-.7 3.2-1.6 0-.7-.8-.9-1.4-1.3.2-.5.3-1 .3-1.6 0-2.3-1.2-4.4-2.4-6-1-1.4-1.4-2.4-1.4-3.8C15.6 3.9 14.3 2 12 2zm-1.5 3.8c.4 0 .7.5.7 1.1s-.3 1.1-.7 1.1-.7-.5-.7-1.1.3-1.1.7-1.1zm3 0c.4 0 .7.5.7 1.1s-.3 1.1-.7 1.1-.7-.5-.7-1.1.3-1.1.7-1.1zM12 8.6c.8 0 1.9.6 1.9 1s-1.1 1-1.9 1-1.9-.6-1.9-1 1.1-1 1.9-1z"/></svg>'}
 def page(L):
-    t=T[L]; r="" if L=="en" else "../"
+    t=T[L]; x=X[L]; r="" if L=="en" else "../"
     ld=[{"@context":"https://schema.org","@type":"SoftwareApplication","name":"SKUNK","alternateName":"SKUNK Amp Simulator",
          "applicationCategory":"MultimediaApplication","applicationSubCategory":"Guitar amp simulator (audio plug-in)",
          "operatingSystem":"macOS 11+, Windows 10/11, Linux","description":t["desc"],"url":BASE+t["path"],"downloadUrl":REPO+"/releases/latest",
@@ -58,10 +108,32 @@ def page(L):
          "author":{"@type":"Person","name":"mackie1985","url":"https://github.com/mackie1985"},"sameAs":[REPO,"https://x.com/StudioDoreddo","https://buymeacoffee.com/studiodoreddo"]},
         {"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":q,"acceptedAnswer":{"@type":"Answer","text":a}} for q,a in t["faq"]]}]
     e=html.escape
-    amps="".join(f'''<article class="amp"><img src="{r}img/{i}.jpg" alt="SKUNK {e(n)} amp panel" loading="lazy" width="1400" height="687"><h3>{e(n)}</h3><p>{e(en if L=="en" else ja)}</p></article>''' for i,n,en,ja in AMPS)
-    feats="".join(f"<div class='f'><h3>{e(h)}</h3><p>{e(p)}</p></div>" for h,p in t["feats"])
-    inst="".join(f"<div class='f'><h3>{e(h)}</h3><p>{p}</p></div>" for h,p in t["inst"])
+    F={h:p for h,p in t["feats"]}; fk=[h for h,_ in t["feats"]]  # 0 circuits,1 cab,2 tuner,3 gate,4 NAM,5 stomp,6 presets,7 plug-in
+    def dl(cls=""):
+        return f'''<div class="dl{cls}">
+<a class="btn" data-os="mac" href="{DL}SKUNK-macOS.pkg">{OS_ICON["mac"]}{e(t["dlmac"])}</a>
+<a class="btn" data-os="win" href="{DL}SKUNK-Windows-Setup.exe">{OS_ICON["win"]}{e(t["dlwin"])}</a>
+<a class="btn" data-os="linux" href="{DL}SKUNK-Linux.tar.gz">{OS_ICON["linux"]}{e(t["dllin"])}</a>
+</div>'''
+    aax=f'{e(x["aax"])} <a href="{DL}SKUNK-AAX-macOS.zip">{e(x["aax_mac"])}</a> · <a href="{DL}SKUNK-AAX-Windows.zip">{e(x["aax_win"])}</a>'
+    amps="".join(f'''<article class="amp" data-k="{"bass" if i in BASS else "gtr"}"><a class="zoom" href="{r}img/{i}.jpg" aria-label="{e(x["zoom"])}: {e(n)}"><img src="{r}img/{i}.jpg" alt="SKUNK {e(n)} amp panel" loading="lazy" width="1400" height="687"></a><div class="ab"><h3>{e(n)}<span class="tag">{e(x["t_bass"] if i in BASS else x["t_gtr"])}</span></h3><p>{e(en if L=="en" else ja)}</p></div></article>''' for i,n,en,ja in AMPS)
+    amps+=f'<article class="amp nam" data-k="gtr bass"><div class="ab"><h3>{e(x["nam_t"])}</h3><p>{e(x["nam_p"])}</p></div></article>'
+    k=[a[0] for a in AMPS].index("silver2555")
+    sl=[("hero","Silver 25/55")]+[(i,n) for i,n,_,_ in AMPS[k+1:]+AMPS[:k]]
+    slides="".join((f'<img class="on" src="{r}img/{i}.jpg"' if j==0 else f'<img data-src="{r}img/{i}.jpg"')+f' data-name="{e(n)}" alt="SKUNK {e(n)} amp panel" width="1400" height="687">' for j,(i,n) in enumerate(sl))
+    nb=sum(1 for a in AMPS if a[0] in BASS)
+    filt=f'''<div class="filt" role="group" hidden><button type="button" data-f="all" aria-pressed="true">{e(x["f_all"])} <span>{len(AMPS)}</span></button><button type="button" data-f="gtr" aria-pressed="false">{e(x["f_gtr"])} <span>{len(AMPS)-nb}</span></button><button type="button" data-f="bass" aria-pressed="false">{e(x["f_bass"])} <span>{nb}</span></button></div>'''
+    rows=[(x["stomp_t"],x["stomp_p"],"stomppage","pedals"),(x["cab_t"],F[fk[1]],"cabpage",None),(x["tun_t"],x["tun_p"],"tuner",None)]
+    rowh="".join(f'''<div class="row"><a class="zoom shot" href="{r}img/{img}.jpg" aria-label="{e(x["zoom"])}: {e(h)}"><img src="{r}img/{img}.jpg" alt="SKUNK {e(h)}" loading="lazy" width="1400" height="687"></a><div><h3>{e(h)}</h3><p>{e(p)}</p>{f'<p><a href="#{link}">{e(x["ped_h"])} ↓</a></p>' if link else ""}</div></div>''' for h,p,img,link in rows)
+    peds="".join(f'''<div class="pc"><h3>{e(ce if L=="en" else cj)} <span>{len(ps)}</span></h3><ul>{"".join(f"<li><b>{e(n)}</b><small>{e(a)}{'' if a=='harmonizer' else (' '+x['ped_style'] if L=='en' else x['ped_style'])}</small></li>" for n,a in ps)}</ul></div>''' for ce,cj,ps in PEDALS)
+    if L=="ja": peds=peds.replace("<small>harmonizer</small>","<small>ハーモナイザー</small>")
+    more=[(fk[0],F[fk[0]]),(fk[4],F[fk[4]]),(fk[3],F[fk[3]])]+x["extra"]+[(fk[6],F[fk[6]]),(fk[7],F[fk[7]])]
+    feats="".join(f"<div class='f'><h3>{e(h)}</h3><p>{e(p)}</p></div>" for h,p in more)
+    inst="".join(f"<li class='f'><h3>{e(h)}</h3><p>{p}</p></li>" for h,p in t["inst"]+[(x["aax_t"],x["aax_i"])])
     faq="".join(f"<details><summary>{e(q)}</summary><p>{e(a)}</p></details>" for q,a in t["faq"])
+    stats="".join(f"<li><b>{e(a)}</b><span>{e(b)}</span></li>" for a,b in x["stats"])
+    badges="".join(f"<li>{e(b)}</li>" for b in x["badges"])
+    sup="".join(f'<a class="btn ghost" href="{u}">{e(n)}</a>' for n,u in x["sup"])
     return f'''<!DOCTYPE html>
 <html lang="{t["lang"]}">
 <head>
@@ -70,6 +142,7 @@ def page(L):
 <title>{e(t["title"])}</title>
 <meta name="description" content="{e(t["desc"])}">
 <meta name="google-site-verification" content="zUQcaIjj2xVfzD5mFMa1HAmQD-ziFhI6TOk2Vp5JVZs">
+<meta name="theme-color" content="#141317">
 <link rel="canonical" href="{BASE}{t["path"]}">
 <link rel="alternate" hreflang="en" href="{BASE}">
 <link rel="alternate" hreflang="ja" href="{BASE}ja/">
@@ -87,62 +160,134 @@ def page(L):
 <meta name="twitter:site" content="@StudioDoreddo">
 <script type="application/ld+json">{json.dumps(ld,ensure_ascii=False)}</script>
 <style>
-:root{{--bg:#141317;--panel:#1d1c21;--line:#2c2a31;--ink:#efede7;--mute:#a8a6ae;--acc:#e9d9a8;--acc2:#c9a85a}}
-*{{box-sizing:border-box}}html{{scroll-behavior:smooth}}
-body{{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP",Meiryo,sans-serif}}
+:root{{color-scheme:dark;--bg:#141317;--bg2:#19181d;--panel:#1f1e24;--line:#2e2c34;--ink:#efede7;--mute:#a8a6ae;--acc:#e9d9a8;--acc2:#c9a85a;--red:#d8453b}}
+*{{box-sizing:border-box;min-width:0}}html{{scroll-behavior:smooth;scroll-padding-top:76px}}
+body{{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP",Meiryo,sans-serif;overflow-x:clip}}
 a{{color:var(--acc)}}img{{max-width:100%;height:auto;display:block}}
-.wrap{{max-width:1120px;margin:0 auto;padding:0 24px}}
-header.top{{display:flex;justify-content:space-between;align-items:center;padding:18px 0}}
-header.top img{{height:40px;width:auto}}header.top nav a{{margin-left:20px;color:var(--mute);text-decoration:none;font-size:15px}}header.top nav a:hover{{color:var(--ink)}}
-.hero{{padding:56px 0 40px;text-align:center}}
-.hero h1{{font-size:clamp(30px,5vw,52px);line-height:1.15;margin:0 0 16px;letter-spacing:-.02em}}
-.hero p.sub{{font-size:19px;color:var(--mute);max-width:720px;margin:0 auto 32px}}
+.vh{{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}}
+:focus-visible{{outline:2px solid var(--acc);outline-offset:3px}}
+.wrap{{max-width:1180px;margin:0 auto;padding:0 24px}}
+header.top{{position:sticky;top:0;z-index:20;background:rgba(20,19,23,.86);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-bottom:1px solid transparent;transition:border-color .2s}}
+header.top.sc{{border-bottom-color:var(--line)}}
+header.top .wrap{{display:flex;align-items:center;gap:20px;height:64px}}
+header.top .logo img{{height:34px;width:auto}}
+header.top nav{{display:flex;gap:22px;margin-left:auto;align-items:center}}
+header.top nav a{{color:var(--mute);text-decoration:none;font-size:15px;white-space:nowrap}}header.top nav a:hover{{color:var(--ink)}}
+header.top .get{{padding:7px 16px;border-radius:999px;background:var(--acc);color:#1a1814;font-weight:700}}header.top .get:hover{{color:#1a1814;filter:brightness(1.08)}}
+.hero{{padding:56px 0 64px;text-align:center;background:radial-gradient(ellipse 80% 60% at 50% 0,rgba(233,217,168,.10),transparent 70%)}}
+.badges{{list-style:none;display:flex;flex-wrap:wrap;justify-content:center;gap:8px;padding:0;margin:0 0 22px}}
+.badges li{{font-size:13px;padding:4px 12px;border:1px solid var(--line);border-radius:999px;color:var(--mute);background:var(--bg2)}}
+.badges li:first-child{{color:var(--acc);border-color:rgba(233,217,168,.4)}}
+.hero h1{{font-size:clamp(22px,5.6vw,60px);line-height:1.08;text-wrap:balance;margin:0 0 18px;letter-spacing:-.025em}}
+.hero h1 span{{display:block;font-size:.5em;color:var(--mute);font-weight:600;letter-spacing:0;margin-bottom:8px}}
+.hero p.sub{{font-size:clamp(17px,2vw,20px);color:var(--mute);max-width:740px;margin:0 auto 30px}}
 .dl{{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}}
-.btn{{display:inline-block;padding:13px 22px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);text-decoration:none;font-weight:600}}
-.btn.primary{{background:var(--acc);color:#1a1814;border-color:var(--acc)}}.btn:hover{{filter:brightness(1.08)}}
-.note{{color:var(--mute);font-size:14px;margin-top:14px}}
-.hero-shot{{margin:40px auto 0;border-radius:14px;overflow:hidden;border:1px solid var(--line);box-shadow:0 30px 80px rgba(0,0,0,.5)}}
-section{{padding:56px 0;border-top:1px solid var(--line)}}
-section h2{{font-size:30px;margin:0 0 10px;letter-spacing:-.01em}}section>.wrap>p.lead{{color:var(--mute);max-width:720px;margin:0 0 28px}}
-.amps{{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:22px}}
-.amp{{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}}.amp h3{{margin:14px 16px 4px;font-size:19px}}.amp p{{margin:0 16px 18px;color:var(--mute);font-size:15px}}
-.grid{{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:18px}}
-.f{{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px 20px}}.f h3{{margin:0 0 6px;font-size:17px;color:var(--acc)}}.f p{{margin:0;color:var(--mute);font-size:15px}}
+.btn{{display:inline-flex;align-items:center;gap:10px;min-height:48px;padding:12px 22px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--ink);text-decoration:none;font-weight:650}}
+.btn svg{{width:20px;height:20px;fill:currentColor;flex:none}}
+.btn.primary{{background:var(--acc);color:#1a1814;border-color:var(--acc)}}.btn:hover{{filter:brightness(1.1)}}
+.btn.ghost{{background:transparent}}
+.note{{color:var(--mute);font-size:14px;margin:16px 0 0}}.note a{{color:var(--mute)}}
+.hero-shot{{margin:44px auto 0;border-radius:16px;overflow:hidden;border:1px solid var(--line);box-shadow:0 30px 90px rgba(0,0,0,.55),0 0 0 6px rgba(255,255,255,.02)}}
+.slides{{position:relative}}
+.slides img{{position:absolute;top:0;left:0;width:100%;height:100%;opacity:0;transition:opacity 1.2s ease}}
+.slides img:first-child{{position:relative}}.slides img.on{{opacity:1}}
+.slides .cap{{position:absolute;left:14px;bottom:12px;padding:4px 12px;border-radius:8px;background:rgba(20,19,23,.78);color:var(--ink);font-size:14px;font-weight:600}}
+.slides .pp{{position:absolute;right:12px;bottom:10px;width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:rgba(20,19,23,.78);color:var(--ink);font-size:12px;cursor:pointer}}
+.stats{{list-style:none;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));margin:0;padding:0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);background:var(--bg2)}}
+.stats li{{padding:22px 10px;text-align:center;border-left:1px solid var(--line)}}.stats li:first-child{{border-left:0}}
+.stats b{{display:block;font-size:clamp(26px,3.4vw,38px);line-height:1.1;color:var(--acc)}}.stats span{{color:var(--mute);font-size:14px}}
+section{{padding:80px 0}}section+section{{border-top:1px solid var(--line)}}
+section h2{{font-size:clamp(28px,3.6vw,40px);line-height:1.15;margin:0 0 12px;letter-spacing:-.015em}}
+p.lead{{color:var(--mute);max-width:720px;margin:0 0 28px;font-size:17px}}
+.filt{{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 24px}}
+.filt button{{font:inherit;font-size:15px;min-height:44px;padding:8px 18px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--mute);cursor:pointer}}
+.filt button span{{opacity:.7;margin-left:4px}}.filt button[aria-pressed=true]{{background:var(--ink);color:var(--bg);border-color:var(--ink)}}
+.amps{{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:20px}}
+.amp{{background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden;display:flex;flex-direction:column;transition:border-color .2s,transform .2s}}
+.amp:hover{{border-color:#454250;transform:translateY(-2px)}}
+.amp .zoom{{display:block;overflow:hidden}}.amp .zoom img{{transition:transform .4s}}.amp:hover .zoom img{{transform:scale(1.03)}}
+.ab{{padding:14px 18px 18px}}.amp h3{{margin:0 0 6px;font-size:19px;display:flex;align-items:center;gap:10px;justify-content:space-between}}
+.tag{{font-size:12px;font-weight:600;color:var(--mute);border:1px solid var(--line);border-radius:999px;padding:1px 9px;white-space:nowrap}}
+.amp[data-k=bass] .tag{{color:var(--acc2);border-color:rgba(201,168,90,.45)}}
+.amp p{{margin:0;color:var(--mute);font-size:15px;line-height:1.6}}
+.amp.nam{{border-style:dashed;background:transparent;justify-content:center;min-height:180px}}.amp.nam h3{{color:var(--acc)}}
+.amp[hidden]{{display:none}}
+.row{{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:44px;align-items:center;margin-top:56px}}
+.row:nth-child(even){{grid-template-columns:minmax(0,1fr) minmax(0,1.45fr)}}.row:nth-child(even) .shot{{order:2}}
+.row h3{{font-size:24px;margin:0 0 10px}}.row p{{color:var(--mute);margin:0 0 10px}}
+.shot{{display:block;border-radius:14px;overflow:hidden;border:1px solid var(--line);box-shadow:0 20px 60px rgba(0,0,0,.45)}}
+.peds{{columns:250px 4;column-gap:18px}}
+.pc{{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px 20px;break-inside:avoid;margin-bottom:18px}}
+.pc h3{{margin:0 0 10px;font-size:16px;color:var(--acc)}}.pc h3 span{{color:var(--mute);font-weight:500;margin-left:4px}}
+.pc ul{{list-style:none;margin:0;padding:0}}.pc li{{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid var(--line);font-size:15px}}.pc li:first-child{{border-top:0}}
+.pc small{{color:var(--mute);font-size:13px;text-align:right;white-space:nowrap}}
+.grid{{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:18px;padding:0;margin:0;list-style:none}}
+.f{{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px 22px}}.f h3{{margin:0 0 6px;font-size:17px;color:var(--acc)}}.f p{{margin:0;color:var(--mute);font-size:15px}}
+ol.grid{{counter-reset:s}}ol.grid .f h3::before{{counter-increment:s;content:counter(s);display:inline-grid;place-items:center;width:26px;height:26px;margin-right:10px;border-radius:50%;background:var(--acc);color:#1a1814;font-size:14px}}
 code{{background:#2a2830;padding:1px 6px;border-radius:5px}}
-details{{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 18px;margin-bottom:10px}}summary{{cursor:pointer;font-weight:600}}details p{{color:var(--mute);margin:10px 0 0}}
-footer{{border-top:1px solid var(--line);padding:32px 0 48px;color:var(--mute);font-size:14px}}footer a{{color:var(--mute);margin-right:16px}}
+.cta{{text-align:center;background:linear-gradient(180deg,var(--bg2),var(--bg));}}
+.cta h2{{margin-bottom:8px}}.cta p.lead{{margin:0 auto 28px}}
+.sup{{margin-top:40px;color:var(--mute)}}.sup h3{{font-size:15px;margin:0 0 12px;font-weight:600}}.sup .dl .btn{{min-height:44px;padding:9px 18px;font-weight:600}}
+.faq{{max-width:860px}}
+details{{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 20px;margin-bottom:10px}}summary{{cursor:pointer;font-weight:650}}details p{{color:var(--mute);margin:10px 0 0}}
+footer{{border-top:1px solid var(--line);padding:36px 0 52px;color:var(--mute);font-size:14px}}footer a{{color:var(--mute);margin-right:16px}}
+dialog{{border:0;padding:0;background:transparent;max-width:min(1400px,96vw);color:var(--ink)}}dialog::backdrop{{background:rgba(8,8,10,.88)}}
+dialog img{{border-radius:12px;max-height:84vh;width:auto;margin:0 auto}}dialog p{{text-align:center;margin:10px 0 0}}
+dialog button{{position:absolute;top:8px;right:8px;width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:rgba(20,19,23,.85);color:var(--ink);font-size:20px;cursor:pointer}}
+@media (max-width:860px){{.row,.row:nth-child(even){{grid-template-columns:minmax(0,1fr);gap:20px;margin-top:40px}}.row:nth-child(even) .shot{{order:0}}}}
+@media (max-width:760px){{header.top nav a.sec{{display:none}}section{{padding:60px 0}}.stats{{grid-template-columns:repeat(3,minmax(0,1fr))}}.stats li:nth-child(4){{border-left:0}}.stats li:nth-child(n+4){{border-top:1px solid var(--line)}}}}
+@media (max-width:520px){{.wrap{{padding:0 16px}}.dl .btn{{width:100%;justify-content:center}}.badges li:nth-child(n+4){{display:none}}.hero{{padding-top:36px}}}}
+@media (prefers-reduced-motion:reduce){{html{{scroll-behavior:auto}}.slides img,.amp,.amp .zoom img{{transition:none}}.amp:hover,.amp:hover .zoom img{{transform:none}}}}
 </style>
 </head>
 <body>
-<div class="wrap">
-<header class="top"><a href="{r or "./"}"><img src="{r}logo-dark.png" alt="SKUNK" width="200" height="40"></a>
-<nav><a href="#amps">{e(t["amps_h"])}</a><a href="#install">{e(t["inst_h"])}</a><a href="{REPO}">GitHub</a><a href="{t["otherhref"]}" hreflang="{"ja" if L=="en" else "en"}">{t["other"]}</a></nav></header>
-<div class="hero">
-<h1>SKUNK — {e(t["h1"])}</h1>
+<header class="top"><div class="wrap"><a class="logo" href="{r or "./"}"><img src="{r}logo-dark.png" alt="SKUNK" width="116" height="34"></a>
+<nav><a class="sec" href="#amps">{e(t["amps_h"])}</a><a class="sec" href="#features">{e(x["nav_feat"])}</a><a class="sec" href="#install">{e(t["inst_h"])}</a><a class="sec" href="#faq">{e(x["nav_faq"])}</a><a href="{t["otherhref"]}" hreflang="{"ja" if L=="en" else "en"}">{t["other"]}</a><a class="get" href="#dl">{e(x["get"])}</a></nav></div></header>
+<main>
+<div class="hero"><div class="wrap">
+<ul class="badges">{badges}</ul>
+<h1><span>SKUNK<i class="vh"> — </i></span>{e(t["h1"])}</h1>
 <p class="sub">{e(t["sub"])}</p>
-<div class="dl" id="dl">
-<a class="btn" data-os="mac" href="{DL}SKUNK-macOS.pkg">{e(t["dlmac"])}</a>
-<a class="btn" data-os="win" href="{DL}SKUNK-Windows-Setup.exe">{e(t["dlwin"])}</a>
-<a class="btn" data-os="linux" href="{DL}SKUNK-Linux.tar.gz">{e(t["dllin"])}</a>
-</div>
-<p class="note">{e(t["dlnote"])}<br><a href="{REPO}/releases">{e(t["allrel"])}</a></p>
-<div class="hero-shot"><img src="{r}img/hero.jpg" alt="SKUNK guitar amp simulator – Silver 25/55 amp" width="1400" height="687"></div>
-</div>
-</div>
-<section id="amps"><div class="wrap"><h2>{e(t["amps_h"])}</h2><p class="lead">{e(t["amps_p"])}</p><div class="amps">{amps}</div></div></section>
-<section><div class="wrap"><h2>{e(t["feat_h"])}</h2><div class="grid">{feats}</div>
-<div class="hero-shot" style="max-width:860px"><img src="{r}img/stomppage.jpg" alt="SKUNK stomp boxes" loading="lazy" width="1400" height="687"></div>
-<div class="hero-shot" style="max-width:860px"><img src="{r}img/cabpage.jpg" alt="SKUNK cabinet mic placement" loading="lazy" width="1400" height="687"></div>
-<div class="hero-shot" style="max-width:860px"><img src="{r}img/tuner.jpg" alt="SKUNK {e(t["tuner"])}" loading="lazy" width="1400" height="687"></div></div></section>
-<section id="install"><div class="wrap"><h2>{e(t["inst_h"])}</h2><div class="grid">{inst}</div></div></section>
-<section id="faq"><div class="wrap"><h2>{e(t["faq_h"])}</h2>{faq}</div></section>
+<div id="dl">{dl()}</div>
+<p class="note">{e(t["dlnote"])}<br>{aax} · <a href="{REPO}/releases">{e(t["allrel"])}</a></p>
+<div class="hero-shot slides" role="region" aria-roledescription="carousel" aria-label="{e(t["sl_label"])}">{slides}<span class="cap">Silver 25/55</span><button type="button" class="pp" hidden data-pause="{e(t["sl_pause"])}" data-play="{e(t["sl_play"])}"></button></div>
+</div></div>
+<ul class="stats">{stats}</ul>
+<section id="amps"><div class="wrap"><h2>{e(t["amps_h"])}</h2><p class="lead">{e(t["amps_p"])}</p>{filt}<div class="amps">{amps}</div></div></section>
+<section id="features"><div class="wrap"><h2>{e(x["rows_h"])}</h2><p class="lead">{e(x["rows_p"])}</p>{rowh}</div></section>
+<section id="pedals"><div class="wrap"><h2>{e(x["ped_h"])}</h2><p class="lead">{e(x["ped_p"])}</p><div class="peds">{peds}</div></div></section>
+<section><div class="wrap"><h2>{e(x["more_h"])}</h2><div class="grid">{feats}</div></div></section>
+<section id="install"><div class="wrap"><h2>{e(t["inst_h"])}</h2><ol class="grid">{inst}</ol></div></section>
+<section id="faq"><div class="wrap"><h2>{e(t["faq_h"])}</h2><div class="faq">{faq}</div></div></section>
+<section class="cta"><div class="wrap"><h2>{e(x["cta_h"])}</h2><p class="lead">{e(x["cta_p"])}</p>{dl(" dl2")}<p class="note">{e(t["dlnote"])}<br>{aax}</p>
+<div class="sup"><h3>{e(x["sup_h"])}</h3><div class="dl">{sup}</div></div></div></section>
+</main>
 <footer><div class="wrap">
 <p><a href="{REPO}">GitHub</a><a href="https://x.com/StudioDoreddo">X @StudioDoreddo</a><a href="https://buymeacoffee.com/studiodoreddo">{"☕ Buy Me a Coffee" if L=="en" else "☕ コーヒーで応援"}</a><a href="{REPO}/blob/main/CODE_SIGNING_POLICY.md">{e(t["sign"])}</a><a href="{REPO}/blob/main/LICENSE.md">{e(t["lic"])}</a></p>
 <p>{e(t["foot_tm"])}</p><p>© 2026 mackie1985 · Studio Doreddo</p>
 </div></footer>
+<dialog id="lb"><button type="button" aria-label="{e(x["close"])}">✕</button><img alt=""><p></p></dialog>
 <script>
 (function(){{var p=(navigator.userAgentData&&navigator.userAgentData.platform)||navigator.platform||navigator.userAgent;var os=/Mac/i.test(p)?"mac":/Win/i.test(p)?"win":/Linux/i.test(p)?"linux":"";
-if(!os)return;var b=document.querySelector('#dl [data-os="'+os+'"]');if(b){{b.classList.add("primary");b.parentNode.insertBefore(b,b.parentNode.firstChild);}}}})();
+if(!os)return;document.querySelectorAll('.dl [data-os="'+os+'"]').forEach(function(b){{b.classList.add("primary");b.parentNode.insertBefore(b,b.parentNode.firstChild);}});}})();
+</script>
+<script>
+(function(){{var s=document.querySelector(".slides");if(!s)return;var im=s.querySelectorAll("img"),cap=s.querySelector(".cap"),b=s.querySelector(".pp"),i=0,t=null;
+function ld(k){{var x=im[k];if(x.dataset.src){{x.src=x.dataset.src;x.removeAttribute("data-src");}}}}
+function next(){{if(document.hidden)return;var n=(i+1)%im.length,x=im[n];ld(n);if(!(x.complete&&x.naturalWidth))return;im[i].classList.remove("on");x.classList.add("on");cap.textContent=x.dataset.name;i=n;ld((n+1)%im.length);}}
+function set(on){{clearInterval(t);t=on?setInterval(next,4000):null;b.textContent=on?"\\u275A\\u275A":"\\u25B6";b.setAttribute("aria-label",on?b.dataset.pause:b.dataset.play);b.title=b.getAttribute("aria-label");}}
+b.hidden=false;b.addEventListener("click",function(){{set(!t);}});ld(1);
+set(!(window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches));}})();
+</script>
+<script>
+(function(){{var h=document.querySelector("header.top");function sc(){{h.classList.toggle("sc",window.scrollY>8);}}addEventListener("scroll",sc,{{passive:true}});sc();
+var f=document.querySelector(".filt");if(f){{f.hidden=false;f.addEventListener("click",function(ev){{var b=ev.target.closest("button");if(!b)return;var k=b.dataset.f;
+f.querySelectorAll("button").forEach(function(x){{x.setAttribute("aria-pressed",x===b?"true":"false");}});
+document.querySelectorAll(".amp").forEach(function(a){{a.hidden=!(k==="all"||a.dataset.k.split(" ").indexOf(k)>=0);}});}});}}
+var d=document.getElementById("lb");if(!d||!d.showModal)return;var di=d.querySelector("img"),dp=d.querySelector("p");
+document.addEventListener("click",function(ev){{var a=ev.target.closest("a.zoom");if(!a)return;ev.preventDefault();var g=a.querySelector("img");di.src=a.href;di.alt=g.alt;
+var c=a.closest(".amp,.row");dp.textContent=c?c.querySelector("h3").firstChild.textContent:"";d.showModal();}});
+d.addEventListener("click",function(ev){{if(ev.target===d||ev.target.closest("button"))d.close();}});}})();
 </script>
 </body>
 </html>
@@ -160,3 +305,4 @@ open(D+"sitemap.xml","w").write(f'''<?xml version="1.0" encoding="UTF-8"?>
 ''')
 open(D+".nojekyll","w").write("")
 print("ok")
+ 
