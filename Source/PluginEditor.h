@@ -300,8 +300,49 @@ class CabArt : public juce::Component
 public:
     void paint (juce::Graphics&) override;
     void setCab (int c) { if (c != cab) { cab = c; repaint(); } }
+    void setShowName (bool s) { if (s != showName) { showName = s; repaint(); } }   // off in the room view
 private:
     int cab = -1;
+    bool showName = true;
+};
+
+// CAB page, ROOM view: the room seen from the front and a little from above, with the
+// cabinet (its front, as on the SPEAKER view) standing on the floor and the stereo room mics
+// on their stand. Drag either to move it; the room IR follows (room.cabx / caby / micx / micy).
+class RoomView : public juce::Component
+{
+public:
+    explicit RoomView (SkunkProcessor&);
+    void paint (juce::Graphics&) override;
+    void paintOverChildren (juce::Graphics&) override;   // the mics, when they stand in front of the cab
+    void resized() override { layoutArt(); }
+    void mouseMove (const juce::MouseEvent&) override;
+    void mouseExit (const juce::MouseEvent&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+    void refreshIfChanged();   // ~30x per second while visible
+private:
+    static constexpr float kObjectScale = 2.2f;   // the cab and the mic stand, against the room
+    SkunkProcessor& proc;
+    CabArt art;
+    float seen[8] { -1, -1, -1, -1, -1, -1, -1, -1 };
+    int dragging = -1;                       // 0 = the cabinet, 1 = the room mics
+    float grabDu = 0.0f, grabDv = 0.0f;      // where on the item it was grabbed (floor units)
+    int hover = -1;
+    // floor geometry: u 0..1 across (left to right wall), v 0..1 from the back wall to the front
+    juce::Rectangle<float> roomArea() const;
+    juce::Point<float> floorPoint (float u, float v) const;
+    float pixelsPerMetre (float v) const;
+    void floorFrom (juce::Point<float> p, float& u, float& v) const;
+    void itemUV (int item, float& u, float& v) const;
+    int hitTest (juce::Point<float> p) const;
+    juce::Rectangle<float> cabBounds() const;
+    juce::Point<float> micsPoint() const;
+    void layoutArt();
+    void drawMics (juce::Graphics&) const;
+    bool micsInFront() const { float cu, cv, mu, mv; itemUV (0, cu, cv); itemUV (1, mu, mv); return mv > cv; }
+    void setNorm (const char* id, float v);
 };
 
 // CAB page: mic placement on the built-in cabinets.
@@ -329,11 +370,24 @@ private:
     SkunkProcessor& proc;
     CabArt art;
     SpeakerView speaker;
+    RoomView room;
+    juce::TextButton roomTab { "ROOM" }, speakerTab { "SPEAKER" };   // what the left side shows
+    juce::ComboBox roomBox;                                        // which room
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> roomBoxAtt;
+    bool showingRoom = false, roomOnShown = false;
+    void showRoom (bool r);
     MicColumn mic[2];
     juce::Slider blend;
     juce::Label blendLbl, blendHint;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> blendAtt;
     juce::Rectangle<int> blendArea;
+    // ROOM: the room mics on / off and their level (under BLEND)
+    juce::Label roomLbl;
+    juce::TextButton roomOn { "ON" };
+    juce::Slider roomLevel;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> roomOnAtt;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> roomLevelAtt;
+    juce::Rectangle<int> roomArea;
     bool active = true;
     bool micOnShown[2] { true, true };
     void setupColumn (MicColumn&, const juce::String& prefix, const juce::String& title);

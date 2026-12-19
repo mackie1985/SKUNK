@@ -3273,11 +3273,14 @@ void CabArt::paint (Graphics& g)
 {
     using namespace cabart;
     auto area = getLocalBounds().toFloat();
-    auto nameArea = area.removeFromBottom (36.0f);
-    const auto& names = amp::cabinetNames();
-    g.setColour (col::mute); g.setFont (uiFont (12.0f));
-    if (cab >= 0 && cab < (int) names.size())
-        g.drawFittedText (String (names[(size_t) cab]), nameArea.toNearestInt(), Justification::centred, 2);
+    if (showName)
+    {
+        auto nameArea = area.removeFromBottom (36.0f);
+        const auto& names = amp::cabinetNames();
+        g.setColour (col::mute); g.setFont (uiFont (12.0f));
+        if (cab >= 0 && cab < (int) names.size())
+            g.drawFittedText (String (names[(size_t) cab]), nameArea.toNearestInt(), Justification::centred, 2);
+    }
     if (cab < 0 || cab >= amp::Cab::NumSpeakerCabs)
     {
         g.setColour (col::line); g.drawRoundedRectangle (area.reduced (10.0f, 30.0f), 8.0f, 1.0f);
@@ -3369,10 +3372,301 @@ void CabArt::paint (Graphics& g)
     g.setColour (Colours::black.withAlpha (0.6f)); g.drawRoundedRectangle (body, 5.0f, 1.0f);
 }
 
-CabView::CabView (SkunkProcessor& p) : proc (p), speaker (p)
+
+//==============================================================================
+// ROOM view
+namespace roomui
+{
+    struct Look { Colour floor, board, wall, side; };
+    // per room type, in amp::roomTypes() order: booth, bedroom, live room, garage, hall
+    inline Look lookFor (int type)
+    {
+        switch (type)
+        {
+            case 0:  return { Colour (0xff3a3a40), Colour (0xff333339), Colour (0xff2b2b31), Colour (0xff25252a) };   // foam and carpet
+            case 1:  return { Colour (0xff4a4f5a), Colour (0xff444954), Colour (0xff3d3a38), Colour (0xff353230) };   // carpet, painted walls
+            case 3:  return { Colour (0xff5a5856), Colour (0xff504e4c), Colour (0xff47464a), Colour (0xff3e3d41) };   // concrete
+            case 4:  return { Colour (0xff4a3423), Colour (0xff42301f), Colour (0xff302624), Colour (0xff2a2120) };   // dark wood
+            default: return { Colour (0xff5c4230), Colour (0xff523a2a), Colour (0xff3a3632), Colour (0xff302d2a) };   // live room: wood
+        }
+    }
+    const Colour micCol { 0xff96c8ff };
+}
+
+RoomView::RoomView (SkunkProcessor& p) : proc (p)
+{
+    art.setShowName (false);
+    art.setInterceptsMouseClicks (false, false);
+    addAndMakeVisible (art);
+}
+
+Rectangle<float> RoomView::roomArea() const
+{
+    return getLocalBounds().toFloat().reduced (2.0f, 2.0f).withTrimmedBottom (22.0f);
+}
+
+Point<float> RoomView::floorPoint (float u, float v) const
+{
+    const auto a = roomArea();
+    const float yb = a.getY() + a.getHeight() * 0.34f, yf = a.getBottom();
+    const float bx0 = a.getX() + a.getWidth() * 0.26f, bx1 = a.getRight() - a.getWidth() * 0.26f;
+    const float x0 = bx0 + (a.getX() - bx0) * v, x1 = bx1 + (a.getRight() - bx1) * v;
+    return { x0 + (x1 - x0) * u, yb + (yf - yb) * v };
+}
+
+float RoomView::pixelsPerMetre (float v) const
+{
+    const auto& rooms = amp::roomTypes();
+    const auto& room = rooms[(size_t) jlimit (0, (int) rooms.size() - 1, (int) proc.apvts.getRawParameterValue ("room.type")->load())];
+    return (floorPoint (1.0f, v).x - floorPoint (0.0f, v).x) / room.w;
+}
+
+void RoomView::floorFrom (Point<float> p, float& u, float& v) const
+{
+    const auto a = roomArea();
+    const float yb = a.getY() + a.getHeight() * 0.34f, yf = a.getBottom();
+    v = (p.y - yb) / (yf - yb);
+    const float x0 = floorPoint (0.0f, v).x, x1 = floorPoint (1.0f, v).x;
+    u = (p.x - x0) / jmax (1.0f, x1 - x0);
+}
+
+void RoomView::itemUV (int item, float& u, float& v) const
+{
+    const auto& rooms = amp::roomTypes();
+    const auto& room = rooms[(size_t) jlimit (0, (int) rooms.size() - 1, (int) proc.apvts.getRawParameterValue ("room.type")->load())];
+    float n[4];
+    static const char* ids[] { "room.cabx", "room.caby", "room.micx", "room.micy" };
+    for (int i = 0; i < 4; ++i) n[i] = proc.apvts.getRawParameterValue (ids[i])->load();
+    const auto pl = amp::placementFromNormalised (room, amp::cabRadiationFor (proc.getRoomCab()), n);
+    u = (item == 0 ? pl.cabX : pl.micX) / room.w;
+    v = (item == 0 ? pl.cabY : pl.micY) / room.d;
+}
+
+Rectangle<float> RoomView::cabBounds() const
+{
+    float u, v; itemUV (0, u, v);
+    const auto foot = floorPoint (u, v);
+    // drawn at about twice their real size against the room, so they can be seen and grabbed
+    const float ppm = pixelsPerMetre (v) * kObjectScale;
+    // CabArt draws every cab at one scale: 30" across its width minus 8 px, 34" up its height
+    const float w = 0.762f * ppm + 8.0f, h = 0.8636f * ppm + 8.0f;
+    // drawn larger than life, so keep it on the floor between the side walls
+    const float x0 = floorPoint (0.0f, v).x, x1 = floorPoint (1.0f, v).x;
+    const float cx = x1 - x0 > w ? jlimit (x0 + w * 0.5f, x1 - w * 0.5f, foot.x) : (x0 + x1) * 0.5f;
+    return { cx - w * 0.5f, foot.y + 4.0f - h, w, h };
+}
+
+Point<float> RoomView::micsPoint() const
+{
+    float u, v; itemUV (1, u, v);
+    // the pair 1.5 m up; heights are foreshortened (the room is seen from above)
+    return floorPoint (u, v).translated (0.0f, -1.5f * pixelsPerMetre (v) * kObjectScale * 0.3f);
+}
+
+void RoomView::layoutArt()
+{
+    art.setCab (proc.getRoomCab());
+    art.setBounds (cabBounds().toNearestInt());
+}
+
+int RoomView::hitTest (Point<float> p) const
+{
+    const auto m = micsPoint();
+    float u, v; itemUV (1, u, v);
+    const auto foot = floorPoint (u, v);
+    const bool onStand = std::abs (p.x - m.x) < 8.0f && p.y > m.y - 10.0f && p.y < foot.y + 6.0f;
+    if (p.getDistanceFrom (m) < 16.0f || onStand) return 1;
+    auto c = cabBounds();
+    c = c.withSizeKeepingCentre (jmax (28.0f, c.getWidth()), jmax (28.0f, c.getHeight()));
+    return c.contains (p) ? 0 : -1;
+}
+
+void RoomView::drawMics (Graphics& g) const
+{
+    float u, v; itemUV (1, u, v);
+    const auto foot = floorPoint (u, v);
+    const auto m = micsPoint();
+    const float ppm = pixelsPerMetre (v) * kObjectScale;
+    const float half = jmax (6.0f, 0.085f * ppm);
+    const bool hot = hover == 1 || dragging == 1;
+    g.setColour (Colours::black.withAlpha (0.35f));
+    g.fillEllipse (Rectangle<float> (26.0f, 6.0f).withCentre (foot));
+    g.setColour (Colour (0xffb4b4b4));
+    g.drawLine (foot.x, foot.y, m.x, m.y, 2.0f);
+    g.drawLine (m.x - half, m.y, m.x + half, m.y, 2.0f);
+    for (float dx : { -half, half })
+    {
+        auto cap = Rectangle<float> (9.0f, 12.0f).withCentre ({ m.x + dx, m.y - 4.0f });
+        g.setColour (roomui::micCol.withAlpha (hot ? 1.0f : 0.85f)); g.fillRoundedRectangle (cap, 3.0f);
+    }
+    g.setColour (roomui::micCol); g.setFont (uiFont (11.0f));
+    g.drawText ("ROOM MICS", Rectangle<float> (90.0f, 14.0f).withPosition (m.x + half + 8.0f, m.y - 12.0f), Justification::centredLeft);
+}
+
+void RoomView::paint (Graphics& g)
+{
+    const auto& rooms = amp::roomTypes();
+    const int type = jlimit (0, (int) rooms.size() - 1, (int) proc.apvts.getRawParameterValue ("room.type")->load());
+    const auto L = roomui::lookFor (type);
+    const auto a = roomArea();
+    const auto b0 = floorPoint (0.0f, 0.0f), b1 = floorPoint (1.0f, 0.0f), f0 = floorPoint (0.0f, 1.0f), f1 = floorPoint (1.0f, 1.0f);
+    g.setColour (Colour (0xff121113)); g.fillRoundedRectangle (getLocalBounds().toFloat(), 8.0f);
+    {
+        Graphics::ScopedSaveState s (g);
+        Path clip; clip.addRoundedRectangle (a, 8.0f); g.reduceClipRegion (clip);
+        Path left, right, floor;
+        left.startNewSubPath (a.getX(), a.getY()); left.lineTo (b0.x, a.getY()); left.lineTo (b0); left.lineTo (f0); left.closeSubPath();
+        right.startNewSubPath (a.getRight(), a.getY()); right.lineTo (b1.x, a.getY()); right.lineTo (b1); right.lineTo (f1); right.closeSubPath();
+        floor.startNewSubPath (b0); floor.lineTo (b1); floor.lineTo (f1); floor.lineTo (f0); floor.closeSubPath();
+        g.setColour (L.side); g.fillPath (left); g.fillPath (right);
+        g.setColour (L.wall); g.fillRect (Rectangle<float>::leftTopRightBottom (b0.x, a.getY(), b1.x, b0.y));
+        g.setColour (L.floor); g.fillPath (floor);
+        g.setColour (L.board);
+        for (int k = 1; k < 12; ++k) { const float u = (float) k / 12.0f; g.drawLine (Line<float> (floorPoint (u, 0.0f), floorPoint (u, 1.0f)), 1.0f); }
+        for (int k = 1; k < 5; ++k)  { const float v = (float) k / 5.0f;  g.drawLine (Line<float> (floorPoint (0.0f, v), floorPoint (1.0f, v)), 1.0f); }
+        g.setColour (Colours::black.withAlpha (0.25f));
+        g.drawLine (Line<float> (b0, b1), 1.0f); g.drawLine (Line<float> (b0, f0), 1.0f); g.drawLine (Line<float> (b1, f1), 1.0f);
+
+        // the sound's paths from the cab to the mics: straight, and off the nearest side wall
+        const bool on = proc.apvts.getRawParameterValue ("room.on")->load() >= 0.5f;
+        const auto cb = cabBounds();
+        const auto from = Point<float> (cb.getCentreX(), cb.getY() + cb.getHeight() * 0.45f);
+        const auto to = micsPoint();
+        g.setColour (roomui::micCol.withAlpha (on ? 0.55f : 0.2f));
+        g.drawLine (Line<float> (from, to), 1.5f);
+        float cu, cv; itemUV (0, cu, cv);
+        const auto wallHit = floorPoint (cu < 0.5f ? 0.0f : 1.0f, jmin (1.0f, cv + 0.2f)).translated (0.0f, -cb.getHeight() * 0.5f);
+        g.setColour (roomui::micCol.withAlpha (on ? 0.25f : 0.1f));
+        g.drawLine (Line<float> (from, wallHit), 1.0f); g.drawLine (Line<float> (wallHit, to), 1.0f);
+
+        // the cab's shadow on the floor
+        float u, v; itemUV (0, u, v);
+        const auto foot = floorPoint (u, v);
+        g.setColour (Colours::black.withAlpha (0.45f));
+        g.fillEllipse (Rectangle<float> (cb.getWidth() * 1.1f, jmax (6.0f, cb.getWidth() * 0.12f)).withCentre (foot));
+        if (! (micsInFront())) drawMics (g);
+    }
+    g.setColour (col::mute); g.setFont (uiFont (11.0f, false));
+    const bool lineOut = (int) proc.apvts.getRawParameterValue ("cab")->load() == amp::Cab::LineOut;
+    const bool on = proc.apvts.getRawParameterValue ("room.on")->load() >= 0.5f;
+    const String hint = lineOut ? skunk::tr ("Line Out has no cabinet, so the room isn't used.")
+                      : on      ? skunk::tr ("Drag the cabinet or the room mics.")
+                                : skunk::tr ("The room is off: turn on ROOM to hear it. You can place the cabinet now.");
+    g.drawFittedText (hint, getLocalBounds().removeFromBottom (22), Justification::centred, 1);
+}
+
+void RoomView::paintOverChildren (Graphics& g)
+{
+    if (dragging == 0 || hover == 0)
+    {
+        g.setColour (Colour (0xffffd640).withAlpha (dragging == 0 ? 0.9f : 0.6f));
+        g.drawRoundedRectangle (cabBounds().reduced (2.0f, 2.0f).withTrimmedBottom (2.0f), 4.0f, 1.5f);
+    }
+    if (micsInFront())
+    {
+        Graphics::ScopedSaveState s (g);
+        Path clip; clip.addRoundedRectangle (roomArea(), 8.0f); g.reduceClipRegion (clip);
+        drawMics (g);
+    }
+}
+
+void RoomView::setNorm (const char* id, float v)
+{
+    if (auto* p = proc.apvts.getParameter (id)) p->setValueNotifyingHost (jlimit (0.0f, 1.0f, v));   // 0..1 ranges: value = normalised
+}
+
+void RoomView::mouseMove (const MouseEvent& e)
+{
+    const int h = hitTest (e.position);
+    if (h != hover) { hover = h; repaint(); }
+    setMouseCursor (h >= 0 ? MouseCursor::DraggingHandCursor : MouseCursor::NormalCursor);
+}
+
+void RoomView::mouseExit (const MouseEvent&)
+{
+    if (hover != -1) { hover = -1; repaint(); }
+}
+
+void RoomView::mouseDown (const MouseEvent& e)
+{
+    dragging = hitTest (e.position);
+    if (dragging < 0) return;
+    float mu, mv, iu, iv;
+    floorFrom (e.position, mu, mv);
+    itemUV (dragging, iu, iv);
+    grabDu = iu - mu; grabDv = iv - mv;
+    for (auto* id : dragging == 0 ? std::initializer_list<const char*> { "room.cabx", "room.caby" } : std::initializer_list<const char*> { "room.micx", "room.micy" })
+        if (auto* p = proc.apvts.getParameter (id)) p->beginChangeGesture();
+    repaint();
+}
+
+void RoomView::mouseDrag (const MouseEvent& e)
+{
+    if (dragging < 0) return;
+    const auto& rooms = amp::roomTypes();
+    const auto& room = rooms[(size_t) jlimit (0, (int) rooms.size() - 1, (int) proc.apvts.getRawParameterValue ("room.type")->load())];
+    const auto rad = amp::cabRadiationFor (proc.getRoomCab());
+    float mu, mv; floorFrom (e.position, mu, mv);
+    const float u = jlimit (0.0f, 1.0f, mu + grabDu), v = jlimit (0.0f, 1.0f, mv + grabDv);
+    float n[4];
+    static const char* ids[] { "room.cabx", "room.caby", "room.micx", "room.micy" };
+    for (int i = 0; i < 4; ++i) n[i] = proc.apvts.getRawParameterValue (ids[i])->load();
+    auto pl = amp::placementFromNormalised (room, rad, n);
+    if (dragging == 0) { pl.cabX = u * room.w; pl.cabY = v * room.d; }
+    else               { pl.micX = u * room.w; pl.micY = v * room.d; }
+    amp::normalisedFromPlacement (room, rad, pl, n);
+    if (dragging == 0) { setNorm ("room.cabx", n[0]); setNorm ("room.caby", n[1]); }
+    else               { setNorm ("room.micx", n[2]); setNorm ("room.micy", n[3]); }
+    refreshIfChanged();
+}
+
+void RoomView::mouseUp (const MouseEvent&)
+{
+    if (dragging < 0) return;
+    for (auto* id : dragging == 0 ? std::initializer_list<const char*> { "room.cabx", "room.caby" } : std::initializer_list<const char*> { "room.micx", "room.micy" })
+        if (auto* p = proc.apvts.getParameter (id)) p->endChangeGesture();
+    dragging = -1;
+    repaint();
+}
+
+void RoomView::refreshIfChanged()
+{
+    static const char* ids[] { "room.type", "room.cabx", "room.caby", "room.micx", "room.micy", "room.on", "cab" };
+    float now[8];
+    for (int i = 0; i < 7; ++i) now[i] = proc.apvts.getRawParameterValue (ids[i])->load();
+    now[7] = proc.hasIR() ? 1.0f : 0.0f;
+    bool changed = false;
+    for (int i = 0; i < 8; ++i) if (now[i] != seen[i]) { seen[i] = now[i]; changed = true; }
+    if (! changed) return;
+    layoutArt();
+    repaint();
+}
+
+//==============================================================================
+CabView::CabView (SkunkProcessor& p) : proc (p), speaker (p), room (p)
 {
     addAndMakeVisible (art);
     addAndMakeVisible (speaker);
+    addChildComponent (room);
+    // ROOM / SPEAKER: what the left side shows (the room, or the close-up for the mics)
+    for (auto* t : { &roomTab, &speakerTab })
+    {
+        t->setClickingTogglesState (true);
+        t->setRadioGroupId (0x5a0d);
+        addAndMakeVisible (*t);
+    }
+    roomTab.onClick    = [this] { if (roomTab.getToggleState())    showRoom (true); };
+    speakerTab.onClick = [this] { if (speakerTab.getToggleState()) showRoom (false); };
+    {
+        int id = 1;
+        for (auto& r : amp::roomTypes())
+        {
+            const auto dims = String (r.w, 1).trimCharactersAtEnd (".0") + " x " + String (r.d, 1).trimCharactersAtEnd (".0") + " m";
+            roomBox.addItem (String (r.name) + "  (" + dims + ")", id++);
+        }
+    }
+    addChildComponent (roomBox);
+    roomBoxAtt = std::make_unique<AudioProcessorValueTreeState::ComboBoxAttachment> (proc.apvts, "room.type", roomBox);
     speaker.onSelect = [this] (int) { repaint(); };
     setupColumn (mic[0], "micA", "MIC A");
     setupColumn (mic[1], "micB", "MIC B");
@@ -3394,7 +3688,43 @@ CabView::CabView (SkunkProcessor& p) : proc (p), speaker (p)
     blendHint.setFont (uiFont (12.0f, false)); blendHint.setColour (Label::textColourId, col::mute);
     blendHint.setJustificationType (Justification::centred);
     addAndMakeVisible (blendHint);
+
+    // ROOM: the room mics on / off and their level
+    roomLbl.setText ("ROOM", dontSendNotification);
+    roomLbl.setFont (uiFont (15.0f)); roomLbl.setColour (Label::textColourId, roomui::micCol);
+    addAndMakeVisible (roomLbl);
+    roomOn.setClickingTogglesState (true);
+    roomOn.setTooltip (skunk::tr ("Room mics on / off"));
+    roomOn.setColour (TextButton::buttonOnColourId, roomui::micCol.withAlpha (0.9f));
+    roomOn.setColour (TextButton::textColourOnId, Colours::black);
+    addAndMakeVisible (roomOn);
+    roomOnAtt = std::make_unique<AudioProcessorValueTreeState::ButtonAttachment> (proc.apvts, "room.on", roomOn);
+    roomLevel.setSliderStyle (Slider::RotaryVerticalDrag);
+    roomLevel.setTextBoxStyle (Slider::TextBoxBelow, true, 90, 20);
+    roomLevel.setColour (Slider::textBoxOutlineColourId, Colours::transparentBlack);
+    roomLevel.setColour (Slider::textBoxTextColourId, col::ink);
+    roomLevel.setRotaryParameters (MathConstants<float>::pi * 1.25f, MathConstants<float>::pi * 2.75f, true);
+    addAndMakeVisible (roomLevel);
+    roomLevelAtt = std::make_unique<AudioProcessorValueTreeState::SliderAttachment> (proc.apvts, "room.level", roomLevel);
+    roomLevel.setDoubleClickReturnValue (true, (double) amp::kRoomSuggestedDb);
+    roomOnShown = proc.apvts.getRawParameterValue ("room.on")->load() >= 0.5f;
+    roomLevel.setAlpha (roomOnShown ? 1.0f : 0.35f);
+    showRoom (roomOnShown);   // a session with the room on opens on the room
     update();
+}
+
+void CabView::showRoom (bool r)
+{
+    showingRoom = r;
+    room.setVisible (r);
+    roomBox.setVisible (r);
+    art.setVisible (! r);
+    speaker.setVisible (! r);
+    roomTab.setToggleState (r, dontSendNotification);
+    speakerTab.setToggleState (! r, dontSendNotification);
+    if (r) room.refreshIfChanged();
+    resized();
+    repaint();
 }
 
 CabView::~CabView() = default;
@@ -3514,6 +3844,16 @@ void CabView::update()
     speaker.setActive (a);
     speaker.refreshIfChanged();
     art.setCab (cab == amp::Cab::CustomIR && ! proc.hasIR() ? amp::Cab::Closed4x12 : cab);
+    {   // ROOM: switching it on shows the room; off, its level knob greys out
+        const bool rOn = proc.apvts.getRawParameterValue ("room.on")->load() >= 0.5f;
+        if (rOn != roomOnShown)
+        {
+            roomOnShown = rOn;
+            roomLevel.setAlpha (rOn ? 1.0f : 0.35f);
+            if (rOn && ! showingRoom) showRoom (true);
+        }
+    }
+    if (showingRoom) room.refreshIfChanged();
 }
 
 void CabView::paint (Graphics& g)
@@ -3530,8 +3870,11 @@ void CabView::paint (Graphics& g)
         g.setColour (sel && on ? (i == 0 ? micui::colA : micui::colB).withAlpha (0.7f) : col::line);
         g.drawRoundedRectangle (m.area.toFloat().reduced (0.5f), 10.0f, sel ? 1.5f : 1.0f);
     }
-    g.setColour (Colour (0xff151417)); g.fillRoundedRectangle (blendArea.toFloat(), 10.0f);
-    g.setColour (col::line); g.drawRoundedRectangle (blendArea.toFloat().reduced (0.5f), 10.0f, 1.0f);
+    for (auto r : { blendArea, roomArea })
+    {
+        g.setColour (Colour (0xff151417)); g.fillRoundedRectangle (r.toFloat(), 10.0f);
+        g.setColour (col::line); g.drawRoundedRectangle (r.toFloat().reduced (0.5f), 10.0f, 1.0f);
+    }
     if (! active)
     {
         g.setColour (col::mute); g.setFont (uiFont (13.0f, false));
@@ -3544,6 +3887,16 @@ void CabView::resized()
 {
     auto b = getLocalBounds().reduced (16);
     auto left = b.removeFromLeft (jmin (460, b.getHeight() + 130));
+    {   // ROOM / SPEAKER switch, and the room menu while the room shows
+        auto row = left.removeFromTop (26);
+        roomTab.setBounds (row.removeFromLeft (70));
+        row.removeFromLeft (4);
+        speakerTab.setBounds (row.removeFromLeft (84));
+        row.removeFromLeft (10);
+        roomBox.setBounds (row);
+        left.removeFromTop (8);
+    }
+    room.setBounds (left);
     art.setBounds (left.removeFromLeft (left.getWidth() * 37 / 100).withTrimmedTop (left.getHeight() / 8));
     speaker.setBounds (left);
     b.removeFromLeft (20);
@@ -3578,11 +3931,22 @@ void CabView::resized()
         m.distLbl.setBounds (knobs.removeFromTop (20));
         m.dist.setBounds (knobs.reduced (6, 0));
     }
+    // BLEND on top, ROOM under it
+    roomArea = b.removeFromBottom (b.getHeight() * 44 / 100);
+    b.removeFromBottom (10);
     blendArea = b;
-    auto a = b.reduced (10, 12);
-    blendLbl.setBounds (a.removeFromTop (24));
-    blendHint.setBounds (a.removeFromBottom (34));
-    blend.setBounds (a.withSizeKeepingCentre (jmin (a.getWidth(), 130), jmin (a.getHeight(), 130)));
+    auto a = b.reduced (10, 10);
+    blendLbl.setBounds (a.removeFromTop (22));
+    blendHint.setBounds (a.removeFromBottom (30));
+    blend.setBounds (a.withSizeKeepingCentre (jmin (a.getWidth(), 110), jmin (a.getHeight(), 110)));
+    auto rr = roomArea.reduced (10, 8);
+    {
+        auto t = rr.removeFromTop (26);
+        roomOn.setBounds (t.removeFromRight (44).withSizeKeepingCentre (44, 24));
+        roomLbl.setBounds (t);
+    }
+    rr.removeFromTop (2);
+    roomLevel.setBounds (rr.withSizeKeepingCentre (jmin (rr.getWidth(), 100), rr.getHeight()));
 }
 
 //==============================================================================

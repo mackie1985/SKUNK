@@ -129,7 +129,8 @@ AudioProcessorValueTreeState::ParameterLayout SkunkProcessor::createLayout()
         layout.add (std::make_unique<AudioParameterBool> (ParameterID { "room.on", 2 }, "Room", false));
         layout.add (std::make_unique<AudioParameterFloat> (ParameterID { "room.level", 2 }, "Room Level",
                         NormalisableRange<float> (-36.0f, 0.0f, 0.1f), amp::kRoomSuggestedDb,
-                        AudioParameterFloatAttributes().withLabel ("dB")));
+                        AudioParameterFloatAttributes().withLabel ("dB").withStringFromValueFunction (
+                            [] (float v, int) { return String (v, 1) + " dB"; })));
         layout.add (std::make_unique<AudioParameterChoice> (ParameterID { "room.type", 2 }, "Room Type", rooms, 2));   // Live Room
         const std::tuple<const char*, const char*, float> pos[] { { "room.cabx", "Room Cab X", 0.5f }, { "room.caby", "Room Cab Y", 0.35f },
                                                                   { "room.micx", "Room Mics X", 0.5f }, { "room.micy", "Room Mics Y", 0.9f } };
@@ -1349,7 +1350,7 @@ AudioProcessorEditor* SkunkProcessor::createEditor() { return new SkunkEditor (*
 AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new SkunkProcessor(); }
 
 //==============================================================================
-int SkunkProcessor::roomCabType() const
+int SkunkProcessor::getRoomCab() const
 {
     const int sel = (int) pCab->load();
     return sel == amp::Cab::CustomIR || sel == amp::Cab::LineOut ? amp::Cab::Closed4x12 : sel;
@@ -1362,7 +1363,7 @@ void SkunkProcessor::updateRoomIR (bool force)
     if (hostRate <= 0.0) return;
     const auto& rooms = amp::roomTypes();
     const int type = jlimit (0, (int) rooms.size() - 1, (int) pRoomType->load());
-    const int cab = roomCabType();
+    const int cab = getRoomCab();
     float pos[4];
     for (int i = 0; i < 4; ++i) pos[i] = jlimit (0.0f, 1.0f, pRoomPos[i]->load());
     const String key = String (type) + "|" + String (cab) + "|" + String (hostRate) + "|"
@@ -1372,11 +1373,7 @@ void SkunkProcessor::updateRoomIR (bool force)
 
     const auto& room = rooms[(size_t) type];
     const auto rad = amp::cabRadiationFor (cab);
-    amp::RoomPlacement p;
-    p.cabX = rad.width * 0.5f + pos[0] * (room.w - rad.width);
-    p.cabY = rad.depth + 0.01f + pos[1] * (room.d - rad.depth - 0.06f);
-    p.micX = 0.3f + pos[2] * (room.w - 0.6f);
-    p.micY = 0.3f + pos[3] * (room.d - 0.6f);
+    const auto p = amp::placementFromNormalised (room, rad, pos);
     const auto ir = amp::makeRoomIR (room, p, cab, hostRate);
     AudioBuffer<float> b (2, (int) ir.left.size());
     b.copyFrom (0, 0, ir.left.data(), (int) ir.left.size());

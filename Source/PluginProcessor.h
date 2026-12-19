@@ -132,6 +132,7 @@ public:
     bool loadImpulseResponseData (const juce::MemoryBlock& data, const juce::File& source, bool selectCab);
     juce::String getIRName() const { return irName; }
     bool hasIR() const { return irLoaded.load(); }
+    int getRoomCab() const;   // the cab standing in the room (a loaded IR or Line Out count as the 4x12)
 
     // NAM Capture amp: load a .nam model (message thread). Returns an error text, empty on success.
     // Picks Line Out when the capture includes a cabinet, the 4x12 when it doesn't.
@@ -284,7 +285,6 @@ private:
     std::atomic<float>* pRoomOn = nullptr, * pRoomLevel = nullptr, * pRoomType = nullptr;
     std::atomic<float>* pRoomPos[4] {};  // cab x, cab y, mics x, mics y (0..1 across / into the room)
     void updateRoomIR (bool force);
-    int roomCabType() const;             // the cab the room hears (a loaded IR counts as the 4x12)
     int activeCabIR = -1, prevCabIR = -1, cabFadeLeft = 0, cabFadeLen = 1;
     // Mic placement on the built-in cabinets: mic A and mic B per channel, blended.
     amp::MicFilter micAL, micAR, micBL, micBR;

@@ -116,6 +116,28 @@ inline RoomPlacement clampPlacement (RoomPlacement p, const RoomSpec& r, const C
 constexpr float kRoomGainRef = 4.45f;
 constexpr float kRoomSuggestedDb = -12.0f;
 
+// The room parameters store positions as 0..1 fractions of the room, so they keep their
+// meaning when the room changes: x 0 = left wall .. 1 = right wall; y 0 = cab's back against
+// the back wall / mics 0.3 m off it .. 1 = as far forward as they go.
+inline RoomPlacement placementFromNormalised (const RoomSpec& room, const CabRadiation& c, const float* n)
+{
+    RoomPlacement p;
+    p.cabX = c.width * 0.5f + n[0] * (room.w - c.width);
+    p.cabY = c.depth + 0.01f + n[1] * (room.d - c.depth - 0.06f);
+    p.micX = 0.3f + n[2] * (room.w - 0.6f);
+    p.micY = 0.3f + n[3] * (room.d - 0.6f);
+    return p;
+}
+
+inline void normalisedFromPlacement (const RoomSpec& room, const CabRadiation& c, const RoomPlacement& p, float* n)
+{
+    auto cl = [] (float v) { return std::clamp (v, 0.0f, 1.0f); };
+    n[0] = cl ((p.cabX - c.width * 0.5f) / std::max (0.01f, room.w - c.width));
+    n[1] = cl ((p.cabY - c.depth - 0.01f) / std::max (0.01f, room.d - c.depth - 0.06f));
+    n[2] = cl ((p.micX - 0.3f) / std::max (0.01f, room.w - 0.6f));
+    n[3] = cl ((p.micY - 0.3f) / std::max (0.01f, room.d - 0.6f));
+}
+
 struct RoomIR { std::vector<float> left, right; float rt60 = 0.0f, mixingTime = 0.0f; int reflections = 0; };
 
 namespace roomdetail
