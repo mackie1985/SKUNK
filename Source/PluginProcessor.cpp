@@ -119,6 +119,23 @@ AudioProcessorValueTreeState::ParameterLayout SkunkProcessor::createLayout()
         }
         layout.add (std::move (group));
     }
+
+    // Room mics (the cabinet placed in a room). Added in 2.2: version hint 2. Off by default, so
+    // sessions and presets saved before keep their sound (missing parameters load as defaults).
+    // Positions are fractions of the room: 0 = left wall / back wall, 1 = right wall / front.
+    {
+        StringArray rooms;
+        for (auto& r : amp::roomTypes()) rooms.add (String (r.name));
+        layout.add (std::make_unique<AudioParameterBool> (ParameterID { "room.on", 2 }, "Room", false));
+        layout.add (std::make_unique<AudioParameterFloat> (ParameterID { "room.level", 2 }, "Room Level",
+                        NormalisableRange<float> (-36.0f, 0.0f, 0.1f), amp::kRoomSuggestedDb,
+                        AudioParameterFloatAttributes().withLabel ("dB")));
+        layout.add (std::make_unique<AudioParameterChoice> (ParameterID { "room.type", 2 }, "Room Type", rooms, 2));   // Live Room
+        const std::tuple<const char*, const char*, float> pos[] { { "room.cabx", "Room Cab X", 0.5f }, { "room.caby", "Room Cab Y", 0.35f },
+                                                                  { "room.micx", "Room Mics X", 0.5f }, { "room.micy", "Room Mics Y", 0.9f } };
+        for (auto [id, nm, def] : pos)
+            layout.add (std::make_unique<AudioParameterFloat> (ParameterID { id, 2 }, nm, NormalisableRange<float> (0.0f, 1.0f, 0.001f), def));
+    }
     return layout;
 }
 
@@ -184,6 +201,14 @@ SkunkProcessor::SkunkProcessor()
         sp.ratio = apvts.getRawParameterValue (pre + ".ratio");
     }
     pBright = apvts.getRawParameterValue ("boost.bright");
+    pRoomOn    = apvts.getRawParameterValue ("room.on");
+    pRoomLevel = apvts.getRawParameterValue ("room.level");
+    pRoomType  = apvts.getRawParameterValue ("room.type");
+    {
+        static const char* ids[] { "room.cabx", "room.caby", "room.micx", "room.micy" };
+        for (int i = 0; i < 4; ++i) pRoomPos[i] = apvts.getRawParameterValue (ids[i]);
+    }
+    startTimerHz (20);
 
     apvts.state.setProperty ("layout", kStateLayout, nullptr);
 
@@ -529,6 +554,12 @@ void SkunkProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
         cabConv[(size_t) t]->prepare ({ sampleRate, (uint32) maxChunk, 2 });
     }
     cabScratch.setSize (2, maxChunk);
+    roomBuf.setSize (2, maxChunk);
+    updateRoomIR (true);   // load before prepare, as for the cabinets
+    roomConv.prepare ({ sampleRate, (uint32) maxChunk, 2 });
+    roomGain.reset (sampleRate, 0.05);
+    roomGain.setCurrentAndTargetValue (0.0f);
+    roomActive = false;
     speakerL.prepare (sampleRate); speakerR.prepare (sampleRate);
     activeCabIR = prevCabIR = -1;
     cabFadeLeft = 0;
@@ -1120,6 +1151,34 @@ void SkunkProcessor::processChunk (float* L, float* R, int len, bool dual)
         FloatVectorOperations::multiply (R, irGain, len);
     }
 
+    {   // Room mics: the cab's sound (summed to mono) through the room's stereo IR, mixed in.
+        // Nothing runs while the room is off (and has faded out).
+        const bool on = pRoomOn->load() >= 0.5f && cabType != amp::Cab::LineOut;
+        roomGain.setTargetValue (on ? amp::kRoomGainRef * Decibels::decibelsToGain (pRoomLevel->load()) : 0.0f);
+        if (on || roomGain.isSmoothing())
+        {
+            float* rL = roomBuf.getWritePointer (0);
+            float* rR = roomBuf.getWritePointer (1);
+            for (int i = 0; i < len; ++i) rL[i] = rR[i] = 0.5f * (L[i] + R[i]);
+            dsp::AudioBlock<float> rb (roomBuf);
+            auto sub = rb.getSubBlock (0, (size_t) len);
+            dsp::ProcessContextReplacing<float> rctx (sub);
+            roomConv.process (rctx);
+            for (int i = 0; i < len; ++i)
+            {
+                const float g = roomGain.getNextValue();
+                L[i] += g * rL[i];
+                R[i] += g * rR[i];
+            }
+            roomActive = true;
+        }
+        else if (roomActive)
+        {
+            roomConv.reset();   // switched back on later, it starts without the old tail
+            roomActive = false;
+        }
+    }
+
     const bool lim = pLim->load() > 0.5f;
     for (int i = 0; i < len; ++i)
     {
@@ -1288,3 +1347,47 @@ void SkunkProcessor::saveAutoGainDefault (bool on, float db)
 AudioProcessorEditor* SkunkProcessor::createEditor() { return new SkunkEditor (*this); }
 
 AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new SkunkProcessor(); }
+
+//==============================================================================
+int SkunkProcessor::roomCabType() const
+{
+    const int sel = (int) pCab->load();
+    return sel == amp::Cab::CustomIR || sel == amp::Cab::LineOut ? amp::Cab::Closed4x12 : sel;
+}
+
+// Builds the room IR for the current room, positions and cab, and hands it to the convolver
+// (which crossfades to it). Message thread only.
+void SkunkProcessor::updateRoomIR (bool force)
+{
+    if (hostRate <= 0.0) return;
+    const auto& rooms = amp::roomTypes();
+    const int type = jlimit (0, (int) rooms.size() - 1, (int) pRoomType->load());
+    const int cab = roomCabType();
+    float pos[4];
+    for (int i = 0; i < 4; ++i) pos[i] = jlimit (0.0f, 1.0f, pRoomPos[i]->load());
+    const String key = String (type) + "|" + String (cab) + "|" + String (hostRate) + "|"
+                     + String (pos[0], 3) + "|" + String (pos[1], 3) + "|" + String (pos[2], 3) + "|" + String (pos[3], 3);
+    if (! force && key == roomKey) return;
+    roomKey = key;
+
+    const auto& room = rooms[(size_t) type];
+    const auto rad = amp::cabRadiationFor (cab);
+    amp::RoomPlacement p;
+    p.cabX = rad.width * 0.5f + pos[0] * (room.w - rad.width);
+    p.cabY = rad.depth + 0.01f + pos[1] * (room.d - rad.depth - 0.06f);
+    p.micX = 0.3f + pos[2] * (room.w - 0.6f);
+    p.micY = 0.3f + pos[3] * (room.d - 0.6f);
+    const auto ir = amp::makeRoomIR (room, p, cab, hostRate);
+    AudioBuffer<float> b (2, (int) ir.left.size());
+    b.copyFrom (0, 0, ir.left.data(), (int) ir.left.size());
+    b.copyFrom (1, 0, ir.right.data(), (int) ir.right.size());
+    roomConv.loadImpulseResponse (std::move (b), hostRate, dsp::Convolution::Stereo::yes,
+                                  dsp::Convolution::Trim::no, dsp::Convolution::Normalise::no);
+    roomTail.store ((float) ir.left.size() / (float) hostRate);
+}
+
+void SkunkProcessor::timerCallback()
+{
+    // only while the room is in use: nothing to build for a room nobody hears
+    if (pRoomOn->load() >= 0.5f) updateRoomIR (false);
+}
