@@ -1,5 +1,6 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include "StandaloneAudioLaunch.h"
 #include <tuple>
 #include <juce_audio_formats/juce_audio_formats.h>
 #if SKUNK_WITH_NAM
@@ -204,6 +205,8 @@ SkunkProcessor::SkunkProcessor()
         rememberLastPreset ({});
         return;
     }
+    if (wrapperType == wrapperType_Standalone)
+        skunk::keepSharedDeviceRateAtLaunch();   // macOS: don't switch the rate under another app's sound
 
     const auto last = lastPresetFile().loadFileAsString().trim();
     if (last.isNotEmpty() && ! loadPreset (last))

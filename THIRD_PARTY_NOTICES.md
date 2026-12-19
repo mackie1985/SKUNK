@@ -6,6 +6,7 @@ SKUNK binaries include the following third-party software. Their licence texts a
 | Component | Version | Licence | Text |
 |---|---|---|---|
 | JUCE framework modules | 9.0.6 | AGPLv3 (or commercial JUCE licence) | `LICENSE.md` |
+| JUCE `juce_CoreAudio_mac.cpp` (macOS, from JUCE's develop branch, `ThirdParty/juce-patches/`) | develop d7a7e09 | AGPLv3 (or commercial JUCE licence) | `LICENSE.md` |
 | Steinberg VST3 SDK | 3.8.0 | MIT | `licenses/vst3sdk-MIT.txt` |
 | Steinberg ASIO SDK (Windows standalone) | 2.3 | GPLv3 (or Steinberg ASIO licence) | `licenses/asiosdk.txt` |
 | Apple AudioUnitSDK (macOS AU build) | 1.1.0 | Apache-2.0 | `licenses/audiounitsdk-Apache-2.0.txt` |

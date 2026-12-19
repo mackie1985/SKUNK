@@ -51,6 +51,17 @@ else()
         GIT_TAG        9.0.6
         GIT_SHALLOW    ON)
     FetchContent_MakeAvailable(JUCE)
+    # macOS: JUCE 9.0.6's CoreAudio code can restart the device over and over right after it
+    # opens while another app is playing (the other app's sound stops, CPU climbs, and only
+    # picking the interface again recovers). JUCE fixed this on its develop branch on
+    # 2026-12-11, after 9.0.7. Use that fixed file until a JUCE release includes it.
+    if(APPLE)
+        configure_file(${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/juce-patches/juce_CoreAudio_mac.cpp
+                       ${juce_SOURCE_DIR}/modules/juce_audio_devices/native/juce_CoreAudio_mac.cpp COPYONLY)
+    endif()
+endif()
+if(JUCE_PATH AND APPLE)
+    message(STATUS "Using JUCE from JUCE_PATH: ThirdParty/juce-patches/juce_CoreAudio_mac.cpp is not applied")
 endif()
 
 set(SKUNK_FORMATS VST3 Standalone)
@@ -97,6 +108,8 @@ target_sources(Skunk PRIVATE
     Source/PluginEditor.cpp
     Source/MidiControl.cpp
     Source/Lang.cpp
+    Source/StandaloneAudioLaunch.cpp
+    Source/MacAudioDevices.cpp
     ${AMP_SOURCES})
 
 target_compile_definitions(Skunk PUBLIC
