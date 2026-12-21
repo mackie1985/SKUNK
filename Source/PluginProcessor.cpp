@@ -565,6 +565,8 @@ void SkunkProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     activeCabIR = prevCabIR = -1;
     cabFadeLeft = 0;
     cabFadeLen = jmax (1, (int) (0.02 * sampleRate));
+    cabUsed = -1; dipState = 0; dipGain = 1.0f;
+    dipLen = jmax (1, (int) (0.005 * sampleRate));
 
     bypassMix.reset (sampleRate, 0.02);
     bypassMix.setCurrentAndTargetValue (pBypass->load() > 0.5f ? 1.0f : 0.0f);
@@ -805,9 +807,11 @@ void SkunkProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&)
     bool clippedIn = false, clippedOut = false;
     if (agRestart.exchange (false)) { agCount = 0; agWindows = 0; agWinPos = 0; agWinPeak = 0.0f; }
     const bool learning = agState.load() == agLearning;
-    for (int start = 0; start < n; start += maxChunk)
+    for (int start = 0; start < n;)
     {
-        const int len = jmin (maxChunk, n - start);
+        // short chunks while the output dips for a change to or from Line Out / Custom IR
+        // (see processChunk), so the dip is 5 ms down and 5 ms up whatever the block size
+        const int len = jmin (cabDipNeeded() ? 64 : maxChunk, n - start);
         float* L = workBuf.getWritePointer (0);
         float* R = workBuf.getWritePointer (1);
 
@@ -899,6 +903,7 @@ void SkunkProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&)
             float* o = buffer.getWritePointer (0) + start;
             for (int i = 0; i < len; ++i) o[i] = 0.5f * (L[i] + R[i]);
         }
+        start += len;
     }
     if (tunerMute.load()) buffer.clear();
     meterIn.store (jmax (peakIn, meterIn.load() * 0.8f));
@@ -968,9 +973,19 @@ void SkunkProcessor::processChunk (float* L, float* R, int len, bool dual)
         modelsR[(size_t) current]->reset();
     }
     auto push = [] (Slot& s) { for (size_t i = 0; i < s.values.size(); ++i) s.model->setParam ((int) i, s.values[i]->load()); };
+    // The cabinet: from one speaker cabinet to another the change happens at once (the amps'
+    // speakers glide, the cabinet IRs crossfade). To or from Line Out or a loaded IR the sound
+    // changes in kind: the output dips for 5 ms on the old cabinet and comes back up on the new
+    // one (see below), instead of jumping.
+    const int cabWant = wantedCab();
+    if (cabUsed < 0) cabUsed = cabWant;
+    if (cabWant != cabUsed && dipState == 0)
+    {
+        if (amp::cabHasIR (cabWant) && amp::cabHasIR (cabUsed)) cabUsed = cabWant;
+        else dipState = 1;   // down first
+    }
     {   // the speaker the amps play into (the loaded IR counts as a 4x12; Line Out = none)
-        const int sel = (int) pCab->load();
-        const int spk = sel == amp::Cab::CustomIR ? amp::Cab::Closed4x12 : sel;
+        const int spk = cabUsed == amp::Cab::CustomIR ? amp::Cab::Closed4x12 : cabUsed;
         for (auto& sl : slots) sl.model->setSpeaker (spk);
         for (auto& m : modelsR) m->setSpeaker (spk);
     }
@@ -1042,11 +1057,9 @@ void SkunkProcessor::processChunk (float* L, float* R, int len, bool dual)
 
     oversampler->processSamplesDown (block);
 
-    // Cabinet: built-in voicing, or the loaded IR when "Custom IR" is chosen.
-    const int cabSel = (int) pCab->load();
-    const bool useIR = cabSel == amp::Cab::CustomIR && irLoaded.load();
-    const int cabType = useIR ? amp::Cab::CustomIR
-                              : (cabSel == amp::Cab::CustomIR ? amp::Cab::Closed4x12 : cabSel); // no IR yet -> 4x12
+    // Cabinet: built-in voicing, or the loaded IR when "Custom IR" is chosen (cabUsed, above).
+    const int cabType = cabUsed;
+    const bool useIR = cabType == amp::Cab::CustomIR;
     cabL.setType (cabType);
     cabR.setType (cabType);
 
@@ -1150,6 +1163,17 @@ void SkunkProcessor::processChunk (float* L, float* R, int len, bool dual)
         convolution.process (ctx);
         FloatVectorOperations::multiply (L, irGain, len);
         FloatVectorOperations::multiply (R, irGain, len);
+    }
+    if (dipState != 0)
+    {
+        const float stepDip = 1.0f / (float) dipLen;
+        for (int i = 0; i < len; ++i)
+        {
+            dipGain = dipState == 1 ? jmax (0.0f, dipGain - stepDip) : jmin (1.0f, dipGain + stepDip);
+            L[i] *= dipGain; R[i] *= dipGain;
+        }
+        if (dipState == 1 && dipGain <= 0.0f) { cabUsed = wantedCab(); dipState = 2; }   // silent: on to the new cabinet
+        else if (dipState == 2 && dipGain >= 1.0f) dipState = 0;
     }
 
     {   // Room mics: the cab's sound (summed to mono) through the room's stereo IR, mixed in.
@@ -1387,4 +1411,19 @@ void SkunkProcessor::timerCallback()
 {
     // only while the room is in use: nothing to build for a room nobody hears
     if (pRoomOn->load() >= 0.5f) updateRoomIR (false);
+}
+
+// The cabinet the parameters ask for (a "Custom IR" with no IR loaded plays the 4x12).
+int SkunkProcessor::wantedCab() const
+{
+    const int cabSel = (int) pCab->load();
+    if (cabSel == amp::Cab::CustomIR) return irLoaded.load() ? amp::Cab::CustomIR : amp::Cab::Closed4x12;
+    return cabSel;
+}
+
+bool SkunkProcessor::cabDipNeeded() const
+{
+    if (dipState != 0) return true;
+    const int want = wantedCab();
+    return cabUsed >= 0 && want != cabUsed && ! (amp::cabHasIR (want) && amp::cabHasIR (cabUsed));
 }

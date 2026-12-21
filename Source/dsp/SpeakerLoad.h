@@ -13,6 +13,7 @@
 #include "Filters.h"
 #include "Cabinet.h"
 #include <cmath>
+#include <algorithm>
 
 namespace amp {
 
@@ -50,13 +51,14 @@ inline bool speakerLoadEnabled = true;   // for before/after comparisons only (d
 class SpeakerLoad
 {
 public:
-    void prepare (double fs) { sampleRate = fs; configured = false; reset(); }
+    void prepare (double fs) { sampleRate = fs; configured = false; active = false; reset(); }
     void reset() { res.reset(); hf.reset(); }
 
     // Returns false when there is nothing to do (no speaker amp, or no speaker).
     bool configure (float dampingFactor, int cab)
     {
         if (configured && dampingFactor == df && cab == cabType) return active;
+        const bool wasActive = active;
         configured = true; df = dampingFactor; cabType = cab;
         active = dampingFactor > 0.0f && speakerLoadEnabled;
         if (! active) return false;
@@ -79,16 +81,31 @@ public:
             p += m * m; w += 1.0;
         }
         trim = (float) (1.0 / std::sqrt (p / w));
-        reset();
+        if (! wasActive)
+        {   // switched on: start clean, at the new level
+            reset();
+            trimNow = trim; trimLeft = 0;
+        }
+        else
+        {   // another amp or cabinet while playing (e.g. a scene switch): keep the filters running
+            // with the new curve and glide to the new level over 10 ms, so the change doesn't click
+            trimLeft = std::max (1, (int) (0.01 * sampleRate));
+            trimStep = (trim - trimNow) / (float) trimLeft;
+        }
         return true;
     }
 
-    inline float process (float x) noexcept { return hf.process (res.process (x)) * trim; }
+    inline float process (float x) noexcept
+    {
+        if (trimLeft > 0) { trimNow = --trimLeft == 0 ? trim : trimNow + trimStep; }
+        return hf.process (res.process (x)) * trimNow;
+    }
 
 private:
     double sampleRate = 48000;
     bool configured = false, active = false;
-    float df = -1.0f, trim = 1.0f;
+    float df = -1.0f, trim = 1.0f, trimNow = 1.0f, trimStep = 0.0f;
+    int trimLeft = 0;
     int cabType = -1;
     Biquad res, hf;
 };

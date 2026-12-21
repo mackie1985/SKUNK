@@ -286,6 +286,12 @@ private:
     std::atomic<float>* pRoomPos[4] {};  // cab x, cab y, mics x, mics y (0..1 across / into the room)
     void updateRoomIR (bool force);
     int activeCabIR = -1, prevCabIR = -1, cabFadeLeft = 0, cabFadeLen = 1;
+    // The cabinet playing (audio thread), and the short dip for a change to or from Line Out /
+    // Custom IR: 1 = going down on the old cabinet, 2 = coming up on the new one.
+    int cabUsed = -1, dipState = 0, dipLen = 240;
+    float dipGain = 1.0f;
+    int wantedCab() const;
+    bool cabDipNeeded() const;
     // Mic placement on the built-in cabinets: mic A and mic B per channel, blended.
     amp::MicFilter micAL, micAR, micBL, micBR;
     float micBlendNow = 0.0f;
