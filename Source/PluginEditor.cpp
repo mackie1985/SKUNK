@@ -1598,27 +1598,30 @@ void SlotView::setParam (const String& id, float value)
 
 void SlotView::choosePedal (Component* target)
 {
-    // Grouped by kind; item ids are the pedal types (amp::PedalType), so presets are unaffected.
+    // Only the categories are listed; hovering or clicking one opens its pedals to the right.
+    // Item ids are the pedal types (amp::PedalType), so presets are unaffected.
     PopupMenu m;
     const auto& defs = pedalDefs();
-    auto add = [&] (int t) { m.addItem (t, String (defs[(size_t) t - 1].name) + "   (" + stompui::looks[t - 1].kind + ")", true, t == type); };
-    m.addSectionHeader (skunk::tr ("DYNAMICS"));
-    for (int t : { amp::PedalType::Comp, amp::PedalType::Fet, amp::PedalType::NoiseSup }) add (t);
-    m.addSectionHeader (skunk::tr ("DRIVE"));
-    for (int t : { amp::PedalType::Treble, amp::PedalType::Boost, amp::PedalType::OD250, amp::PedalType::OD, amp::PedalType::SD1, amp::PedalType::BD2, amp::PedalType::Klon,
-                   amp::PedalType::Dist, amp::PedalType::Rat, amp::PedalType::HM2, amp::PedalType::Muff, amp::PedalType::Fuzz }) add (t);
-    m.addSectionHeader (skunk::tr ("FILTER / EQ"));
-    for (int t : { amp::PedalType::Wah, amp::PedalType::EnvFilter, amp::PedalType::Geq }) add (t);
-    m.addSectionHeader (skunk::tr ("MODULATION"));
-    for (int t : { amp::PedalType::Chorus, amp::PedalType::Flanger, amp::PedalType::Flanger117, amp::PedalType::Phaser, amp::PedalType::Vibe }) add (t);
-    m.addSectionHeader (skunk::tr ("PITCH"));
-    add (amp::PedalType::Octave);
-    add (amp::PedalType::Harmony);
-    m.addSectionHeader (skunk::tr ("BASS"));
-    for (int t : { amp::PedalType::BassDI, amp::PedalType::B7K }) add (t);
-    m.addSectionHeader (skunk::tr ("DELAY"));
-    add (amp::PedalType::Delay);
-    add (amp::PedalType::CarbonDelay);
+    auto category = [&] (const char* title, std::initializer_list<int> types)
+    {
+        PopupMenu sub;
+        bool holdsCurrent = false;
+        for (int t : types)
+        {
+            sub.addItem (t, String (defs[(size_t) t - 1].name) + "   (" + stompui::looks[t - 1].kind + ")", true, t == type);
+            holdsCurrent = holdsCurrent || t == type;
+        }
+        // The category of the pedal in this slot is ticked, so it is easy to find again.
+        m.addSubMenu (skunk::tr (title), sub, true, nullptr, holdsCurrent);
+    };
+    category ("DYNAMICS",    { amp::PedalType::Comp, amp::PedalType::Fet, amp::PedalType::NoiseSup });
+    category ("DRIVE",       { amp::PedalType::Treble, amp::PedalType::Boost, amp::PedalType::OD250, amp::PedalType::OD, amp::PedalType::SD1, amp::PedalType::BD2, amp::PedalType::Klon,
+                               amp::PedalType::Dist, amp::PedalType::Rat, amp::PedalType::HM2, amp::PedalType::Muff, amp::PedalType::Fuzz });
+    category ("FILTER / EQ", { amp::PedalType::Wah, amp::PedalType::EnvFilter, amp::PedalType::Geq });
+    category ("MODULATION",  { amp::PedalType::Chorus, amp::PedalType::Flanger, amp::PedalType::Flanger117, amp::PedalType::Phaser, amp::PedalType::Vibe });
+    category ("PITCH",       { amp::PedalType::Octave, amp::PedalType::Harmony });
+    category ("BASS",        { amp::PedalType::BassDI, amp::PedalType::B7K });
+    category ("DELAY",       { amp::PedalType::Delay, amp::PedalType::CarbonDelay });
     static constexpr int kRemove = 1000;   // static: usable in the lambda without capturing (MSVC)
     if (type > 0) { m.addSeparator(); m.addItem (kRemove, skunk::tr ("Remove pedal")); }
     m.showMenuAsync (PopupMenu::Options().withTargetComponent (target), [this] (int t)
