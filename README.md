@@ -192,6 +192,7 @@ Code written by an AI still has to be proven, so every change was checked by mea
   - the noise gate LED reports open, closed and off correctly
   - presets save, load and delete correctly
   - a new instance opens the last preset
+- **Room test** (`tests/room_test.cpp`): every room and cabinet type gives a finite impulse response, the tail decays at the room's reverberation time, a corner gives more low end than the middle of the room, and the same settings always give the same result.
 - **Tuner accuracy test** (`tests/pitch_test.cpp`): 40 notes from drop D to high E, detuned up to ±23 cents and with realistic string inharmonicity, all read within 1 cent.
 - **Builds** for macOS, Windows and Linux run automatically on every push (GitHub Actions).
 
@@ -254,9 +255,9 @@ SKUNK remembers the preset you loaded or saved last (`LastPreset.txt` in the sam
 
 Open the **STOMP** tab to build a pedal board in front of the amp, wired **left to right** into the amp. Four slots are on screen; **+ 4 SLOTS** (bottom right) adds four more, up to **16**, and you scroll right to reach them (**- 4 SLOTS** takes the last four away again when they are empty).
 
-- **+ ADD PEDAL** in an empty slot picks a pedal (grouped into dynamics, drive, filter / EQ, modulation, bass, pitch and delay).
+- **+ ADD PEDAL** in an empty slot opens a short menu of categories: **Dynamics, Drive, Filter / EQ, Modulation, Pitch, Bass** and **Delay**. Point at one and its pedals open to the right; click one to put it in the slot.
 - **Drag a pedal** by its body onto another slot to move it there (the two slots swap).
-- The **pedal name** at the top left of a slot opens the same menu: pick another pedal to swap it in place. **x** (top right) removes the pedal.
+- The **pedal name** at the top left of a slot opens the same menu: pick another pedal to swap it in place. The category of the pedal already in the slot is ticked, and **Remove pedal** is at the bottom. **x** (top right) also removes the pedal.
 - The MIDI footswitch actions *Pedal 1–4 on/off* (standalone) switch the first four slots.
 - The **footswitch** turns a pedal on and off (click-free); the LED shows when it is on.
 - The same pedal can be used more than once (two drives stacked, for example).
@@ -326,6 +327,21 @@ The default (dynamic mic A near the cap edge, close, blend 0) sounds exactly lik
 
 <p align="center"><img src="docs/cabpage.png" alt="CAB page" width="760"></p>
 
+## Room (CAB page)
+
+New in 2.2. Close mics give the sound of a cabinet in a dead studio; the **room** adds a stereo pair of room mics, so you also hear the cabinet in a real space. Where the cabinet stands changes what those mics hear.
+
+- **ROOM / SPEAKER** (top left of the CAB page) switch the left-hand view between the room and the speaker close-up where you place the close mics.
+- **Room menu:** Small Booth, Bedroom, Live Room (the default), Garage and Hall, each with its size in metres.
+- **Drag the cabinet** around the floor and **drag the room mics** (a stereo pair on a stand). Up against the back wall or in a corner the low end builds up, as in a real room; out in the middle it stays tighter.
+- **ROOM ON / level** (under BLEND): switches the room mics on and sets how loud they are next to the close mics, from -36 dB to 0 dB. The default, -12 dB, is a natural amount; double-click the knob to go back to it.
+
+The room is **off by default**, so presets saved earlier sound exactly as before. You can place the cabinet while it is off and switch it on later. It works with the built-in cabinets and with Custom IR, but not with Line Out (there is no cabinet).
+
+The room is calculated, not sampled, so it changes smoothly as you drag: every wall, the floor and the ceiling reflect the cabinet (image-source method, up to six bounces), the speakers beam their top end forwards so sound that leaves sideways or backwards is darker, a closed back sends only its lows backwards while an open back sends the rear of the cone out, and after the early reflections a decaying tail is added at the room's reverberation time. The close-mic sound is not changed by the room.
+
+<p align="center"><img src="docs/roompage.png" alt="CAB page with the room view" width="760"></p>
+
 ## NAM captures
 
 **NAM Capture** (last in the amp list) plays [Neural Amp Modeler](https://github.com/sdatkinson/neural-amp-modeler) captures: AI models of real amps, pedals and full rigs, shared by thousands of players (for example on [TONE3000](https://www.tone3000.com)). Both the original format and the newer **NAM A2** captures load; when an A2 file holds several model sizes, SKUNK plays the largest (best quality) one.
@@ -389,7 +405,8 @@ Source/
     NamModel.*         NAM Capture (uses ThirdParty/NeuralAmpModelerCore)
     Crystal120Model.*  Crystal 120 (stereo)
   dsp/               Shared building blocks: filters (matched to the Web Audio API), dynamics,
-                     tube transfer curves, tone stack, cabinets, spring reverb, tremolo, chorus delay
+                     tube transfer curves, tone stack, cabinets, spring reverb, tremolo, chorus delay,
+                     the room (RoomModel.h)
   PluginProcessor.*  Signal chain, parameters, amp switching
   PluginEditor.*     UI; the panel is built from the selected amp's parameters
   MidiControl.*      MIDI footswitch control (standalone app)
@@ -407,11 +424,12 @@ Resources/
   icon_sources.html    SVG sources of the icon designs
 tests/
   render_test.cpp       Offline DSP render (no JUCE needed)
+  room_test.cpp         Room model checks (no JUCE needed)
   plugin_host_test.cpp  Runs the real plugin headless and saves an editor screenshot
 ```
 
 Signal chain:
-`input (summed to mono; with Dual Mono, left and right run as two separate chains up to the cabinet) → input gain → noise gate → 4x upsample → amp model → downsample → speaker load → cabinet or IR (per side) → output gain → stereo-linked limiter → L/R`
+`input (summed to mono; with Dual Mono, left and right run as two separate chains up to the cabinet) → input gain → noise gate → 4x upsample → amp model → downsample → speaker load → cabinet or IR (per side) → room mics, if on (mixed in) → output gain → stereo-linked limiter → L/R`
 (mono amps feed the same signal to both sides; Crystal 120 produces a real stereo pair)
 (the tuner listens to the raw input)
 

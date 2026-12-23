@@ -68,7 +68,8 @@ X={
  f_all="All", f_gtr="Guitar", f_bass="Bass", t_gtr="Guitar", t_bass="Bass", zoom="Enlarge", close="Close",
  nam_t="NAM Capture", nam_p="The nineteenth slot: load any Neural Amp Modeler capture of a real amp, pedal or rig.",
  rows_h="A whole rig in one plug-in", rows_p="Pedals, amp, cabinet and tuner, each on its own page: switch with STOMP, AMP, CAB and TUNER at the top of the window.",
- stomp_t="Stomp boxes", stomp_p="Build a pedal board of up to 16 pedals in front of the amp. Four are on screen at a time; drag a pedal to move it, and use the same pedal twice if you like.",
+ stomp_t="Stomp boxes", stomp_p="Build a pedal board of up to 16 pedals in front of the amp. Four are on screen at a time; drag a pedal to move it, and use the same pedal twice if you like. The pedal menu lists just the categories (drive, modulation, delay…); each one opens its pedals to the right.",
+ room_t="Room", room_p="New in 2.2: put the cabinet in a room. Choose a vocal booth, bedroom, live room, garage or hall, then drag the cabinet and a stereo pair of room mics around the floor; in a corner the low end builds up, as in a real room. The room is calculated rather than sampled, so it changes smoothly as you move things, and it is off until you switch it on.",
  cab_t="Cabinets & mic placement", tun_t="Tuner", tun_p="A chromatic tuner on its own page, accurate to about 1 cent, drop tunings included. A4 = 420–460 Hz, with an optional mute while you tune.",
  ped_h=f"{NPED} pedals", ped_p="Each one modelled after a classic box. The names are SKUNK's; the classic it follows is shown under each.", ped_style="style",
  more_h="And everything else",
@@ -85,7 +86,8 @@ X={
  f_all="すべて", f_gtr="ギター", f_bass="ベース", t_gtr="ギター", t_bass="ベース", zoom="拡大", close="閉じる",
  nam_t="NAM Capture", nam_p="19台目の枠。実機のアンプやペダル、システムを取り込んだ Neural Amp Modeler のファイルを読み込めます。",
  rows_h="プラグイン1つで、機材一式", rows_p="エフェクター・アンプ・キャビネット・チューナーはそれぞれ専用ページ。画面右上の STOMP・AMP・CAB・TUNER で切り替えます。",
- stomp_t="エフェクター", stomp_p="アンプの前に最大16台のペダルボードを組めます。画面には4台ずつ表示され、ドラッグで並べ替え。同じペダルを2台使うこともできます。",
+ stomp_t="エフェクター", stomp_p="アンプの前に最大16台のペダルボードを組めます。画面には4台ずつ表示され、ドラッグで並べ替え。同じペダルを2台使うこともできます。ペダルを選ぶメニューはカテゴリー（歪み、モジュレーション、ディレイなど）だけが並び、選ぶと右にそのペダルが開きます。",
+ room_t="部屋", room_p="2.2 の新機能：キャビを部屋に置けます。ボーカルブース、ベッドルーム、ライブルーム、ガレージ、ホールから選び、キャビとステレオの部屋マイクを床の上でドラッグ。部屋の隅に置くと、実際の部屋と同じように低音がふくらみます。部屋はサンプリングではなく計算で作っているので、動かすとなめらかに変わります。ROOM を入れるまではオフです。",
  cab_t="キャビネットとマイク", tun_t="チューナー", tun_p="専用ページのクロマチックチューナー。精度は約1セントで、ドロップチューニングにも対応。A4 = 420〜460 Hz、チューニング中のミュート付き。",
  ped_h=f"{NPED}台のエフェクター", ped_p="どれも定番ペダルがモデル。名前は SKUNK 独自のもので、元になったペダルを下に書いています。", ped_style="系",
  more_h="ほかにも",
@@ -123,7 +125,7 @@ def page(L):
     slides="".join((f'<img class="on" src="{r}img/{i}.jpg"' if j==0 else f'<img data-src="{r}img/{i}.jpg"')+f' data-name="{e(n)}" alt="SKUNK {e(n)} amp panel" width="1400" height="687">' for j,(i,n) in enumerate(sl))
     nb=sum(1 for a in AMPS if a[0] in BASS)
     filt=f'''<div class="filt" role="group" hidden><button type="button" data-f="all" aria-pressed="true">{e(x["f_all"])} <span>{len(AMPS)}</span></button><button type="button" data-f="gtr" aria-pressed="false">{e(x["f_gtr"])} <span>{len(AMPS)-nb}</span></button><button type="button" data-f="bass" aria-pressed="false">{e(x["f_bass"])} <span>{nb}</span></button></div>'''
-    rows=[(x["stomp_t"],x["stomp_p"],"stomppage","pedals"),(x["cab_t"],F[fk[1]],"cabpage",None),(x["tun_t"],x["tun_p"],"tuner",None)]
+    rows=[(x["stomp_t"],x["stomp_p"],"stomppage","pedals"),(x["cab_t"],F[fk[1]],"cabpage",None),(x["room_t"],x["room_p"],"roompage",None),(x["tun_t"],x["tun_p"],"tuner",None)]
     rowh="".join(f'''<div class="row"><a class="zoom shot" href="{r}img/{img}.jpg" aria-label="{e(x["zoom"])}: {e(h)}"><img src="{r}img/{img}.jpg" alt="SKUNK {e(h)}" loading="lazy" width="1400" height="687"></a><div><h3>{e(h)}</h3><p>{e(p)}</p>{f'<p><a href="#{link}">{e(x["ped_h"])} ↓</a></p>' if link else ""}</div></div>''' for h,p,img,link in rows)
     peds="".join(f'''<div class="pc"><h3>{e(ce if L=="en" else cj)} <span>{len(ps)}</span></h3><ul>{"".join(f"<li><b>{e(n)}</b><small>{e(a)}{'' if a=='harmonizer' else (' '+x['ped_style'] if L=='en' else x['ped_style'])}</small></li>" for n,a in ps)}</ul></div>''' for ce,cj,ps in PEDALS)
     if L=="ja": peds=peds.replace("<small>harmonizer</small>","<small>ハーモナイザー</small>")
