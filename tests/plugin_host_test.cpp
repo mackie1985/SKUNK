@@ -847,7 +847,7 @@ int main (int argc, char** argv)
             const int t6[4][4] { { amp::PedalType::Chorus, amp::PedalType::Flanger, amp::PedalType::Phaser, amp::PedalType::NoiseSup },
                                  { amp::PedalType::Vibe, amp::PedalType::EnvFilter, amp::PedalType::OD250, amp::PedalType::Empty },
                                  { amp::PedalType::SD1, amp::PedalType::BD2, amp::PedalType::Rat, amp::PedalType::HM2 },
-                                 { amp::PedalType::BassDI, amp::PedalType::B7K, amp::PedalType::Empty, amp::PedalType::Empty } };
+                                 { amp::PedalType::BassDI, amp::PedalType::B7K, amp::PedalType::Trem, amp::PedalType::Empty } };
             for (int sl = 1; sl <= 4; ++sl)
             {
                 const int t = t6[page][sl - 1];
