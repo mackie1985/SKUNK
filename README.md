@@ -13,7 +13,7 @@ SKUNK is a free, open-source guitar amp simulator. It runs as a VST3, AU or AAX 
 
 ![SKUNK with the Lead 22/03 amp](docs/lead2203.png)
 
-You can swap amp models in and out. It currently has eighteen built-in models: thirteen guitar amps, listed by era (which also runs from clean to high gain), four bass amps (including the two Super 92 heads) and a bass preamp / DI. **NAM Capture** plays any Neural Amp Modeler capture you load (see [below](#nam-captures)). The amp menu groups them under **GUITAR AMPS**, **BASS AMPS** and **CAPTURES** headings.
+You can swap amp models in and out. It currently has nineteen built-in models: fourteen guitar amps, listed by era (which also runs from clean to high gain), four bass amps (including the two Super 92 heads) and a bass preamp / DI. **NAM Capture** plays any Neural Amp Modeler capture you load (see [below](#nam-captures)). The amp menu groups them under **GUITAR AMPS**, **BASS AMPS** and **CAPTURES** headings.
 
 | Amp | Modelled after | Controls |
 |---|---|---|
@@ -32,6 +32,7 @@ You can swap amp models in and out. It currently has eighteen built-in models: t
 | **Dual 100** | Early-90s Dual Rectifier, 100W | Gain, Treble, Mid, Bass, Presence, Master; Vintage / Modern; Diode / Tube rectifier |
 | **Block 120** | Original (1992) 5150 style 120W high gain | Rhythm Pre Gain, Bright, Crunch; Lead Pre Gain; Low, Mid, High; Rhythm / Lead Post Gain; Resonance, Presence; Rhythm / Lead |
 | **Citrus 50** | 2000s Orange Rockerverb 50 (MKIII), two channels, EL34 | Reverb; Dirty: Volume, Treble, Middle, Bass, Gain; Clean: Treble, Bass, Volume; Clean / Dirty |
+| **Brown 100** | 2010s Friedman BE-100 style 100W, a hot-rodded plexi with an extra gain stage, EL34 | Gain, Sat, Tight; Bass, Middle, Treble, Master, Presence, Density; Classic / Hot |
 | **Bass 300** | Ampeg SVT style 300W bass head | Gain, Bass, Midrange, Treble, Master; Ultra Hi / Ultra Lo rocker switches; Frequency selector 220 / 450 / 800 / 1.6k / 3k |
 | **Bass 800** | Gallien-Krueger 800RB style solid-state bass head | Volume; Lo Cut / Mid Contour / Hi Boost buttons; Treble, Hi-Mid, Lo-Mid, Bass; Boost Level; Master |
 | **Rack DI** | SansAmp RBI style rackmount bass preamp / DI | Drive, Presence, Blend, Bass, Mid, Treble, Level |
@@ -49,6 +50,7 @@ You can swap amp models in and out. It currently has eighteen built-in models: t
 - **Rack MP:** the three voicings of the original: Dist Tube drives the first 12AX7 (Over Drive 1) into the second (Over Drive 2) for the tight, dry late-80s rack lead and thrash rhythm; Clean Tube runs them at low gain; Solid State is op-amp gain into silicon diodes. A wide-range tone section (the Mid boosts or scoops) and a red LED readout over a key for each setting, as on the unit. Picks the **4x12 Closed Back (Standard)**
 - **Dual 100:** four cascaded gain stages into a post-gain tone stack and four 6L6s. Modern adds a gain stage, looser lows, scooped mids and more top end; the tube rectifier adds sag and bloom, the diode rectifier is tight and immediate
 - **Citrus 50:** Clean: one stage, a two-knob Bass / Treble, big and round. Dirty: four cascaded gain stages into a passive stack with a strong Middle: thick, saturated upper mids without fizz and a heavy low end. Spring reverb on both, two EL34s. Picks the **4x12 Closed Back (Birch)**
+- **Brown 100:** the late-70s "brown sound" of a hot-rodded plexi as built today: Gain into the hot 820R stage and a cold clipper, then a tone stack, a master volume and four EL34s. **Hot** adds one more cascaded gain stage, **Sat** pushes the cold clipper harder (more gain and compression, a little more mid), **Tight** trims the lows going into the first stage, and **Density** sets the low-end resonance of the power amp. Between the Lead 22/03 and the modern high-gain heads.
 - **Super 92 70's:** the Super Lead circuit with the Super Bass changes: both channels share one fully bypassed V1 cathode (a little less gain, full lows), no bright cap, 0.1 µF coupling caps and a smoother tone stack. Fatter and warmer than the Super 59, with more headroom. Both Super 92s pick the **4x12 Bass (British)** cabinet.
 - **Super 92 80's:** the JCM800-era redesign: one channel, no presence or master volume, and a tone section with a swept **Middle** (Mid Sweep, 400 Hz – 1 kHz) and **Slope** (low: round and full; high: tighter lows and more drive) instead of the classic tone stack. Punchier and more modern than the 70's.
 - **Bass 800:** a stiff, fast solid-state bass head. Lo Cut rolls off stage rumble, Mid Contour puts a notch around 500 Hz for a round sound, Hi Boost adds edge; the active 4-band EQ works at 60 Hz, 250 Hz, 1 kHz and 4 kHz. **Boost Level** is a gain stage after the EQ that adds the growl as you turn it up. It picks the **4x10 Bass + Horn** cabinet.
@@ -101,7 +103,7 @@ You can swap amp models in and out. It currently has eighteen built-in models: t
   <tr><td align="center">Super 92 70's</td><td align="center">Super 92 80's</td><td align="center">Bass 800</td><td align="center">Block 120</td></tr>
 </table>
 
-> SKUNK is an independent project. It is not affiliated with, sponsored or endorsed by Marshall, Fender, Vox, Roland, Soldano, Mesa/Boogie, Ampeg, Gallien-Krueger, Tech 21, Universal Audio or any other amplifier or effects maker. All product names are trademarks of their respective owners and are used only to describe the sound each model is designed to resemble (see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)).
+> SKUNK is an independent project. It is not affiliated with, sponsored or endorsed by Marshall, Fender, Vox, Roland, Soldano, Mesa/Boogie, Friedman, Ampeg, Gallien-Krueger, Tech 21, Universal Audio or any other amplifier or effects maker. All product names are trademarks of their respective owners and are used only to describe the sound each model is designed to resemble (see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)).
 
 ## Install
 
@@ -287,6 +289,7 @@ Open the **STOMP** tab to build a pedal board in front of the amp, wired **left 
 | **Night Flange** | MXR M117 style flanger | Manual, Width, Speed, Regen |
 | **Orange Phase** | MXR Phase 90 style phaser | Speed |
 | **Swirl Vibe** | Uni-Vibe style | Volume, Intensity; Chorus / Vibrato switch; Speed on the foot control (drag it) |
+| **Mint Trem** | BOSS TR-2 style tremolo | Rate, Wave, Depth |
 | **Steel Bass** | SansAmp Bass Driver DI style | Level, Blend, Treble, Bass, Drive, Presence |
 | **Dark 7** | Darkglass B7K style bass overdrive | Level, Blend, Drive, Bass, Lo Mids, Hi Mids, Treble, Grunt |
 | **Blue Octave** | BOSS OC-2 style octaver | Oct 2, Direct Level, Oct 1 |
@@ -305,6 +308,8 @@ Level / Volume / Output at 12 o'clock is about as loud as the pedal switched off
 **White Seven:** sliders in the middle are flat (double-click one to reset it); a classic use is in front of a high-gain amp to cut lows and push the mids. **Black Wah:** drag the treadle up (toe) and down (heel). In a DAW, automate *Pedal N Knob 1* (or map a MIDI controller to it with the host's MIDI learn); in the standalone app, an expression pedal on CC 11 moves it (see MIDI below). **Auto** (0 = off) makes it an envelope wah that opens as you pick harder, starting from where the treadle is. **Blue Octave:** one and two octaves down, analog style; play single notes (chords and very high notes make it glitch, like the original).
 
 **Copper Treble:** a germanium transistor that only lets the treble in (the lows roll off below about 1 kHz) and clips softly and lopsidedly; in front of a British amp it adds bite and sustain rather than fuzz. Boost 6 is about as loud as the Silver Boost at its default. **Night Flange:** sweeps up from where Manual sets it (Width = how far); Regen near the top gives the metallic jet whine. **Moss Echo:** 20–600 ms of dark repeats that darken further each time round; Mix sets the echo level (the dry signal passes untouched), the small **MOD** button (its LED lights) adds the gentle wobble of the repeats.
+
+**Mint Trem:** the volume rises and falls with **Rate** (about 1 to 12 Hz); **Wave** goes from a smooth, rounded throb (0) to a choppy on / off (10), and **Depth** from no change to almost silent at the bottom of each cycle. The peaks stay at the pedal-off level.
 
 **Ivory Harmony:** adds one or two voices a scale step away from what you play, the "orchestrated" lead of multitracked 70s rock. Set **Key** and **Scale** (major / minor) to the song; each **Voice** is off, a third, fourth, fifth, sixth or octave above or below, and a third comes out major or minor wherever the scale says (the labels under the knobs show the setting). The default is a third and a fifth above. It tracks the pitch of single notes and shifts them by pitch-synchronous overlap-add, so the voices keep the guitar's attack and tone; bends stay parallel. The voices come in about 25 ms behind the guitar, like a second player; on chords or noise they fade out. **Mix** sets their level; the guitar itself passes unchanged.
 
@@ -399,6 +404,7 @@ Source/
     Black65Model.*     Black 65
     Chime30Model.*     Chime 30
     Hot100Model.*      Hot 100
+    Brown100Model.*    Brown 100
     Dual100Model.*     Dual 100
     Bass300Model.*     Bass 300
     RackDiModel.*      Rack DI
