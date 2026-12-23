@@ -765,6 +765,41 @@ private:
     double sr = 48000; PedalTriLfo lfo; float st[4] {}; float a = 0, fb = 0; int counter = 0;
 };
 
+// BOSS TR-2 style tremolo: an LFO drives a VCA. RATE about 1 - 12 Hz, WAVE morphs the LFO
+// from a rounded triangle (smooth throb) to nearly square (choppy on / off), DEPTH from no
+// change to almost silent at the bottom of each cycle. The peaks stay at unity, as on the
+// original; a 1 ms slew keeps the square edges from clicking.
+class MintTrem : public Pedal
+{
+public:
+    float rate = 5.0f, wave = 3.0f, depth = 6.0f;
+    void prepare (double fs) override
+    {
+        sr = fs;
+        slew = (float) (1.0 - std::exp (-1.0 / (0.001 * fs)));
+        update(); reset();
+    }
+    void reset() override { lfo.ph = 0.0; g = 1.0f; }
+    void update() override
+    {
+        lfo.setRate (std::pow (12.0, rate / 10.0), sr);
+        const float w = std::clamp (wave / 10.0f, 0.0f, 1.0f);
+        steep = 1.2f + 14.0f * w * std::sqrt (w);
+        norm = 1.0f / std::tanh (steep);
+        d = 0.97f * std::clamp (depth / 10.0f, 0.0f, 1.0f);
+    }
+    float process (float x) noexcept override
+    {
+        const float tri = lfo.next();                                            // 0 .. 1 .. 0
+        const float shape = 0.5f + 0.5f * std::tanh (steep * (2.0f * tri - 1.0f)) * norm;   // 0 .. 1
+        g += slew * ((1.0f - d * (1.0f - shape)) - g);
+        return x * g;
+    }
+private:
+    double sr = 48000; PedalTriLfo lfo;
+    float steep = 2.0f, norm = 1.0f, d = 0.0f, g = 1.0f, slew = 0.02f;
+};
+
 // Uni-Vibe style: four all-pass stages with very different capacitors share one light
 // dependent resistor, lit by a lamp driven from the LFO. The lamp heats fast and cools slowly
 // and the LDR is non-linear, so the throb is lopsided, not a sine. CHORUS mixes the dry
@@ -1513,7 +1548,7 @@ namespace PedalType { constexpr int Empty = 0, Comp = 1, Fuzz = 2, OD = 3, Boost
                       Klon = 7, Muff = 8, Delay = 9, Geq = 10, Wah = 11,
                       Octave = 12, Chorus = 13, Flanger = 14, Phaser = 15, Vibe = 16,
                       EnvFilter = 17, NoiseSup = 18, SD1 = 19, BD2 = 20, Rat = 21, HM2 = 22,
-                      BassDI = 23, B7K = 24, OD250 = 25, Treble = 26, Flanger117 = 27, CarbonDelay = 28, Harmony = 29, Count = 30; }
+                      BassDI = 23, B7K = 24, OD250 = 25, Treble = 26, Flanger117 = 27, CarbonDelay = 28, Harmony = 29, Trem = 30, Count = 31; }
 
 class PedalSlot
 {
@@ -1522,7 +1557,7 @@ public:
     GoldHorse klon; BigPi muff; PinkEcho delay; WhiteSeven geq; BlackWah wah; BlueOctave oct;
     AquaChorus chorus; PurpleFlange flanger; OrangePhase phaser; SwirlVibe vibe; ChromeFilter envf; WhiteHush ns;
     YellowOne sd1; BlueDrive bd2; Rodent rat; HeavyTwo hm2; SteelBass bassdi; Dark7 b7k; Grey250 od250;
-    CopperTreble treble; NightFlange flanger117; MossEcho carbon; IvoryHarmony harmony;
+    CopperTreble treble; NightFlange flanger117; MossEcho carbon; IvoryHarmony harmony; MintTrem trem;
 
     void prepare (double fs)
     {
@@ -1573,6 +1608,7 @@ public:
         flanger117.manual = k[0]; flanger117.width = k[1]; flanger117.speed = k[2]; flanger117.regen = k[3];
         carbon.regen = k[0]; carbon.mix = k[1]; carbon.delay = k[2]; carbon.mod = k[3];
         harmony.key = k[0]; harmony.scale = k[1]; harmony.voice1 = k[2]; harmony.voice2 = k[3]; harmony.mix = k[4];
+        trem.rate = k[0]; trem.wave = k[1]; trem.depth = k[2];
         // only the pedals that can sound need their coefficients (a new type is updated here too)
         if (Pedal* p = get (type)) p->update();
         if (prevType != type) if (Pedal* p = get (prevType)) p->update();
@@ -1608,9 +1644,9 @@ public:
     }
 
 private:
-    std::array<Pedal*, 29> all() { return { &comp, &fuzz, &od, &boost, &ds, &fet, &klon, &muff, &delay, &geq, &wah, &oct,
+    std::array<Pedal*, 30> all() { return { &comp, &fuzz, &od, &boost, &ds, &fet, &klon, &muff, &delay, &geq, &wah, &oct,
                                              &chorus, &flanger, &phaser, &vibe, &envf, &ns, &sd1, &bd2, &rat, &hm2, &bassdi, &b7k, &od250,
-                                             &treble, &flanger117, &carbon, &harmony }; }
+                                             &treble, &flanger117, &carbon, &harmony, &trem }; }
     Pedal* get (int t)
     {
         switch (t) { case PedalType::Comp: return &comp; case PedalType::Fuzz: return &fuzz; case PedalType::OD: return &od;
@@ -1622,6 +1658,7 @@ private:
                      case PedalType::SD1: return &sd1; case PedalType::BD2: return &bd2; case PedalType::Rat: return &rat;
                      case PedalType::HM2: return &hm2; case PedalType::BassDI: return &bassdi; case PedalType::B7K: return &b7k; case PedalType::OD250: return &od250;
                      case PedalType::Treble: return &treble; case PedalType::Flanger117: return &flanger117; case PedalType::CarbonDelay: return &carbon; case PedalType::Harmony: return &harmony;
+                     case PedalType::Trem: return &trem;
                      default: return nullptr; }
     }
     int type = PedalType::Empty, prevType = PedalType::Empty;

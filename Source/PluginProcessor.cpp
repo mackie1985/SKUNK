@@ -384,6 +384,13 @@ static void migrateFromLayout8 (XmlElement& xml)
                       [] (int v) { return v == 0 ? 0 : v <= 5 ? v + 2 : v + 4; });
 }
 
+// Layout 9 -> 10: Brown 100 added before NAM Capture (amp 18 -> 19).
+static void migrateFromLayout9 (XmlElement& xml)
+{
+    remapParams (xml, [] (int v) { return v >= 18 ? v + 1 : v; },
+                      [] (int v) { return v; });
+}
+
 void SkunkProcessor::applyStateXml (const XmlElement& xmlIn, bool keepBypass)
 {
     ++stateLoads;
@@ -398,6 +405,7 @@ void SkunkProcessor::applyStateXml (const XmlElement& xmlIn, bool keepBypass)
     if (layout < 7) migrateFromLayout6 (xml);
     if (layout < 8) migrateFromLayout7 (xml);
     if (layout < 9) migrateFromLayout8 (xml);
+    if (layout < 10) migrateFromLayout9 (xml);
 
     // Parameters added after the state was saved (e.g. mic placement) get their
     // defaults, not whatever value is currently set.

@@ -17,6 +17,7 @@
 #include "CaliCPlusModel.h"
 #include "RackMPModel.h"
 #include "Citrus50Model.h"
+#include "Brown100Model.h"
 #if SKUNK_WITH_NAM
  #include "NamModel.h"
 #endif
@@ -47,6 +48,8 @@ const std::vector<AmpFactory>& ampFactories()
         [] () -> std::unique_ptr<AmpModel> { return std::make_unique<CaliCPlusModel>(); },// 1984
         [] () -> std::unique_ptr<AmpModel> { return std::make_unique<RackMPModel>(); },   // 1987 (rack preamp)
         [] () -> std::unique_ptr<AmpModel> { return std::make_unique<Citrus50Model>(); }, // 2003
+        // added in 2.2 (layout 10)
+        [] () -> std::unique_ptr<AmpModel> { return std::make_unique<Brown100Model>(); }, // 2010
        #if SKUNK_WITH_NAM
         [] () -> std::unique_ptr<AmpModel> { return std::make_unique<NamModel>(); },      // Neural Amp Modeler captures
        #endif

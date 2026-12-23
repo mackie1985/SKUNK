@@ -1328,6 +1328,7 @@ namespace stompui
         { 0xff2c2f36, 0xffe4e6ea, false, "FLANGER" },          // Night Flange
         { 0xff2f4a2e, 0xffe9ecd8, false, "ANALOG DELAY" },     // Moss Echo
         { 0xffe8e2cf, 0xff2a2218, false, "HARMONIZER" },       // Ivory Harmony
+        { 0xff4fb8a0, 0xff141414, false, "TREMOLO" },          // Mint Trem
     };
 }
 
@@ -1618,7 +1619,7 @@ void SlotView::choosePedal (Component* target)
     category ("DRIVE",       { amp::PedalType::Treble, amp::PedalType::Boost, amp::PedalType::OD250, amp::PedalType::OD, amp::PedalType::SD1, amp::PedalType::BD2, amp::PedalType::Klon,
                                amp::PedalType::Dist, amp::PedalType::Rat, amp::PedalType::HM2, amp::PedalType::Muff, amp::PedalType::Fuzz });
     category ("FILTER / EQ", { amp::PedalType::Wah, amp::PedalType::EnvFilter, amp::PedalType::Geq });
-    category ("MODULATION",  { amp::PedalType::Chorus, amp::PedalType::Flanger, amp::PedalType::Flanger117, amp::PedalType::Phaser, amp::PedalType::Vibe });
+    category ("MODULATION",  { amp::PedalType::Chorus, amp::PedalType::Flanger, amp::PedalType::Flanger117, amp::PedalType::Phaser, amp::PedalType::Vibe, amp::PedalType::Trem });
     category ("PITCH",       { amp::PedalType::Octave, amp::PedalType::Harmony });
     category ("BASS",        { amp::PedalType::BassDI, amp::PedalType::B7K });
     category ("DELAY",       { amp::PedalType::Delay, amp::PedalType::CarbonDelay });
@@ -1828,7 +1829,7 @@ bool SlotView::isBoss() const
 {
     using namespace amp::PedalType;
     return type == Dist || type == Delay || type == Geq || type == Octave || type == Chorus || type == Flanger || type == NoiseSup
-        || type == SD1 || type == BD2 || type == HM2;
+        || type == SD1 || type == BD2 || type == HM2 || type == Trem;
 }
 
 static void drawLed (Graphics& g, Rectangle<float> led, bool on)
