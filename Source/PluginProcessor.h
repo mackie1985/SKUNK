@@ -18,7 +18,7 @@ struct PedalKnobDef { const char* id; const char* label; float def; };
 struct PedalDef { const char* id; const char* name; std::vector<PedalKnobDef> knobs; };
 inline const std::vector<PedalDef>& pedalDefs()
 {
-    // Pedal type t (1..29, amp::PedalType) is pedalDefs()[t - 1]; knobs map to slotN.k1..k8.
+    // Pedal type t (1..30, amp::PedalType) is pedalDefs()[t - 1]; knobs map to slotN.k1..k8.
     static const std::vector<PedalDef> defs {
         { "comp", "Squeeze",    { { "output", "Output", 5.0f }, { "sens", "Sensitivity", 5.0f } } },
         { "fuzz", "Round Fuzz", { { "volume", "Volume", 5.0f }, { "fuzz", "Fuzz", 6.0f } } },
@@ -53,6 +53,7 @@ inline const std::vector<PedalDef>& pedalDefs()
         { "flanger117", "Night Flange", { { "manual", "Manual", 5.0f }, { "width", "Width", 5.0f }, { "speed", "Speed", 3.0f }, { "regen", "Regen", 5.0f } } },
         { "carbon", "Moss Echo", { { "regen", "Regen", 4.0f }, { "mix", "Mix", 4.0f }, { "delay", "Delay", 5.0f }, { "mod", "Mod", 0.0f } } },
         { "harmony", "Ivory Harmony", { { "key", "Key", 0.0f }, { "scale", "Scale", 0.0f }, { "voice1", "Voice 1", 6.0f }, { "voice2", "Voice 2", 8.0f }, { "mix", "Mix", 6.0f } } },
+        { "trem", "Mint Trem", { { "rate", "Rate", 5.0f }, { "wave", "Wave", 3.0f }, { "depth", "Depth", 6.0f } } },
     };
     return defs;
 }
@@ -204,7 +205,7 @@ private:
 
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
     void applyStateXml (const juce::XmlElement&, bool keepBypass);
-    static constexpr int kStateLayout = 9; // bump (with a migration) if menu orders change
+    static constexpr int kStateLayout = 10; // bump (with a migration) if menu orders change
     void rememberLastPreset (const juce::String& name);
     static juce::File lastPresetFile() { return getDataFolder().getChildFile ("LastPreset.txt"); }
     juce::uint32 createdAt = 0;

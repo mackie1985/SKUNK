@@ -119,6 +119,8 @@ static const std::vector<Setting> kSettings {
     { 16, "MP Solid",     { { "cab", (float) amp::Cab::Closed4x12T75 }, { "rackmp.voicing", 2 } } },
     { 17, "Citrus Dirty", { { "cab", (float) amp::Cab::Closed4x12Birch } } },
     { 17, "Citrus Clean", { { "cab", (float) amp::Cab::Closed4x12Birch }, { "citrus50.ch", 0 } } },
+    { 18, "Brown Crunch", { { "cab", (float) amp::Cab::Closed4x12 }, { "brown100.gain", 5 } } },
+    { 18, "Brown Hot",    { { "cab", (float) amp::Cab::Closed4x12 }, { "brown100.gain", 7 }, { "brown100.mode", 1 }, { "brown100.sat", 1 } } },
 };
 
 static void apply (SkunkProcessor& p, const Setting& s)
@@ -224,10 +226,11 @@ int main (int argc, char** argv)
         auto fam = [&] (const char* id) { for (auto& a : infos) if (a.id == id) return a.family; return -1; };
         const bool ids = infos[(size_t) 3].id == "superbass70" && infos[(size_t) 6].id == "superbass80" && infos[(size_t) 11].id == "bass300";
         const bool added = infos[(size_t) 14].id == "tweed57" && infos[(size_t) 15].id == "calicplus" && infos[(size_t) 16].id == "rackmp"
-                        && infos[(size_t) 17].id == "citrus50" && infos[(size_t) 18].id == "nam";
+                        && infos[(size_t) 17].id == "citrus50" && infos[(size_t) 18].id == "brown100"
+                        && (infos.size() < 20 || infos[(size_t) 19].id == "nam");
         check (added && infos[(size_t) 14].year < infos[0].year && infos[(size_t) 17].year > infos[(size_t) 10].year,
-               "2.0 amps are added before NAM and sorted into the menu by year");
-        check (ids && guitar == 13 && bass == 5 && caps == 1 && fam ("superbass70") == 1 && fam ("superbass80") == 1 && fam ("bass300") == 1 && fam ("rackdi") == 1,
+               "2.0 and 2.2 amps are added before NAM and sorted into the menu by year");
+        check (ids && guitar == 14 && bass == 5 && caps == 1 && fam ("superbass70") == 1 && fam ("superbass80") == 1 && fam ("bass300") == 1 && fam ("rackdi") == 1,
                "the amp menu groups guitar amps, bass amps (Super 92 70s/80s, Bass 300/800, Rack DI) and captures, without renumbering");
     }
 
@@ -689,6 +692,14 @@ int main (int argc, char** argv)
         check (cabAfter ("Layout8c") == amp::Cab::Open2x12, "v1.9 presets keep the alnico 2x12 (cab 1 -> 3)");
         proc->deletePreset ("Layout8c");
         for (auto n : { "Layout8a", "Layout8b" }) proc->deletePreset (n);
+        // a 2.0 / 2.1 preset (layout 9): NAM Capture was amp 18, Citrus 50 (17) stays
+        for (auto& pr : std::initializer_list<std::pair<const char*, int>> { { "Layout9a", 18 }, { "Layout9b", 17 } })
+            SkunkProcessor::getPresetFolder().getChildFile (String (pr.first) + ".skunkpreset").replaceWithText (
+                "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Skunk layout=\"9\"><PARAM id=\"amp\" value=\"" + String (pr.second) + ".0\"/><PARAM id=\"cab\" value=\"6.0\"/></Skunk>");
+        check ((! proc->hasNamSupport() || ampIdAfter ("Layout9a") == "nam") && ampIdAfter ("Layout9b") == "citrus50"
+                   && (int) getParam (*proc, "cab") == amp::Cab::Closed4x12,
+               "2.1 presets keep NAM Capture and their amp after Brown 100 was added");
+        for (auto n : { "Layout9a", "Layout9b" }) proc->deletePreset (n);
         proc->savePreset ("Temp");
         check (proc->deletePreset ("Temp") && ! proc->getPresetNames().contains ("Temp"), "delete preset");
     }
@@ -719,7 +730,7 @@ int main (int argc, char** argv)
     // ---- screenshots ----
     if (argc > 3)
     {
-        const int shotSetting[] = { 7, 9, 5, 20, 14, 3, 22, 1, 13, 16, 29, 18, 24, 26, 32, 34, 36, 38 }; // per amp index
+        const int shotSetting[] = { 7, 9, 5, 20, 14, 3, 22, 1, 13, 16, 29, 18, 24, 26, 32, 34, 36, 38, 41 }; // per amp index
         for (int a = 0; a < (int) proc->getAmpInfo().size() && a < (int) std::size (shotSetting); ++a)
         {
             apply (*proc, kSettings[(size_t) shotSetting[a]]);
@@ -963,6 +974,25 @@ int main (int argc, char** argv)
             allFinite &= finite (y);
         }
         check (allChange && allFinite, "each pedal changes the sound (no NaN/inf)");
+        {   // Mint Trem: peaks at unity, DEPTH 10 dips about 30 dB, the square wave without clicks
+            auto swing = [&] (float wave, float depth, float& stepOut)
+            {
+                amp::MintTrem tr; tr.rate = 5.0f; tr.wave = wave; tr.depth = depth; tr.prepare (fs * 4);
+                float lo = 1e9f, hi = 0.0f, prev = 0.0f; stepOut = 0.0f;
+                for (int i = 0; i < (int) (fs * 4 * 2); ++i)
+                {
+                    const float y = tr.process (1.0f);
+                    if (i > (int) (fs * 2)) { lo = jmin (lo, y); hi = jmax (hi, y); stepOut = jmax (stepOut, std::abs (y - prev)); }
+                    prev = y;
+                }
+                return std::pair<float, float> { lo, hi };
+            };
+            float st0 = 0, st1 = 0, st2 = 0;
+            const auto off = swing (3.0f, 0.0f, st0), deep = swing (0.0f, 10.0f, st1), square = swing (10.0f, 10.0f, st2);
+            std::printf ("Mint Trem: depth 0 %.3f..%.3f, depth 10 %.1f dB, square step %.5f\n", off.first, off.second, 20.0 * std::log10 (deep.second / deep.first), st2);
+            check (std::abs (off.first - 1.0f) < 1e-4f && deep.second > 0.99f && 20.0 * std::log10 (deep.second / deep.first) > 25.0 && st2 < 0.002f,
+                   "Mint Trem: no change at DEPTH 0, deep dips at DEPTH 10, peaks at unity, square wave without clicks");
+        }
         {   // White Seven: flat = untouched; Black Wah: toe brighter than heel; Blue Octave tracks an octave down
             auto flat = boardRender ({ amp::PedalType::Geq });
             check (lrDiff (flat, empty) < 1e-4, "White Seven with every slider at 0 dB leaves the sound untouched");

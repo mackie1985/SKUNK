@@ -34,6 +34,7 @@ set(AMP_SOURCES
     Source/amps/CaliCPlusModel.cpp
     Source/amps/RackMPModel.cpp
     Source/amps/Citrus50Model.cpp
+    Source/amps/Brown100Model.cpp
 )
 
 add_executable(amp_render_test tests/render_test.cpp ${AMP_SOURCES})
