@@ -38,6 +38,25 @@ jobs:
           exe=$(find build -type f \( -name room_test -o -name room_test.exe \) | head -1)
           "$exe"
 
+      - name: Plugin host test (temporary, branch only)
+        if: runner.os == 'Linux'
+        continue-on-error: true
+        shell: bash
+        run: |
+          cmake -B build-host -G Ninja -DCMAKE_BUILD_TYPE=Release -DSKUNK_HOST_TEST=ON
+          cmake --build build-host --target skunk_host_test --parallel 4
+          python3 -c "import struct,math;open('host_in.f32','wb').write(b''.join(struct.pack('f',0.25*math.exp(-3*((i/48000)%1.0))*math.sin(2*math.pi*(110 if (i//48000)%2==0 else 196)*i/48000)) for i in range(48000*4)))"
+          mkdir -p shots
+          exe=$(find build-host -type f -name skunk_host_test | head -1)
+          xvfb-run -a "$exe" host_in.f32 out_ shots/ 2>&1 | tee host_test.log
+          cp host_test.log shots/
+
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Linux'
+        with:
+          name: Skunk-test-screenshots
+          path: shots
+
       - uses: actions/upload-artifact@v4
         with:
           name: Skunk-${{ runner.os }}
