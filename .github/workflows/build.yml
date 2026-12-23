@@ -34,6 +34,9 @@ jobs:
           python3 -c "import struct,math;open('in.f32','wb').write(b''.join(struct.pack('f',0.3*math.sin(2*math.pi*110*i/48000)) for i in range(48000)))"
           exe=$(find build -type f \( -name amp_render_test -o -name amp_render_test.exe \) | head -1)
           "$exe" in.f32 out.f32 0 mode=2 gain=8
+          cmake --build build --config Release --target room_test --parallel 4
+          exe=$(find build -type f \( -name room_test -o -name room_test.exe \) | head -1)
+          "$exe"
 
       - uses: actions/upload-artifact@v4
         with:

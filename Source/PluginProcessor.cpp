@@ -120,6 +120,24 @@ AudioProcessorValueTreeState::ParameterLayout SkunkProcessor::createLayout()
         }
         layout.add (std::move (group));
     }
+
+    // Room mics (the cabinet placed in a room). Added in 2.2: version hint 2. Off by default, so
+    // sessions and presets saved before keep their sound (missing parameters load as defaults).
+    // Positions are fractions of the room: 0 = left wall / back wall, 1 = right wall / front.
+    {
+        StringArray rooms;
+        for (auto& r : amp::roomTypes()) rooms.add (String (r.name));
+        layout.add (std::make_unique<AudioParameterBool> (ParameterID { "room.on", 2 }, "Room", false));
+        layout.add (std::make_unique<AudioParameterFloat> (ParameterID { "room.level", 2 }, "Room Level",
+                        NormalisableRange<float> (-36.0f, 0.0f, 0.1f), amp::kRoomSuggestedDb,
+                        AudioParameterFloatAttributes().withLabel ("dB").withStringFromValueFunction (
+                            [] (float v, int) { return String (v, 1) + " dB"; })));
+        layout.add (std::make_unique<AudioParameterChoice> (ParameterID { "room.type", 2 }, "Room Type", rooms, 2));   // Live Room
+        const std::tuple<const char*, const char*, float> pos[] { { "room.cabx", "Room Cab X", 0.5f }, { "room.caby", "Room Cab Y", 0.35f },
+                                                                  { "room.micx", "Room Mics X", 0.5f }, { "room.micy", "Room Mics Y", 0.9f } };
+        for (auto [id, nm, def] : pos)
+            layout.add (std::make_unique<AudioParameterFloat> (ParameterID { id, 2 }, nm, NormalisableRange<float> (0.0f, 1.0f, 0.001f), def));
+    }
     return layout;
 }
 
@@ -185,6 +203,14 @@ SkunkProcessor::SkunkProcessor()
         sp.ratio = apvts.getRawParameterValue (pre + ".ratio");
     }
     pBright = apvts.getRawParameterValue ("boost.bright");
+    pRoomOn    = apvts.getRawParameterValue ("room.on");
+    pRoomLevel = apvts.getRawParameterValue ("room.level");
+    pRoomType  = apvts.getRawParameterValue ("room.type");
+    {
+        static const char* ids[] { "room.cabx", "room.caby", "room.micx", "room.micy" };
+        for (int i = 0; i < 4; ++i) pRoomPos[i] = apvts.getRawParameterValue (ids[i]);
+    }
+    startTimerHz (20);
 
     apvts.state.setProperty ("layout", kStateLayout, nullptr);
 
@@ -532,10 +558,18 @@ void SkunkProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
         cabConv[(size_t) t]->prepare ({ sampleRate, (uint32) maxChunk, 2 });
     }
     cabScratch.setSize (2, maxChunk);
+    roomBuf.setSize (2, maxChunk);
+    updateRoomIR (true);   // load before prepare, as for the cabinets
+    roomConv.prepare ({ sampleRate, (uint32) maxChunk, 2 });
+    roomGain.reset (sampleRate, 0.05);
+    roomGain.setCurrentAndTargetValue (0.0f);
+    roomActive = false;
     speakerL.prepare (sampleRate); speakerR.prepare (sampleRate);
     activeCabIR = prevCabIR = -1;
     cabFadeLeft = 0;
     cabFadeLen = jmax (1, (int) (0.02 * sampleRate));
+    cabUsed = -1; dipState = 0; dipGain = 1.0f;
+    dipLen = jmax (1, (int) (0.005 * sampleRate));
 
     bypassMix.reset (sampleRate, 0.02);
     bypassMix.setCurrentAndTargetValue (pBypass->load() > 0.5f ? 1.0f : 0.0f);
@@ -776,9 +810,11 @@ void SkunkProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&)
     bool clippedIn = false, clippedOut = false;
     if (agRestart.exchange (false)) { agCount = 0; agWindows = 0; agWinPos = 0; agWinPeak = 0.0f; }
     const bool learning = agState.load() == agLearning;
-    for (int start = 0; start < n; start += maxChunk)
+    for (int start = 0; start < n;)
     {
-        const int len = jmin (maxChunk, n - start);
+        // short chunks while the output dips for a change to or from Line Out / Custom IR
+        // (see processChunk), so the dip is 5 ms down and 5 ms up whatever the block size
+        const int len = jmin (cabDipNeeded() ? 64 : maxChunk, n - start);
         float* L = workBuf.getWritePointer (0);
         float* R = workBuf.getWritePointer (1);
 
@@ -870,6 +906,7 @@ void SkunkProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&)
             float* o = buffer.getWritePointer (0) + start;
             for (int i = 0; i < len; ++i) o[i] = 0.5f * (L[i] + R[i]);
         }
+        start += len;
     }
     if (tunerMute.load()) buffer.clear();
     meterIn.store (jmax (peakIn, meterIn.load() * 0.8f));
@@ -939,9 +976,19 @@ void SkunkProcessor::processChunk (float* L, float* R, int len, bool dual)
         modelsR[(size_t) current]->reset();
     }
     auto push = [] (Slot& s) { for (size_t i = 0; i < s.values.size(); ++i) s.model->setParam ((int) i, s.values[i]->load()); };
+    // The cabinet: from one speaker cabinet to another the change happens at once (the amps'
+    // speakers glide, the cabinet IRs crossfade). To or from Line Out or a loaded IR the sound
+    // changes in kind: the output dips for 5 ms on the old cabinet and comes back up on the new
+    // one (see below), instead of jumping.
+    const int cabWant = wantedCab();
+    if (cabUsed < 0) cabUsed = cabWant;
+    if (cabWant != cabUsed && dipState == 0)
+    {
+        if (amp::cabHasIR (cabWant) && amp::cabHasIR (cabUsed)) cabUsed = cabWant;
+        else dipState = 1;   // down first
+    }
     {   // the speaker the amps play into (the loaded IR counts as a 4x12; Line Out = none)
-        const int sel = (int) pCab->load();
-        const int spk = sel == amp::Cab::CustomIR ? amp::Cab::Closed4x12 : sel;
+        const int spk = cabUsed == amp::Cab::CustomIR ? amp::Cab::Closed4x12 : cabUsed;
         for (auto& sl : slots) sl.model->setSpeaker (spk);
         for (auto& m : modelsR) m->setSpeaker (spk);
     }
@@ -1013,11 +1060,9 @@ void SkunkProcessor::processChunk (float* L, float* R, int len, bool dual)
 
     oversampler->processSamplesDown (block);
 
-    // Cabinet: built-in voicing, or the loaded IR when "Custom IR" is chosen.
-    const int cabSel = (int) pCab->load();
-    const bool useIR = cabSel == amp::Cab::CustomIR && irLoaded.load();
-    const int cabType = useIR ? amp::Cab::CustomIR
-                              : (cabSel == amp::Cab::CustomIR ? amp::Cab::Closed4x12 : cabSel); // no IR yet -> 4x12
+    // Cabinet: built-in voicing, or the loaded IR when "Custom IR" is chosen (cabUsed, above).
+    const int cabType = cabUsed;
+    const bool useIR = cabType == amp::Cab::CustomIR;
     cabL.setType (cabType);
     cabR.setType (cabType);
 
@@ -1121,6 +1166,45 @@ void SkunkProcessor::processChunk (float* L, float* R, int len, bool dual)
         convolution.process (ctx);
         FloatVectorOperations::multiply (L, irGain, len);
         FloatVectorOperations::multiply (R, irGain, len);
+    }
+    if (dipState != 0)
+    {
+        const float stepDip = 1.0f / (float) dipLen;
+        for (int i = 0; i < len; ++i)
+        {
+            dipGain = dipState == 1 ? jmax (0.0f, dipGain - stepDip) : jmin (1.0f, dipGain + stepDip);
+            L[i] *= dipGain; R[i] *= dipGain;
+        }
+        if (dipState == 1 && dipGain <= 0.0f) { cabUsed = wantedCab(); dipState = 2; }   // silent: on to the new cabinet
+        else if (dipState == 2 && dipGain >= 1.0f) dipState = 0;
+    }
+
+    {   // Room mics: the cab's sound (summed to mono) through the room's stereo IR, mixed in.
+        // Nothing runs while the room is off (and has faded out).
+        const bool on = pRoomOn->load() >= 0.5f && cabType != amp::Cab::LineOut;
+        roomGain.setTargetValue (on ? amp::kRoomGainRef * Decibels::decibelsToGain (pRoomLevel->load()) : 0.0f);
+        if (on || roomGain.isSmoothing())
+        {
+            float* rL = roomBuf.getWritePointer (0);
+            float* rR = roomBuf.getWritePointer (1);
+            for (int i = 0; i < len; ++i) rL[i] = rR[i] = 0.5f * (L[i] + R[i]);
+            dsp::AudioBlock<float> rb (roomBuf);
+            auto sub = rb.getSubBlock (0, (size_t) len);
+            dsp::ProcessContextReplacing<float> rctx (sub);
+            roomConv.process (rctx);
+            for (int i = 0; i < len; ++i)
+            {
+                const float g = roomGain.getNextValue();
+                L[i] += g * rL[i];
+                R[i] += g * rR[i];
+            }
+            roomActive = true;
+        }
+        else if (roomActive)
+        {
+            roomConv.reset();   // switched back on later, it starts without the old tail
+            roomActive = false;
+        }
     }
 
     const bool lim = pLim->load() > 0.5f;
@@ -1291,3 +1375,58 @@ void SkunkProcessor::saveAutoGainDefault (bool on, float db)
 AudioProcessorEditor* SkunkProcessor::createEditor() { return new SkunkEditor (*this); }
 
 AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new SkunkProcessor(); }
+
+//==============================================================================
+int SkunkProcessor::getRoomCab() const
+{
+    const int sel = (int) pCab->load();
+    return sel == amp::Cab::CustomIR || sel == amp::Cab::LineOut ? amp::Cab::Closed4x12 : sel;
+}
+
+// Builds the room IR for the current room, positions and cab, and hands it to the convolver
+// (which crossfades to it). Message thread only.
+void SkunkProcessor::updateRoomIR (bool force)
+{
+    if (hostRate <= 0.0) return;
+    const auto& rooms = amp::roomTypes();
+    const int type = jlimit (0, (int) rooms.size() - 1, (int) pRoomType->load());
+    const int cab = getRoomCab();
+    float pos[4];
+    for (int i = 0; i < 4; ++i) pos[i] = jlimit (0.0f, 1.0f, pRoomPos[i]->load());
+    const String key = String (type) + "|" + String (cab) + "|" + String (hostRate) + "|"
+                     + String (pos[0], 3) + "|" + String (pos[1], 3) + "|" + String (pos[2], 3) + "|" + String (pos[3], 3);
+    if (! force && key == roomKey) return;
+    roomKey = key;
+
+    const auto& room = rooms[(size_t) type];
+    const auto rad = amp::cabRadiationFor (cab);
+    const auto p = amp::placementFromNormalised (room, rad, pos);
+    const auto ir = amp::makeRoomIR (room, p, cab, hostRate);
+    AudioBuffer<float> b (2, (int) ir.left.size());
+    b.copyFrom (0, 0, ir.left.data(), (int) ir.left.size());
+    b.copyFrom (1, 0, ir.right.data(), (int) ir.right.size());
+    roomConv.loadImpulseResponse (std::move (b), hostRate, dsp::Convolution::Stereo::yes,
+                                  dsp::Convolution::Trim::no, dsp::Convolution::Normalise::no);
+    roomTail.store ((float) ir.left.size() / (float) hostRate);
+}
+
+void SkunkProcessor::timerCallback()
+{
+    // only while the room is in use: nothing to build for a room nobody hears
+    if (pRoomOn->load() >= 0.5f) updateRoomIR (false);
+}
+
+// The cabinet the parameters ask for (a "Custom IR" with no IR loaded plays the 4x12).
+int SkunkProcessor::wantedCab() const
+{
+    const int cabSel = (int) pCab->load();
+    if (cabSel == amp::Cab::CustomIR) return irLoaded.load() ? amp::Cab::CustomIR : amp::Cab::Closed4x12;
+    return cabSel;
+}
+
+bool SkunkProcessor::cabDipNeeded() const
+{
+    if (dipState != 0) return true;
+    const int want = wantedCab();
+    return cabUsed >= 0 && want != cabUsed && ! (amp::cabHasIR (want) && amp::cabHasIR (cabUsed));
+}

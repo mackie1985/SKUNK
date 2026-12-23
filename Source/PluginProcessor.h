@@ -5,6 +5,7 @@
 #include "amps/AmpRegistry.h"
 #include "dsp/Cabinet.h"
 #include "dsp/CabinetIR.h"
+#include "dsp/RoomModel.h"
 #include "dsp/SpeakerLoad.h"
 #include "dsp/Mic.h"
 #include "dsp/Pedals.h"
@@ -56,7 +57,7 @@ inline const std::vector<PedalDef>& pedalDefs()
     return defs;
 }
 
-class SkunkProcessor : public juce::AudioProcessor, private juce::AsyncUpdater
+class SkunkProcessor : public juce::AudioProcessor, private juce::AsyncUpdater, private juce::Timer
 {
 public:
     static constexpr int kPedalKnobs = 8; // knobs per stomp slot (slotN.k1..k8; only the White Seven uses 5-8)
@@ -76,7 +77,8 @@ public:
     bool acceptsMidi() const override  { return false; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
-    double getTailLengthSeconds() const override { return 0.0; }
+    double getTailLengthSeconds() const override   // the room mics ring on after the input stops
+    { return pRoomOn != nullptr && pRoomOn->load() >= 0.5f ? (double) roomTail.load() : 0.0; }
 
     int getNumPrograms() override { return 1; }
     int getCurrentProgram() override { return 0; }
@@ -130,6 +132,7 @@ public:
     bool loadImpulseResponseData (const juce::MemoryBlock& data, const juce::File& source, bool selectCab);
     juce::String getIRName() const { return irName; }
     bool hasIR() const { return irLoaded.load(); }
+    int getRoomCab() const;   // the cab standing in the room (a loaded IR or Line Out count as the 4x12)
 
     // NAM Capture amp: load a .nam model (message thread). Returns an error text, empty on success.
     // Picks Line Out when the capture includes a cabinet, the 4x12 when it doesn't.
@@ -188,6 +191,7 @@ public:
 
 private:
     void handleAsyncUpdate() override;   // saves the learned value as the default
+    void timerCallback() override;       // rebuilds the room IR when the room, the positions or the cab change
     void autoGainWindow (float windowPeak); // audio thread, once per 10 ms window
     std::atomic<int> agState { agOff }, agPrevState { agOff };
     std::atomic<float> agDb { 0.0f }, agProgress { 0.0f };
@@ -269,7 +273,25 @@ private:
     // prepareToPlay). Switching cabinets crossfades from the old one for cabFadeLen samples.
     std::array<std::unique_ptr<juce::dsp::Convolution>, amp::Cab::NumSpeakerCabs> cabConv;   // indexed by Cab:: (the speaker cabinets come first)
     juce::AudioBuffer<float> cabScratch;
+    // Room mics: the cabinet placed in a room (RoomModel.h), mixed in after the cabinet and mics.
+    // Off by default, so sessions and presets from before sound the same. The IR is rebuilt on
+    // the message thread (timerCallback, or prepareToPlay) and JUCE's convolver crossfades to it.
+    juce::dsp::Convolution roomConv { juce::dsp::Convolution::NonUniform { 512 } };
+    juce::AudioBuffer<float> roomBuf;
+    juce::SmoothedValue<float> roomGain;
+    bool roomActive = false;
+    juce::String roomKey;               // what the loaded room IR was built for
+    std::atomic<float> roomTail { 0.0f };
+    std::atomic<float>* pRoomOn = nullptr, * pRoomLevel = nullptr, * pRoomType = nullptr;
+    std::atomic<float>* pRoomPos[4] {};  // cab x, cab y, mics x, mics y (0..1 across / into the room)
+    void updateRoomIR (bool force);
     int activeCabIR = -1, prevCabIR = -1, cabFadeLeft = 0, cabFadeLen = 1;
+    // The cabinet playing (audio thread), and the short dip for a change to or from Line Out /
+    // Custom IR: 1 = going down on the old cabinet, 2 = coming up on the new one.
+    int cabUsed = -1, dipState = 0, dipLen = 240;
+    float dipGain = 1.0f;
+    int wantedCab() const;
+    bool cabDipNeeded() const;
     // Mic placement on the built-in cabinets: mic A and mic B per channel, blended.
     amp::MicFilter micAL, micAR, micBL, micBR;
     float micBlendNow = 0.0f;

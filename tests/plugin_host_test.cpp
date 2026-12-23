@@ -1410,6 +1410,53 @@ int main (int argc, char** argv)
         proc->deletePreset ("Reset Test");
     }
 
+
+    {   // Room mics (2.2): off by default and silent when off; on, a stereo room is mixed in;
+        // states saved before the room existed open with it off.
+        auto make = [&] (std::function<void (SkunkProcessor&)> set)
+        {
+            auto p = std::make_unique<SkunkProcessor>();
+            p->setPlayConfigDetails (1, 2, fs, bs);
+            setParam (*p, "amp", 5.0f);                       // Lead 22/03
+            setParam (*p, "cab", (float) amp::Cab::Closed4x12);
+            if (set) set (*p);
+            p->prepareToPlay (fs, bs);
+            return p;
+        };
+        std::vector<float> clip (input.begin(), input.begin() + (long) std::min<size_t> (input.size(), (size_t) (fs * 4)));
+        auto plain = make ({});
+        check (getParam (*plain, "room.on") < 0.5f && std::abs (getParam (*plain, "room.level") - amp::kRoomSuggestedDb) < 1e-4f,
+               "the room is off by default; switched on it starts at the level picked by ear");
+        const auto o0 = render (*plain, clip, bs);
+        auto moved = make ([] (SkunkProcessor& p) { setParam (p, "room.type", 4.0f); setParam (p, "room.cabx", 0.0f); setParam (p, "room.caby", 0.0f); });
+        const auto o1 = render (*moved, clip, bs);
+        check (o0 == o1 && plain->getTailLengthSeconds() == 0.0, "with the room off, room settings change nothing");
+        auto on = make ([] (SkunkProcessor& p) { setParam (p, "room.on", 1.0f); setParam (p, "room.cabx", 0.0f); setParam (p, "room.caby", 0.0f); });
+        const auto l = render (*on, clip, bs);
+        const auto r = lastRight;
+        double diff = 0, lr = 0;
+        for (size_t i = 0; i < l.size(); ++i) { diff += (double) (l[i] - o0[i]) * (l[i] - o0[i]); lr += (double) (l[i] - r[i]) * (l[i] - r[i]); }
+        const double roomDb = 10.0 * std::log10 (diff / l.size()) - rmsDb (o0);
+        std::printf ("room on (Live Room, corner): room %.1f dB against the dry sound, L/R difference %.1f dB\n", roomDb, 10.0 * std::log10 (lr / l.size()) - rmsDb (o0));
+        check (roomDb > -18.0 && roomDb < -4.0, "with the room on, it is mixed in at about the chosen level");
+        check (lr > 0.0 && on->getTailLengthSeconds() > 0.1, "the room is stereo and reports its tail to the host");
+        {   // a session saved before 2.2 (no room parameters) opens with the room off
+            MemoryBlock st; on->getStateInformation (st);
+            auto xml = AudioProcessor::getXmlFromBinary (st.getData(), (int) st.getSize());
+            for (auto* e = xml->getFirstChildElement(); e != nullptr;)
+            {
+                auto* next = e->getNextElement();
+                if (e->getStringAttribute ("id").startsWith ("room.")) xml->removeChildElement (e, true);
+                e = next;
+            }
+            MemoryBlock old; AudioProcessor::copyXmlToBinary (*xml, old);
+            auto restored = make ({});
+            setParam (*restored, "room.on", 1.0f);
+            restored->setStateInformation (old.getData(), (int) old.getSize());
+            check (getParam (*restored, "room.on") < 0.5f, "a session from before the room opens with the room off");
+        }
+    }
+
     proc->releaseResources();
     std::printf ("\n%s (%d failure%s)\n", failures == 0 ? "ALL PASSED" : "FAILURES", failures, failures == 1 ? "" : "s");
     if (updBackup.isNotEmpty()) updFile.replaceWithText (updBackup); else updFile.deleteFile();

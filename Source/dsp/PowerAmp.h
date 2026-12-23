@@ -226,44 +226,73 @@ public:
         cab = -2;
         reset();
     }
-    void reset() { env = 0.0f; low = 0.0f; midLp = 0.0f; midHpLp = 0.0f; xn = un = xl = ul = 0.0f; loadRes.reset(); loadHf.reset(); zEnv = 0.0f; eNow = 1.0f; loadCount = 0; }
+    void reset()
+    {
+        env = 0.0f; low = 0.0f; midLp = 0.0f; midHpLp = 0.0f; xn = un = xl = ul = 0.0f; loadRes.reset(); loadHf.reset(); zEnv = 0.0f; eNow = 1.0f; loadCount = 0;
+        if (glideLeft > 0) { glideLeft = 0; imp = impTo; loadTrim = trimTo; w0 = w0To; dampMech = dmTo; dampElec = deTo; spec = specTo; }   // starting over: at the new speaker
+    }
 
     // Line Out (no speaker) turns it off. damping: the amp's outputDamping() (0 = no coupling).
     void setCabinet (int c, float damping = 0.0f)
     {
         if (c == cab && damping == ampDamping) return;
+        // Changed while playing (another cabinet picked, a scene switch): the load filters and
+        // the cone keep running and glide to the new speaker over 10 ms, so the change doesn't
+        // click. A fresh start (after prepare), or a speaker that wasn't there before, starts
+        // from rest with the new one at once, as before.
+        const bool fresh = cab == -2, wasCoupled = coupled && ! fresh, wasActive = active && ! fresh;
         cab = c;
         ampDamping = damping;
         coupled = speakerCouplingEnabled && damping > 0.0f && c != Cab::LineOut && speakerLoadEnabled;
-        imp = speakerImpedanceFor (c);
+        active = c != Cab::LineOut;
+        const auto impT = speakerImpedanceFor (c);
+        float trimT = loadTrim;
         if (coupled)
         {   // the cold, quiet load: the same curve and loudness trim as SpeakerLoad
-            loadRes.setup (Biquad::Type::Peaking, sampleRate, imp.resHz, imp.resQ, divDb (imp.resRatio));
-            loadHf.setup (Biquad::Type::HighShelf, sampleRate, 3000.0, 0.5, divDb (imp.hfRatio));
+            Biquad r, h;
+            r.setup (Biquad::Type::Peaking, sampleRate, impT.resHz, impT.resQ, divDb (impT.resRatio));
+            h.setup (Biquad::Type::HighShelf, sampleRate, 3000.0, 0.5, divDb (impT.hfRatio));
             double pw = 0.0, w = 0.0;
             for (double hz = 80.0; hz < 6000.0; hz *= 1.05)
             {
-                const double m = loadRes.magnitudeAt (hz) * loadHf.magnitudeAt (hz);
+                const double m = r.magnitudeAt (hz) * h.magnitudeAt (hz);
                 pw += m * m; w += 1.0;
             }
-            loadTrim = (float) (1.0 / std::sqrt (pw / w));
-            loadRes.reset(); loadHf.reset();
-            loadCount = 0; zEnv = 0.0f; eNow = 1.0f;
+            trimT = (float) (1.0 / std::sqrt (pw / w));
             aZ = std::exp (-1.0f / (float) (0.020 * sampleRate));
         }
-        active = c != Cab::LineOut;
-        spec = speakerSpecFor (c);
         // the motor: resonance in the box (as the impedance peak), total Q, and how it splits
         // into the suspension's own losses and the coil's electrical damping
-        const auto z = speakerImpedanceFor (c);
         const bool closed = c == Cab::Closed2x12 || c == Cab::Closed4x12 || c == Cab::Closed4x12Vintage || c == Cab::Closed4x12T75
                          || c == Cab::Closed4x12Birch || c == Cab::Bass8x10 || c == Cab::Bass4x12 || c == Cab::Bass1x15;
         const float qts = closed ? 0.85f : 0.55f, qms = 5.0f;
-        w0 = 2.0f * 3.14159265f * z.resHz;
-        dampMech = w0 / qms;
-        dampElec = w0 * (1.0f / qts - 1.0f / qms);
+        const float w0T = 2.0f * 3.14159265f * impT.resHz;
+        const float dmT = w0T / qms, deT = w0T * (1.0f / qts - 1.0f / qms);
         dt = (float) (1.0 / sampleRate);
-        xn = un = xl = ul = 0.0f;
+        const auto specT = speakerSpecFor (c);
+
+        if (wasActive && active && (wasCoupled || ! coupled))
+        {   // glide
+            glideLen = glideLeft = std::max (1, (int) (0.01 * sampleRate));
+            const float k = 1.0f / (float) glideLen;
+            impFrom = imp; impTo = impT; trimFrom = loadTrim; trimTo = trimT;
+            w0To = w0T; dmTo = dmT; deTo = deT; specTo = specT;
+            w0Step = (w0T - w0) * k; dmStep = (dmT - dampMech) * k; deStep = (deT - dampElec) * k;
+            specStep = { (specT.thermal - spec.thermal) * k, (specT.excursion - spec.excursion) * k, (specT.breakup - spec.breakup) * k };
+            loadCount = 0;
+            return;
+        }
+        glideLeft = 0;
+        imp = impT; loadTrim = trimT; spec = specT;
+        w0 = w0T; dampMech = dmT; dampElec = deT;
+        if (coupled)
+        {
+            loadRes.setup (Biquad::Type::Peaking, sampleRate, imp.resHz, imp.resQ, divDb (imp.resRatio));
+            loadHf.setup (Biquad::Type::HighShelf, sampleRate, 3000.0, 0.5, divDb (imp.hfRatio));
+            if (! wasCoupled) { loadRes.reset(); loadHf.reset(); zEnv = 0.0f; eNow = 1.0f; }
+            loadCount = 0;
+        }
+        if (! wasActive) xn = un = xl = ul = 0.0f;
     }
 
     // true when loadIn() carries the speaker's impedance (the processor then skips SpeakerLoad)
@@ -276,6 +305,13 @@ public:
         if (loadCount-- <= 0)
         {   // follow the speaker every 32 samples: coil temperature and cone travel
             loadCount = 32;
+            if (glideLeft > 0)
+            {   // on the way to another speaker (see setCabinet)
+                const float f = 1.0f - (float) glideLeft / (float) glideLen;
+                auto mix = [f] (float a, float b) { return a + (b - a) * f; };
+                imp = { mix (impFrom.resHz, impTo.resHz), mix (impFrom.resRatio, impTo.resRatio), mix (impFrom.resQ, impTo.resQ), mix (impFrom.hfRatio, impTo.hfRatio) };
+                loadTrim = mix (trimFrom, trimTo);
+            }
             const float rHot = 1.0f / eNow;                                       // coil resistance / cold
             const float kap = 1.0f + 0.6f * zEnv;                                 // stiffer suspension (mean of z^2)
             const float bet = 1.0f / (1.0f + 0.5f * zEnv);                        // weaker motor
@@ -293,6 +329,19 @@ public:
     inline float process (float x) noexcept
     {
         if (! active || ! speakerDriveEnabled) return x;
+        if (glideLeft > 0)
+        {
+            if (--glideLeft == 0)
+            {
+                imp = impTo; loadTrim = trimTo; w0 = w0To; dampMech = dmTo; dampElec = deTo; spec = specTo;
+                loadCount = 0;
+            }
+            else
+            {
+                w0 += w0Step; dampMech += dmStep; dampElec += deStep;
+                spec.thermal += specStep.thermal; spec.excursion += specStep.excursion; spec.breakup += specStep.breakup;
+            }
+        }
         // voice-coil heating
         const float p = x * x;
         env = p > env ? aAtt * env + (1.0f - aAtt) * p : aRel * env + (1.0f - aRel) * p;
@@ -354,6 +403,11 @@ private:
     bool coupled = false;
     int loadCount = 0;
     SpeakerImpedance imp { 100.0f, 4.0f, 3.0f, 2.5f };
+    // gliding to another speaker (setCabinet while playing)
+    int glideLeft = 0, glideLen = 1;
+    SpeakerImpedance impFrom { imp }, impTo { imp };
+    SpeakerSpec specTo { 0.5f, 1.0f, 1.6f }, specStep { 0.0f, 0.0f, 0.0f };
+    float trimFrom = 1.0f, trimTo = 1.0f, w0To = 600.0f, dmTo = 120.0f, deTo = 600.0f, w0Step = 0.0f, dmStep = 0.0f, deStep = 0.0f;
     Biquad loadRes, loadHf;
     static constexpr float kTanh01 = 0.0996679946f;   // tanh (0.1)
 };
