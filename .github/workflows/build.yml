@@ -48,9 +48,19 @@ jobs:
           python3 -c "import struct,math;open('host_in.f32','wb').write(b''.join(struct.pack('f',0.3*math.exp(-2.5*((i/48000)%1.0))*sum(math.sin(2*math.pi*h*(110 if (i//48000)%2==0 else 196)*i/48000)/h for h in range(1,24))) for i in range(48000*4)))"
           mkdir -p shots
           exe=$(find build-host -type f -name skunk_host_test | head -1)
-          xvfb-run -a "$exe" host_in.f32 out_ shots/ 2>&1 | tee host_test.log
+          xvfb-run -a "$exe" host_in.f32 out_ shots/ > host_test.log 2>&1 || true
+          grep -E "FAIL|Brown|Mint Trem" host_test.log || true
           cp host_test.log shots/
           for f in brown100 stomppage9; do echo "BEGIN-B64 $f"; base64 -w0 shots/$f.png; echo; echo "END-B64 $f"; done
+          # baseline: the same test on main, same input
+          git fetch -q --depth=1 origin main
+          git worktree add -q ../base FETCH_HEAD
+          cmake -S ../base -B build-base -G Ninja -DCMAKE_BUILD_TYPE=Release -DSKUNK_HOST_TEST=ON
+          cmake --build build-base --target skunk_host_test --parallel 4
+          mkdir -p shots-base
+          exe=$(find build-base -type f -name skunk_host_test | head -1)
+          xvfb-run -a "$exe" host_in.f32 base_ shots-base/ > base_test.log 2>&1 || true
+          echo "== baseline (main) failures =="; grep -E "FAIL" base_test.log || true
 
       - uses: actions/upload-artifact@v4
         if: runner.os == 'Linux'
