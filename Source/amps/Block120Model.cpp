@@ -75,7 +75,7 @@ void Block120Model::prepare (double sampleRate, int)
     // After the tone stack, each channel's own voicing, measured on 6505 captures.
     // Lead: a firm 1 kHz and the low thump. Rhythm: a firm 1 kHz, some air, a leaner 250 Hz.
     postMid.setup   (T::Peaking,   fs, 1100, 1.69, 2.4);
-    postLow.setup   (T::Peaking,   fs, 121,  1.0,  6.3);
+    postLow.setup   (T::Peaking,   fs, 121,  1.0,  8.5);
     rPostMid.setup  (T::Peaking,   fs, 1000, 1.0,  3.9);
     rPostAir.setup  (T::HighShelf, fs, 4850, 0.0,  2.4);
     rPostLow.setup  (T::Peaking,   fs, 250,  1.0, -2.6);
@@ -139,7 +139,7 @@ void Block120Model::updateTargets()
     }
     // LEAD PRE GAIN, matched to captures of a real 6505 (Pre Gain 2 to 6, lead channel):
     // about 6 dB per step, and as much drive at each number as the real amp.
-    lPre.setTarget (dbToGain (-16.8f + 5.95f * p[LeadPre]));
+    lPre.setTarget (dbToGain (-15.55f + 5.95f * p[LeadPre]));
     rPost.setTarget (std::pow (p[RhythmPost] / 10.0f, 2.0f));
     lPost.setTarget (std::pow (p[LeadPost] / 10.0f, 2.0f));
     crunchWet.setTarget (std::lround (p[Crunch]) == 1 ? 1.0f : 0.0f);
