@@ -57,12 +57,14 @@ void Block120Model::prepare (double sampleRate, int)
     rLp.setup       (T::LowPass,   fs, 8000, 0.0);
     lC1.setup       (T::HighPass,  fs, 40,   0.0);
     lShelf.setup    (T::LowShelf,  fs, 300,  0.0, -8.0);   // small cathode caps: tight, fast lows
-    lC2.setup       (T::HighPass,  fs, 90,   0.0);
-    lLp2.setup      (T::LowPass,   fs, 9000, 0.0);
-    lC3.setup       (T::HighPass,  fs, 70,   0.0);
-    lLp3.setup      (T::LowPass,   fs, 7000, 0.0);
+    // Lead coupling: smaller caps and more treble loss between the stages than before, matched to
+    // captures of a real 6505 (tight lows, a firm 1-2 kHz, no fizz above 4 kHz before clipping).
+    lC2.setup       (T::HighPass,  fs, 150,  0.0);
+    lLp2.setup      (T::LowPass,   fs, 3000, 0.0);
+    lC3.setup       (T::HighPass,  fs, 120,  0.0);
+    lLp3.setup      (T::LowPass,   fs, 2500, 0.0);
     lC4.setup       (T::HighPass,  fs, 50,   0.0);
-    lLp4.setup      (T::LowPass,   fs, 6500, 0.0);
+    lLp4.setup      (T::LowPass,   fs, 2500, 0.0);
     c5.setup        (T::HighPass,  fs, 30,   0.0);
     presence.setup  (T::HighShelf, fs, 3000, 0.0, 0.0);
     resonance.setup (T::LowShelf,  fs, 100,  0.0, 0.0);
@@ -136,16 +138,19 @@ inline float Block120Model::rhythmPath (float x) noexcept
 
 inline float Block120Model::leadPath (float x) noexcept
 {
-    x = lg1.process (x * 2.8184f);                       // V1a, +9 dB
+    // Each triode stage inverts, so the side that clips first alternates from stage to stage and
+    // the clipping evens out (odd harmonics, little 2nd), as in the real amp. Five stages: the
+    // last sign flip puts the polarity back.
+    x = -lg1.process (x * 2.8184f);                       // V1a, +9 dB
     x = lC1.process (x) * lPre.next();                   // PRE GAIN
-    x = hNow * lg2.process ((lShelf.process (x) * 2.8184f) / hNow);      // +9 dB
+    x = -hNow * lg2.process ((lShelf.process (x) * 2.8184f) / hNow);      // +9 dB
     x = lLp2.process (lC2.process (x));
-    x = hNow * lc1.process ((x * 3.5481f) / hNow);                       // cold clipper, +11 dB
+    x = -hNow * lc1.process ((x * 3.5481f) / hNow);                       // cold clipper, +11 dB
     x = lLp3.process (lC3.process (x));
-    x = hNow * lg3.process ((x * 2.5119f) / hNow);                       // +8 dB
+    x = -hNow * lg3.process ((x * 2.5119f) / hNow);                       // +8 dB
     x = lLp4.process (lC4.process (x));
-    x = hNow * lc2.process ((x * 2.2387f) / hNow);                       // second cold clipper, +7 dB
-    return x * 1.4f * lPost.next();   // level-matched to the rhythm channel (measured)
+    x = -hNow * lc2.process ((x * 2.2387f) / hNow);                       // second cold clipper, +7 dB
+    return -x * 1.4f * lPost.next();   // level-matched to the rhythm channel (measured)
 }
 
 void Block120Model::process (float* s, int numSamples) noexcept
