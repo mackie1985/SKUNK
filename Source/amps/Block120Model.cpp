@@ -109,7 +109,9 @@ void Block120Model::updateTargets()
     if (! dirty) return;
     dirty = false;
     rPre.setTarget (dbToGain (-32.0f + 40.0f * p[RhythmPre] / 10.0f));
-    lPre.setTarget (dbToGain (-34.0f + 46.0f * p[LeadPre] / 10.0f));
+    // LEAD PRE GAIN, matched to captures of a real 6505 (Pre Gain 2 to 6, lead channel):
+    // about 6 dB per step, and as much drive at each number as the real amp.
+    lPre.setTarget (dbToGain (-9.5f + 5.95f * p[LeadPre]));
     rPost.setTarget (std::pow (p[RhythmPost] / 10.0f, 2.0f));
     lPost.setTarget (std::pow (p[LeadPost] / 10.0f, 2.0f));
     crunchWet.setTarget (std::lround (p[Crunch]) == 1 ? 1.0f : 0.0f);
