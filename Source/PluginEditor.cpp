@@ -4353,6 +4353,16 @@ void SkunkEditor::timerCallback()
                     cabP->setValueNotifyingHost (cabP->convertTo0to1 ((float) proc.getAmpInfo()[(size_t) shownAmp].preferredCabinet));
                     cabP->endChangeGesture();
                 }
+        // Block 120 is a very high-gain amp (as noisy as the real one), so picking it switches the
+        // noise gate on at -65 dB when it is OFF. A gate the user has set is left alone.
+        if (userChange && proc.getAmpInfo()[(size_t) shownAmp].id == "block120")
+            if (auto* gateP = proc.apvts.getParameter ("gate"))
+                if (proc.apvts.getRawParameterValue ("gate")->load() <= -89.5f)
+                {
+                    gateP->beginChangeGesture();
+                    gateP->setValueNotifyingHost (gateP->convertTo0to1 (-65.0f));
+                    gateP->endChangeGesture();
+                }
     }
     if (panel && panel->isNamPanel()) panel->setNamText (proc.getNamName());   // e.g. a preset loaded another capture
     seenStateLoads = proc.stateLoads.load();
