@@ -87,6 +87,9 @@ void Block120Model::prepare (double sampleRate, int)
     stack.prepare (fs, kStack5150);
     sag.prepare (fs);
     supply.prepare (fs, 1.0f, 80.0f);
+    nrAvg   = (float) (1.0 - std::exp (-1.0 / (0.005 * fs)));   // 5 ms level
+    nrOpen  = (float) std::exp (-1.0 / (0.0005 * fs));          // opens in 0.5 ms (pick attack)
+    nrClose = (float) std::exp (-1.0 / (0.12 * fs));            // closes over 120 ms (no chatter)
     sag.set (-13.0f, 14.0f, 2.5f, 0.010f, 0.20f);   // solid-state rectifier: stiff
 
     const auto specs = params();
@@ -105,6 +108,7 @@ void Block120Model::reset()
     stack.reset();
     sag.reset();
     supply.reset();
+    nrE2 = 0.0f; nrG = nrTarget = 1.0f; nrCount = 0;
     dirty = true;
     updateTargets();
     for (auto* s : { &rPre, &lPre, &rPost, &lPost, &crunchWet, &chMix, &brightDb, &presDb, &resDb }) s->advance (1 << 30);
@@ -192,7 +196,17 @@ void Block120Model::process (float* s, int numSamples) noexcept
         for (int i = start; i < start + n; ++i)
         {
             hNow = supply.headroom();
-            const float in = hpIn.process (s[i]);
+            float in = hpIn.process (s[i]);
+            {   // noise reduction: below -72 dBFS (RMS) the input is turned down 1.5 dB per dB, at most 40 dB
+                nrE2 += nrAvg * (in * in - nrE2);
+                if ((++nrCount & 15) == 0)
+                {
+                    const float d = 10.0f * std::log10 (nrE2 + 1.0e-20f) + 72.0f;
+                    nrTarget = d >= 0.0f ? 1.0f : dbToGain (std::max (-40.0f, 1.5f * d));
+                }
+                nrG = nrTarget + (nrG - nrTarget) * (nrTarget > nrG ? nrOpen : nrClose);
+                in *= nrG;
+            }
             const float m = chMix.next();
             // only the active channel runs, both during the 20 ms channel switch
             float x = m <= 0.0f ? rhythmPath (in) : m >= 1.0f ? leadPath (in) : rhythmPath (in) * (1.0f - m) + leadPath (in) * m;
