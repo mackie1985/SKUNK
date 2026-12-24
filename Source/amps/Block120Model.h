@@ -46,7 +46,7 @@ private:
     ColdStage rc1, lc1, lc2;
     PushPullStage pa;
     SpeakerDrive spk;
-    Biquad hpIn, rC1, rBright, rC2, rLp, lC1, lShelf, lC2, lLp2, lC3, lLp3, lC4, lLp4, c5, presence, resonance;
+    Biquad hpIn, rC1, rMid, rKnobLo, rKnobHi, rLpA, rBright, rC2, rLpB, rLp, lC1, lShelf, lMid, lC2, lLp2, lC3, lLp3, lC4, lLp4, postMid, postLow, rPostMid, rPostAir, rPostLow, c5, presence, resonance;
     ToneStack stack;
     Compressor sag;
     PreampSupply supply;   // the preamp's share of the sag
