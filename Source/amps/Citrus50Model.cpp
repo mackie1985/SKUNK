@@ -44,6 +44,7 @@ PanelTheme Citrus50Model::theme() const
 void Citrus50Model::prepare (double sampleRate, int)
 {
     boost.prepare (sampleRate, 0.02);
+    tight.prepare (sampleRate, 150, 10.0);   // bass into the preamp -10.0 dB below about 150 Hz, given back at the output
     nr.prepare (sampleRate);
     fs = sampleRate;
     pa.prepare (fs); pa.configure ({ -0.55f, 0.025f, 0.7f, PowerTube::EL34 });
@@ -100,6 +101,7 @@ void Citrus50Model::reset()
     updateTargets();
     boost.advance (1 << 30);
     nr.reset();
+    tight.reset();
 }
 
 void Citrus50Model::setParam (int index, float value)
@@ -140,7 +142,7 @@ void Citrus50Model::process (float* s, int numSamples) noexcept
         for (int i = start; i < start + n; ++i)
         {
             hNow = supply.headroom();
-            float in = nr.process (hpIn.process (s[i])) * boost.next();
+            float in = tight.in (nr.process (hpIn.process (s[i]))) * boost.next();
             in = gs1.process (in * 2.8f);                            // shared input stage
             in = c1.process (in);
 
@@ -170,7 +172,7 @@ void Citrus50Model::process (float* s, int numSamples) noexcept
             x = presence.process (x);
             x = resonance.process (x);
             x = spk.process (x);
-            s[i] = x * 0.5f * outTrim.next();
+            s[i] = tight.out (x * 0.5f * outTrim.next());
         }
     }
 }

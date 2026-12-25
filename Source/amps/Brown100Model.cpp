@@ -38,6 +38,7 @@ PanelTheme Brown100Model::theme() const
 void Brown100Model::prepare (double sampleRate, int)
 {
     boost.prepare (sampleRate, 0.02);
+    tight.prepare (sampleRate, 150, 10.0);   // bass into the preamp -10.0 dB below about 150 Hz, given back at the output
     nr.prepare (sampleRate);
     pa.prepare (sampleRate); pa.configure ({ -0.55f, 0.02f, 0.65f, PowerTube::EL34 });
     spk.prepare (sampleRate);
@@ -96,6 +97,7 @@ void Brown100Model::reset()
     updateTargets();
     boost.advance (1 << 30);
     nr.reset();
+    tight.reset();
 }
 
 void Brown100Model::setParam (int index, float value)
@@ -144,7 +146,7 @@ void Brown100Model::process (float* s, int numSamples) noexcept
         for (int i = start; i < start + n; ++i)
         {
             hNow = supply.headroom();
-            float x = tightShelf.process (nr.process (hpIn.process (s[i])) * boost.next());
+            float x = tightShelf.process (tight.in (nr.process (hpIn.process (s[i]))) * boost.next());
             x = gs1.process (v1Shelf.process (x) * 2.8184f);       // V1a
             x = c1.process (x);
             x = bright.process (x) * preGain.next();                // GAIN pot
@@ -166,7 +168,7 @@ void Brown100Model::process (float* s, int numSamples) noexcept
             x = presence.process (x);
             x = density.process (x);
             x = spk.process (x);                                    // the speaker, pushed
-            s[i] = x * 0.5f;
+            s[i] = tight.out (x * 0.5f);
         }
     }
 }

@@ -57,6 +57,7 @@ private:
     PreampSupply supply;   // the preamp's share of the sag
     float hNow = 1.0f;
     QuietExpander nr;   // hidden noise reduction at the input (see Dynamics.h)
+    Biquad rOutLow;     // rhythm channel: a little less low end at the output (6505 captures)
     Smoother rPre, lPre, rPost, lPost, crunchWet, chMix, brightDb, presDb, resDb;
 };
 

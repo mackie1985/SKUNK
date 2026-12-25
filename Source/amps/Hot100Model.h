@@ -38,6 +38,7 @@ private:
     float p[NumParams] {};
     Smoother boost;     // extra drive at the input (the drive channels were too clean)
     QuietExpander nr;   // hidden noise reduction at the input (see Dynamics.h)
+    TightPair tight;    // less bass into the preamp, given back at the output (see Filters.h)
     bool dirty = true;
 
     HotGridStageOn<300, 100, 1500> gs1, gs2, gs3;   // preamp tubes with grid conduction (bloom / touch)

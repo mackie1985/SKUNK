@@ -63,6 +63,9 @@ void Block120Model::prepare (double sampleRate, int)
     rC2.setup       (T::HighPass,  fs, 96,   0.0);
     rLpB.setup      (T::LowPass,   fs, 3720, 0.0);
     rLp.setup       (T::LowPass,   fs, 8000, 0.0);
+    // Rhythm output: the real rhythm channel is leaner below 160 Hz and gets brighter and tighter
+    // the harder you pick (palm-muted chugs on 6505 captures).
+    rOutLow.setup   (T::LowShelf,  fs, 160,  0.0, -3.0);
     lC1.setup       (T::HighPass,  fs, 100,  0.0);
     lShelf.setup    (T::LowShelf,  fs, 148,  0.0, -5.0);   // small cathode caps: tight, fast lows
     lMid.setup      (T::HighShelf, fs, 490,  0.0, 6.1);    // the lead stages hear mids more than lows
@@ -105,7 +108,7 @@ void Block120Model::reset()
     for (auto* g : { &lg1, &lg2, &lg3 }) g->reset();
     for (auto* g : { &lc1, &lc2 }) g->reset();
     rc1.reset();
-    for (auto* b : { &hpIn, &rC1, &rMid, &rKnobLo, &rKnobHi, &rLpA, &rBright, &rC2, &rLpB, &rLp, &lC1, &lShelf, &lMid, &lC2, &lLp2, &lC3, &lLp3, &lC4, &lLp4, &postMid, &postLow, &rPostMid, &rPostAir, &rPostLow, &c5, &presence, &resonance })
+    for (auto* b : { &hpIn, &rC1, &rMid, &rKnobLo, &rKnobHi, &rLpA, &rBright, &rC2, &rLpB, &rLp, &lC1, &lShelf, &lMid, &lC2, &lLp2, &lC3, &lLp3, &lC4, &lLp4, &postMid, &postLow, &rPostMid, &rPostAir, &rPostLow, &rOutLow, &c5, &presence, &resonance })
         b->reset();
     stack.reset();
     sag.reset();
@@ -215,6 +218,7 @@ void Block120Model::process (float* s, int numSamples) noexcept
             x = presence.process (x);
             x = resonance.process (x);
             x = spk.process (x);
+            x = x * m + rOutLow.process (x) * (1.0f - m);
             s[i] = x * 0.5f * (1.0f + 1.239f * m);  // lead +7 dB: about as loud as before at the default POST GAIN
         }
     }

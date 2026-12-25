@@ -34,6 +34,7 @@ PanelTheme Lead2203Model::theme() const
 void Lead2203Model::prepare (double sampleRate, int)
 {
     boost.prepare (sampleRate, 0.02);
+    tight.prepare (sampleRate, 150, 6.0);   // bass into the preamp -6.0 dB below about 150 Hz, given back at the output
     nr.prepare (sampleRate);
     pa.prepare (sampleRate); pa.configure ({ -0.55f, 0.02f, 0.6f, PowerTube::EL34 });
     spk.prepare (sampleRate);
@@ -85,6 +86,7 @@ void Lead2203Model::reset()
     updateTargets();
     boost.advance (1 << 30);
     nr.reset();
+    tight.reset();
 }
 
 void Lead2203Model::setParam (int index, float value)
@@ -125,7 +127,7 @@ void Lead2203Model::process (float* s, int numSamples) noexcept
         for (int i = start; i < start + n; ++i)
         {
             hNow = supply.headroom();
-            float x = nr.process (hpIn.process (s[i])) * boost.next() * inGain.next();
+            float x = tight.in (nr.process (hpIn.process (s[i]))) * boost.next() * inGain.next();
             x = gs1.process (v1Shelf.process (x) * 2.8184f);      // V1a
             x = c1.process (x);
             x = bright.process (x) * preGain.next();               // PRE-AMP pot
@@ -143,7 +145,7 @@ void Lead2203Model::process (float* s, int numSamples) noexcept
             x = presence.process (x);
             x = resonance.process (x);
             x = spk.process (x);                                  // the speaker, pushed
-            s[i] = x * 0.542f;   // +0.7 dB: makes up for the preamp bias shift (grid conduction)
+            s[i] = tight.out (x * 0.542f);   // +0.7 dB: makes up for the preamp bias shift (grid conduction)
         }
     }
 }
