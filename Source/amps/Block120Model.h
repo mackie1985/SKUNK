@@ -51,11 +51,7 @@ private:
     Compressor sag;
     PreampSupply supply;   // the preamp's share of the sag
     float hNow = 1.0f;
-    // Hidden noise reduction at the input: a soft downward expander that only acts when the guitar
-    // is quiet (between notes), so the hiss and hum of a high-gain amp stay down while playing feel
-    // and pick attack are left as they are.
-    float nrE2 = 0.0f, nrG = 1.0f, nrTarget = 1.0f, nrAvg = 0.0f, nrOpen = 0.0f, nrClose = 0.0f;
-    int nrCount = 0;
+    QuietExpander nr;   // hidden noise reduction at the input (see Dynamics.h)
     Smoother rPre, lPre, rPost, lPost, crunchWet, chMix, brightDb, presDb, resDb;
 };
 

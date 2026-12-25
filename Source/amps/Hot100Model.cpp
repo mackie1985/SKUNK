@@ -37,6 +37,8 @@ PanelTheme Hot100Model::theme() const
 
 void Hot100Model::prepare (double sampleRate, int)
 {
+    boost.prepare (sampleRate, 0.02);
+    nr.prepare (sampleRate);
     pa.prepare (sampleRate); pa.configure ({ -0.55f, 0.02f, 0.6f, PowerTube::SixL6 });
     spk.prepare (sampleRate);
     for (auto* g : { &gs1, &gs2, &gs3 }) g->prepare (sampleRate);
@@ -83,6 +85,10 @@ void Hot100Model::reset()
     stack.snap();
     bright.setGainDb (brightDb.get());
     presence.setGainDb (presDb.get());
+    dirty = true;
+    updateTargets();
+    boost.advance (1 << 30);
+    nr.reset();
 }
 
 void Hot100Model::setParam (int index, float value)
@@ -95,6 +101,9 @@ void Hot100Model::updateTargets()
 {
     if (! dirty) return;
     dirty = false;
+    // 25 dB more drive at the input than before (clean channel: as before), so the gain at each number is near
+    // the real amp's (measured against a real 6505 for Block 120, the others moved the same way).
+    boost.setTarget (std::lround (p[Channel]) >= 1 ? dbToGain (25.0f) : 1.0f);
     const int ch = (int) std::lround (p[Channel]);
     const float k = p[PreAmp] / 10.0f;
     // Clean: V1a/V1b only. Crunch: + cold-clipped V2a. Overdrive: + V2b as well.
@@ -124,7 +133,7 @@ void Hot100Model::process (float* s, int numSamples) noexcept
         for (int i = start; i < start + n; ++i)
         {
             hNow = supply.headroom();
-            float x = hpIn.process (s[i]);
+            float x = nr.process (hpIn.process (s[i])) * boost.next();
             x = gs1.process (x * 2.8184f);                               // V1a, +9 dB
             x = c1.process (x);
             x = bright.process (x) * preGain.next();              // PREAMP pot

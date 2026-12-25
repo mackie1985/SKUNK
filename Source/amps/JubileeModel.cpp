@@ -23,6 +23,8 @@ std::vector<ParamSpec> JubileeModel::params() const
 
 void JubileeModel::prepare (double sampleRate, int)
 {
+    boost.prepare (sampleRate, 0.02);
+    nr.prepare (sampleRate);
     pa.prepare (sampleRate); pa.configure ({ -0.55f, 0.02f, 0.6f, PowerTube::EL34 });
     spk.prepare (sampleRate);
     gs1.prepare (sampleRate); gs2.prepare (sampleRate);
@@ -68,6 +70,10 @@ void JubileeModel::reset()
         s->advance (1 << 30); // jump straight to target
     lastT = lastM = lastL = -1;
     updateBlockFilters (0);
+    dirty = true;
+    updateTargets();
+    boost.advance (1 << 30);
+    nr.reset();
 }
 
 void JubileeModel::setParam (int index, float value)
@@ -80,6 +86,9 @@ void JubileeModel::updateTargets()
 {
     if (! dirty) return;
     dirty = false;
+    // 25 dB more drive at the input than before (clean channel: as before), so the gain at each number is near
+    // the real amp's (measured against a real 6505 for Block 120, the others moved the same way).
+    boost.setTarget (std::lround (p[Mode]) >= 1 ? dbToGain (25.0f) : 1.0f);
 
     const int   M = (int) std::lround (p[Mode]);
     const float k = p[Gain] / 10.0f;
@@ -143,7 +152,7 @@ void JubileeModel::process (float* s, int numSamples) noexcept
         updateBlockFilters (n);
         for (int i = start; i < start + n; ++i)
         {
-            float x = hp0.process (s[i]);
+            float x = nr.process (hp0.process (s[i])) * boost.next();
             const float h = supply.headroom();
             x = gs1.process (x * d1.next());
             x = c1.process (x);
