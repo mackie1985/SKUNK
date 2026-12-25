@@ -42,8 +42,13 @@ private:
     float p[NumParams] {};
     bool dirty = true;
 
-    HotGridStageOn<325, 100, 1500> rg1, rg2, lg1, lg2, lg3;
-    ColdStage rc1, lc1, lc2;
+    HotGridStageOn<325, 100, 1500> rg1, rg2;
+    ColdStage rc1;
+    // Lead stages: a stronger, slightly slower grid-bias shift than the generic high-gain stage.
+    // Hit harder and the stages give back gain for a moment, so harder picking opens up and
+    // brightens instead of compressing into the lows (measured on 6505 captures).
+    BiasShiftStage<triode<325, 100, 1500>, 196, 50, 51> lg1, lg2, lg3;
+    BiasShiftStage<coldClip, 49, 20, 51> lc1, lc2;
     PushPullStage pa;
     SpeakerDrive spk;
     Biquad hpIn, rC1, rMid, rKnobLo, rKnobHi, rLpA, rBright, rC2, rLpB, rLp, lC1, lShelf, lMid, lC2, lLp2, lC3, lLp3, lC4, lLp4, postMid, postLow, rPostMid, rPostAir, rPostLow, c5, presence, resonance;

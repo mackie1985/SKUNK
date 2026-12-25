@@ -136,14 +136,14 @@ private:
     float k = 0.0f, a = 0.0f, db = 0.0f;
 };
 
-template <float (*Curve) (float), int DepthPermille, int MaxShiftPercent>
+template <float (*Curve) (float), int DepthPermille, int MaxShiftPercent, int LeakMs = 45>
 class BiasShiftStage
 {
 public:
     void prepare (double fs)
     {
         kCharge = 1.0f - std::exp (-1.0f / (float) (0.0006 * fs));   // ~0.6 ms: grid current is quick
-        kLeak   = 1.0f - std::exp (-1.0f / (float) (0.045 * fs));    // ~45 ms: grid-leak recovery
+        kLeak   = 1.0f - std::exp (-1.0f / (float) (LeakMs * 0.001 * fs));   // ~45 ms: grid-leak recovery
         reset();
     }
     void reset() { bias = 0.0f; }
