@@ -35,6 +35,8 @@ private:
 
     double fs = 192000.0;
     float p[NumParams] {};
+    Smoother boost;     // extra drive at the input (the drive channels were too clean)
+    QuietExpander nr;   // hidden noise reduction at the input (see Dynamics.h)
     bool dirty = true;
 
     HotGridStageOn<300, 100, 2700> gs1;   // 2203: V1a 2.7k cathode

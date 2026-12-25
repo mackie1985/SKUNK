@@ -3665,7 +3665,9 @@ CabView::CabView (SkunkProcessor& p) : proc (p), speaker (p), room (p)
         int id = 1;
         for (auto& r : amp::roomTypes())
         {
-            const auto dims = String (r.w, 1).trimCharactersAtEnd (".0") + " x " + String (r.d, 1).trimCharactersAtEnd (".0") + " m";
+            // one decimal, without a trailing ".0" (20.0 -> "20", 2.4 -> "2.4")
+            const auto metres = [] (float v) { auto t = String (v, 1); return t.endsWith (".0") ? t.dropLastCharacters (2) : t; };
+            const auto dims = metres (r.w) + " x " + metres (r.d) + " m";
             roomBox.addItem (String (r.name) + "  (" + dims + ")", id++);
         }
     }

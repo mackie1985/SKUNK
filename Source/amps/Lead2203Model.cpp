@@ -33,6 +33,8 @@ PanelTheme Lead2203Model::theme() const
 
 void Lead2203Model::prepare (double sampleRate, int)
 {
+    boost.prepare (sampleRate, 0.02);
+    nr.prepare (sampleRate);
     pa.prepare (sampleRate); pa.configure ({ -0.55f, 0.02f, 0.6f, PowerTube::EL34 });
     spk.prepare (sampleRate);
     gs1.prepare (sampleRate); gs2.prepare (sampleRate);
@@ -79,6 +81,10 @@ void Lead2203Model::reset()
     stack.snap();
     bright.setGainDb (brightDb.get());
     presence.setGainDb (presDb.get());
+    dirty = true;
+    updateTargets();
+    boost.advance (1 << 30);
+    nr.reset();
 }
 
 void Lead2203Model::setParam (int index, float value)
@@ -91,6 +97,9 @@ void Lead2203Model::updateTargets()
 {
     if (! dirty) return;
     dirty = false;
+    // 20 dB more drive at the input than before, so the gain at each number is near
+    // the real amp's (measured against a real 6505 for Block 120, the others moved the same way).
+    boost.setTarget (dbToGain (20.0f));
     const float k = p[PreAmp] / 10.0f;
     inGain.setTarget (std::lround (p[Input]) == 1 ? dbToGain (-6.0f) : 1.0f);
     preGain.setTarget (dbToGain (-30.0f + 52.0f * k));      // audio-taper PRE-AMP
@@ -116,7 +125,7 @@ void Lead2203Model::process (float* s, int numSamples) noexcept
         for (int i = start; i < start + n; ++i)
         {
             hNow = supply.headroom();
-            float x = hpIn.process (s[i]) * inGain.next();
+            float x = nr.process (hpIn.process (s[i])) * boost.next() * inGain.next();
             x = gs1.process (v1Shelf.process (x) * 2.8184f);      // V1a
             x = c1.process (x);
             x = bright.process (x) * preGain.next();               // PRE-AMP pot

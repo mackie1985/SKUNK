@@ -48,6 +48,8 @@ private:
 
     double fs = 192000.0;
     float p[NumParams] {};
+    Smoother boost;     // extra drive at the input (the drive channels were too clean)
+    QuietExpander nr;   // hidden noise reduction at the input (see Dynamics.h)
     bool dirty = true;
 
     // 12AX7s on a ~300 V preamp supply; V1 with a 150k plate and 1.5k cathode, the lead stages

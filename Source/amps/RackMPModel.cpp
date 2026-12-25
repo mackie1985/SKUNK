@@ -35,6 +35,8 @@ PanelTheme RackMPModel::theme() const
 
 void RackMPModel::prepare (double sampleRate, int)
 {
+    boost.prepare (sampleRate, 0.02);
+    nr.prepare (sampleRate);
     fs = sampleRate;
     pa.prepare (fs); pa.configure ({ -0.6f, 0.02f, 0.4f, PowerTube::SixL6 });
     spk.prepare (fs);
@@ -78,6 +80,10 @@ void RackMPModel::reset()
     dirty = true;
     updateTargets();
     for (auto* s : { &od1, &od2, &master, &tubeWet, &ssWet, &cleanWet, &outTrim }) s->advance (1 << 30);
+    dirty = true;
+    updateTargets();
+    boost.advance (1 << 30);
+    nr.reset();
 }
 
 void RackMPModel::setParam (int index, float value)
@@ -90,6 +96,9 @@ void RackMPModel::updateTargets()
 {
     if (! dirty) return;
     dirty = false;
+    // 25 dB more drive at the input than before (clean channel: as before), so the gain at each number is near
+    // the real amp's (measured against a real 6505 for Block 120, the others moved the same way).
+    boost.setTarget (std::lround (p[Voicing]) >= 1 ? dbToGain (25.0f) : 1.0f);
     const int v = std::clamp ((int) std::lround (p[Voicing]), 0, 2);
     const float k1 = p[OD1] / 10.0f, k2 = p[OD2] / 10.0f;
     if (v == CleanTube)       { od1.setTarget (dbToGain (-20.0f + 22.0f * k1)); od2.setTarget (dbToGain (-14.0f + 12.0f * k2)); }
@@ -114,7 +123,7 @@ void RackMPModel::process (float* s, int numSamples) noexcept
     for (int i = 0; i < numSamples; ++i)
     {
         hNow = supply.headroom();
-        const float in = hpIn.process (s[i]);
+        const float in = nr.process (hpIn.process (s[i])) * boost.next();
         const float wT = tubeWet.next(), wS = ssWet.next(), wC = cleanWet.next();
         const float g1 = od1.next(), g2 = od2.next();
 

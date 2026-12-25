@@ -72,6 +72,37 @@ private:
     float aCoef = 0, rCoef = 0, envDb = 0, makeupDb = 0;
 };
 
+// Hidden noise reduction at an amp's input: a soft downward expander that only acts when the
+// guitar is quiet (between notes). Below -72 dBFS (5 ms RMS) the signal is turned down 1.5 dB per
+// dB, at most 40 dB; it opens in 0.5 ms (pick attack untouched) and closes over 120 ms (no chatter).
+// High-gain amps use it so their hiss and hum stay down without the visible gate.
+class QuietExpander
+{
+public:
+    void prepare (double fs)
+    {
+        avg   = (float) (1.0 - std::exp (-1.0 / (0.005 * fs)));
+        open  = (float) std::exp (-1.0 / (0.0005 * fs));
+        close = (float) std::exp (-1.0 / (0.12 * fs));
+        reset();
+    }
+    void reset() { e2 = 0.0f; g = gTarget = 1.0f; count = 0; }
+    inline float process (float x) noexcept
+    {
+        e2 += avg * (x * x - e2);
+        if ((++count & 15) == 0)
+        {
+            const float d = 10.0f * std::log10 (e2 + 1.0e-20f) + 72.0f;
+            gTarget = d >= 0.0f ? 1.0f : std::pow (10.0f, std::max (-40.0f, 1.5f * d) / 20.0f);
+        }
+        g = gTarget + (g - gTarget) * (gTarget > g ? open : close);
+        return x * g;
+    }
+private:
+    float e2 = 0.0f, g = 1.0f, gTarget = 1.0f, avg = 0.0f, open = 0.0f, close = 0.0f;
+    int count = 0;
+};
+
 class NoiseGate
 {
 public:

@@ -37,6 +37,8 @@ PanelTheme Brown100Model::theme() const
 
 void Brown100Model::prepare (double sampleRate, int)
 {
+    boost.prepare (sampleRate, 0.02);
+    nr.prepare (sampleRate);
     pa.prepare (sampleRate); pa.configure ({ -0.55f, 0.02f, 0.65f, PowerTube::EL34 });
     spk.prepare (sampleRate);
     gs1.prepare (sampleRate); gs2.prepare (sampleRate);
@@ -90,6 +92,10 @@ void Brown100Model::reset()
     density.setGainDb (densDb.get());
     tightShelf.setGainDb (tightDb.get());
     satMid.setGainDb (satMidDb.get());
+    dirty = true;
+    updateTargets();
+    boost.advance (1 << 30);
+    nr.reset();
 }
 
 void Brown100Model::setParam (int index, float value)
@@ -102,6 +108,9 @@ void Brown100Model::updateTargets()
 {
     if (! dirty) return;
     dirty = false;
+    // 25 dB more drive at the input than before, so the gain at each number is near
+    // the real amp's (measured against a real 6505 for Block 120, the others moved the same way).
+    boost.setTarget (dbToGain (25.0f));
     const float k = p[Gain] / 10.0f;
     const bool sat = std::lround (p[Sat]) == 1, tight = std::lround (p[Tight]) == 1, hot = std::lround (p[Mode]) == 1;
     preGain.setTarget (dbToGain (-20.0f + 50.0f * k));       // audio-taper GAIN
@@ -135,7 +144,7 @@ void Brown100Model::process (float* s, int numSamples) noexcept
         for (int i = start; i < start + n; ++i)
         {
             hNow = supply.headroom();
-            float x = tightShelf.process (hpIn.process (s[i]));
+            float x = tightShelf.process (nr.process (hpIn.process (s[i])) * boost.next());
             x = gs1.process (v1Shelf.process (x) * 2.8184f);       // V1a
             x = c1.process (x);
             x = bright.process (x) * preGain.next();                // GAIN pot

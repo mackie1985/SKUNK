@@ -52,6 +52,8 @@ PanelTheme CaliCPlusModel::theme() const
 
 void CaliCPlusModel::prepare (double sampleRate, int)
 {
+    boost.prepare (sampleRate, 0.02);
+    nr.prepare (sampleRate);
     fs = sampleRate;
     pa.prepare (fs); pa.configure ({ -0.55f, 0.02f, 0.5f, PowerTube::SixL6 });
     spk.prepare (fs);
@@ -98,6 +100,10 @@ void CaliCPlusModel::reset()
     updateTargets();
     for (auto* s : { &vol, &drive, &leadWet, &master, &leadMaster, &revMix, &outTrim }) s->advance (1 << 30);
     stack.snap();
+    dirty = true;
+    updateTargets();
+    boost.advance (1 << 30);
+    nr.reset();
 }
 
 void CaliCPlusModel::setParam (int index, float value)
@@ -110,6 +116,9 @@ void CaliCPlusModel::updateTargets()
 {
     if (! dirty) return;
     dirty = false;
+    // 25 dB more drive at the input than before (clean channel: as before), so the gain at each number is near
+    // the real amp's (measured against a real 6505 for Block 120, the others moved the same way).
+    boost.setTarget (std::lround (p[Channel]) == Lead ? dbToGain (25.0f) : 1.0f);
     const bool lead = (int) std::lround (p[Channel]) == Lead;
     vol.setTarget (std::pow (p[Volume] / 10.0f, 2.0f));
     drive.setTarget (dbToGain (-26.0f + 40.0f * p[LeadDrive] / 10.0f));
@@ -138,7 +147,7 @@ void CaliCPlusModel::process (float* s, int numSamples) noexcept
         for (int i = start; i < start + n; ++i)
         {
             hNow = supply.headroom();
-            float x = hpIn.process (s[i]);
+            float x = nr.process (hpIn.process (s[i])) * boost.next();
             x = gs1.process (x * 3.2f);                             // V1a, 150k plate: a bit more gain
             x = c1.process (x);
             x = stack.process (x) * 4.0f;                           // the early tone stack

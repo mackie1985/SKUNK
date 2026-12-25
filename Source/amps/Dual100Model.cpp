@@ -39,6 +39,8 @@ PanelTheme Dual100Model::theme() const
 
 void Dual100Model::prepare (double sampleRate, int)
 {
+    boost.prepare (sampleRate, 0.02);
+    nr.prepare (sampleRate);
     pa.prepare (sampleRate); pa.configure ({ -0.6f, 0.02f, 0.6f, PowerTube::SixL6 });
     spk.prepare (sampleRate);
     for (auto* g : { &gs1, &gs2, &gs3 }) g->prepare (sampleRate);
@@ -90,6 +92,10 @@ void Dual100Model::reset()
     scoop.setGainDb (scoopDb.get());
     resonance.setGainDb (resDb.get());
     fizz.setGainDb (s4Wet.get() * 2.5);
+    dirty = true;
+    updateTargets();
+    boost.advance (1 << 30);
+    nr.reset();
 }
 
 void Dual100Model::setParam (int index, float value)
@@ -102,6 +108,9 @@ void Dual100Model::updateTargets()
 {
     if (! dirty) return;
     dirty = false;
+    // 25 dB more drive at the input than before, so the gain at each number is near
+    // the real amp's (measured against a real 6505 for Block 120, the others moved the same way).
+    boost.setTarget (dbToGain (25.0f));
     const bool modern = (int) std::lround (p[Mode]) == Modern;
     const bool tubeRect = (int) std::lround (p[Rectifier]) == 1;
     const float k = p[Gain] / 10.0f;
@@ -144,7 +153,7 @@ void Dual100Model::process (float* s, int numSamples) noexcept
         for (int i = start; i < start + n; ++i)
         {
             hNow = supply.headroom();
-            float x = hpIn.process (s[i]);
+            float x = nr.process (hpIn.process (s[i])) * boost.next();
             x = gs1.process (x * 2.8184f);                               // V1a, +9 dB
             x = c1.process (x);
             x = bright.process (x) * preGain.next();              // GAIN pot
