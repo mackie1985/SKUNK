@@ -99,8 +99,9 @@ void Lead2203Model::updateTargets()
 {
     if (! dirty) return;
     dirty = false;
-    // 20 dB more drive at the input than before, so the gain at each number is near
-    // the real amp's (measured against a real 6505 for Block 120, the others moved the same way).
+    // 20 dB more drive than before, so the gain at each number is near the real amp's. It goes in
+    // after V1a, at the PRE-AMP pot: in front of V1a it made the first stage clip, so the amp never
+    // cleaned up with the pot turned down (a real 2203 does: NAM captures at PRE-AMP 2 to 10).
     boost.setTarget (dbToGain (20.0f));
     const float k = p[PreAmp] / 10.0f;
     inGain.setTarget (std::lround (p[Input]) == 1 ? dbToGain (-6.0f) : 1.0f);
@@ -127,10 +128,10 @@ void Lead2203Model::process (float* s, int numSamples) noexcept
         for (int i = start; i < start + n; ++i)
         {
             hNow = supply.headroom();
-            float x = tight.in (nr.process (hpIn.process (s[i]))) * boost.next() * inGain.next();
+            float x = tight.in (nr.process (hpIn.process (s[i]))) * inGain.next();
             x = gs1.process (v1Shelf.process (x) * 2.8184f);      // V1a
             x = c1.process (x);
-            x = bright.process (x) * preGain.next();               // PRE-AMP pot
+            x = bright.process (x) * preGain.next() * boost.next(); // PRE-AMP pot (the extra drive comes after V1a)
             x = hNow * gs2.process ((v2Shelf.process (x) * 1.9953f) / hNow);      // V1b
             x = c2.process (x);
             x = hNow * cs1.process ((x * 3.1623f) / hNow);                   // V2a cold clipper

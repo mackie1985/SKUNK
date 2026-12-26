@@ -103,7 +103,7 @@ void Hot100Model::updateTargets()
 {
     if (! dirty) return;
     dirty = false;
-    // 25 dB more drive at the input than before (clean channel: as before), so the gain at each number is near
+    // 25 dB more drive than before (clean channel: as before), after the first stage, so the gain at each number is near
     // the real amp's (measured against a real 6505 for Block 120, the others moved the same way).
     boost.setTarget (std::lround (p[Channel]) >= 1 ? dbToGain (25.0f) : 1.0f);
     const int ch = (int) std::lround (p[Channel]);
@@ -135,10 +135,10 @@ void Hot100Model::process (float* s, int numSamples) noexcept
         for (int i = start; i < start + n; ++i)
         {
             hNow = supply.headroom();
-            float x = tight.in (nr.process (hpIn.process (s[i]))) * boost.next();
+            float x = tight.in (nr.process (hpIn.process (s[i])));
             x = gs1.process (x * 2.8184f);                               // V1a, +9 dB
             x = c1.process (x);
-            x = bright.process (x) * preGain.next();              // PREAMP pot
+            x = bright.process (x) * preGain.next() * boost.next(); // PREAMP pot (extra drive after V1a, so it still cleans up)
             x = hNow * gs2.process ((v2Shelf.process (x) * 2.2387f) / hNow);             // V1b, +7 dB
             x = c2.process (x);
 

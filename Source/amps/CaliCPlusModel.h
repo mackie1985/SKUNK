@@ -56,8 +56,8 @@ private:
     // 12AX7s on a ~300 V preamp supply; V1 with a 150k plate and 1.5k cathode, the lead stages
     // hotter and tighter
     GridStageOn<300, 150, 1500> gs1;
-    HotGridStageOn<300, 100, 1500> gs2, gs3;
-    ColdStage cs1;
+    SoftStage gs2, gs3;
+    SoftStage cs1;
     PushPullStage pa;
     SpeakerDrive spk;
     ToneStack stack;

@@ -53,22 +53,28 @@ PanelTheme CaliCPlusModel::theme() const
 void CaliCPlusModel::prepare (double sampleRate, int)
 {
     boost.prepare (sampleRate, 0.02);
-    tight.prepare (sampleRate, 150, 10.0);   // bass into the preamp -10.0 dB below about 150 Hz, given back at the output
+    tight.prepare (sampleRate, 60, 7.7);     // bass into the preamp -7.7 dB below about 60 Hz, given back at the output
     nr.prepare (sampleRate);
     fs = sampleRate;
     pa.prepare (fs); pa.configure ({ -0.55f, 0.02f, 0.5f, PowerTube::SixL6 });
     spk.prepare (fs);
+    // The V1b and lead stage curves, gains and filters were fitted to NAM captures of a real
+    // Mark IIC+ (four lead and rhythm tones, 11.5 dBu): the stages clip gradually and the lead
+    // circuit hears less low end, so it stays clear and gets brighter as you dig in.
+    gs2.configure (1.492f, 1.0f,   80, 50);
+    gs3.configure (2.189f, 1.0f,   80, 50);
+    cs1.configure (0.942f, 1.127f, 20, 20);
     gs1.prepare (fs); gs2.prepare (fs); gs3.prepare (fs); cs1.prepare (fs);
     using T = Biquad::Type;
     hpIn.setup      (T::HighPass,  fs, 30,   0.0);
     c1.setup        (T::HighPass,  fs, 20,   0.0);
     bright.setup    (T::HighShelf, fs, 2000, 0.0, 2.0);   // a little bright on the volume
     c2.setup        (T::HighPass,  fs, 40,   0.0);
-    leadLow.setup   (T::LowShelf,  fs, 300,  0.0, -5.0);  // small coupling caps into the lead stages: tight lows
-    c3.setup        (T::HighPass,  fs, 60,   0.0);
-    lp3.setup       (T::LowPass,   fs, 7000, 0.0);
+    leadLow.setup   (T::LowShelf,  fs, 359,  0.0, -7.3);  // small coupling caps into the lead stages: tight lows
+    c3.setup        (T::HighPass,  fs, 130,   0.0);
+    lp3.setup       (T::LowPass,   fs, 2546, 0.0);
     c4.setup        (T::HighPass,  fs, 50,   0.0);
-    lp4.setup       (T::LowPass,   fs, 6500, 0.0);
+    lp4.setup       (T::LowPass,   fs, 5259, 0.0);
     c5.setup        (T::HighPass,  fs, 30,   0.0);
     presence.setup  (T::HighShelf, fs, 3500, 0.0, 0.0);
     resonance.setup (T::Peaking,   fs, 100,  1.0, 1.5);
@@ -118,16 +124,16 @@ void CaliCPlusModel::updateTargets()
 {
     if (! dirty) return;
     dirty = false;
-    // 25 dB more drive at the input than before (clean channel: as before), so the gain at each number is near
-    // the real amp's (measured against a real 6505 for Block 120, the others moved the same way).
-    boost.setTarget (std::lround (p[Channel]) == Lead ? dbToGain (25.0f) : 1.0f);
+    // More drive into the lead channel (clean channel: as before), so the gain at each number is
+    // near the real amp's (fitted to Mark IIC+ captures).
+    boost.setTarget (std::lround (p[Channel]) == Lead ? dbToGain (16.45f) : 1.0f);
     const bool lead = (int) std::lround (p[Channel]) == Lead;
     vol.setTarget (std::pow (p[Volume] / 10.0f, 2.0f));
     drive.setTarget (dbToGain (-26.0f + 40.0f * p[LeadDrive] / 10.0f));
     leadWet.setTarget (lead ? 1.0f : 0.0f);
     master.setTarget (std::pow (p[Master] / 10.0f, 2.0f));
     leadMaster.setTarget (std::pow (p[LeadMaster] / 10.0f, 2.0f));
-    outTrim.setTarget (lead ? 0.79f : 1.26f);   // level-matched to the other amps at default settings (measured)
+    outTrim.setTarget (lead ? 1.43f : 2.91f);   // level-matched to the other amps at default settings (measured)
     presence.setGainDb ((p[Presence] - 5.0f) * 1.6f);
     revMix.setTarget (std::pow (p[Reverb] / 10.0f, 1.5f) * 1.4f);
     stack.setKnobs (p[Treble], p[Middle], p[Bass]);
@@ -150,21 +156,21 @@ void CaliCPlusModel::process (float* s, int numSamples) noexcept
         {
             hNow = supply.headroom();
             float x = tight.in (nr.process (hpIn.process (s[i]))) * boost.next();
-            x = gs1.process (x * 3.2f);                             // V1a, 150k plate: a bit more gain
+            x = gs1.process (x);                                    // V1a, 150k plate
             x = c1.process (x);
             x = stack.process (x) * 4.0f;                           // the early tone stack
             x = bright.process (x) * vol.next();                    // VOLUME
-            x = hNow * gs2.process ((x * 3.5f) / hNow);             // V1b
+            x = hNow * gs2.process ((x * 4.718f) / hNow);             // V1b
             x = c2.process (x);
 
             // lead circuit: drive pot -> cold clipper -> another stage -> cathode follower
             const float w = leadWet.next();
             float y = leadLow.process (x) * drive.next();
-            y = hNow * cs1.process ((y * 4.0f) / hNow);
+            y = hNow * cs1.process ((y * 7.734f) / hNow);
             y = lp3.process (c3.process (y));
-            y = hNow * gs3.process ((y * 3.0f) / hNow);
+            y = hNow * gs3.process ((y * 4.868f) / hNow);
             y = lp4.process (c4.process (y));
-            y = std::tanh (y * 1.1f) / 1.1f;
+            y = std::tanh (y * 1.785f) / 1.785f;
             const float mR = master.next(), mL = leadMaster.next();
             x = y * w * mL + x * 0.6f * (1.0f - w) * mR;           // MASTER 1 for rhythm, LEAD MASTER for lead
             {   // REVERB (the tank sleeps while the knob is at 0: it costs a few % CPU)

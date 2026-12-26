@@ -43,11 +43,11 @@ private:
     bool dirty = true;
     int sagMode = -1;
 
-    HotGridStageOn<400, 100, 1500> gs1, gs2, gs3;   // Rectifier: high-voltage preamp supply   // preamp tubes with grid conduction (bloom / touch)
-    ColdStage cs1;
+    SoftStage gs1, gs2, gs3;   // Rectifier: high-voltage preamp supply   // preamp tubes with grid conduction (bloom / touch)
+    SoftStage cs1;
     PushPullStage pa;   // output tubes + transformer
     SpeakerDrive spk;   // the speaker, pushed
-    Biquad hpIn, c1, bright, v2Shelf, c2, c3, lp3, c4, lp4, c5, scoop, presence, resonance, fizz;
+    Biquad gainLow, hpIn, c1, bright, v2Shelf, c2, c3, lp3, c4, lp4, c5, scoop, presence, resonance, fizz;
     ToneStack stack;
     Compressor sag;
     PreampSupply supply;   // the preamp's share of the sag

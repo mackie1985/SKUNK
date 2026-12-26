@@ -88,7 +88,7 @@ void JubileeModel::updateTargets()
 {
     if (! dirty) return;
     dirty = false;
-    // 25 dB more drive at the input than before (clean channel: as before), so the gain at each number is near
+    // 25 dB more drive than before (clean channel: as before), after the first stage, so the gain at each number is near
     // the real amp's (measured against a real 6505 for Block 120, the others moved the same way).
     boost.setTarget (std::lround (p[Mode]) >= 1 ? dbToGain (25.0f) : 1.0f);
 
@@ -154,9 +154,9 @@ void JubileeModel::process (float* s, int numSamples) noexcept
         updateBlockFilters (n);
         for (int i = start; i < start + n; ++i)
         {
-            float x = tight.in (nr.process (hp0.process (s[i]))) * boost.next();
+            float x = tight.in (nr.process (hp0.process (s[i])));
             const float h = supply.headroom();
-            x = gs1.process (x * d1.next());
+            x = gs1.process (x * d1.next()) * boost.next();   // extra drive after V1a, so it still cleans up
             x = c1.process (x);
             x = bright.process (x);
             x = midP.process (x);
