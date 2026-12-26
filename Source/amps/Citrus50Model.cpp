@@ -44,6 +44,7 @@ PanelTheme Citrus50Model::theme() const
 void Citrus50Model::prepare (double sampleRate, int)
 {
     boost.prepare (sampleRate, 0.02);
+    tight.prepare (sampleRate, 150, 10.0);   // bass into the preamp -10.0 dB below about 150 Hz, given back at the output
     nr.prepare (sampleRate);
     fs = sampleRate;
     pa.prepare (fs); pa.configure ({ -0.55f, 0.025f, 0.7f, PowerTube::EL34 });
@@ -100,6 +101,7 @@ void Citrus50Model::reset()
     updateTargets();
     boost.advance (1 << 30);
     nr.reset();
+    tight.reset();
 }
 
 void Citrus50Model::setParam (int index, float value)
@@ -112,7 +114,7 @@ void Citrus50Model::updateTargets()
 {
     if (! dirty) return;
     dirty = false;
-    // 25 dB more drive at the input than before (clean channel: as before), so the gain at each number is near
+    // 25 dB more drive than before (clean channel: as before), after the first stage, so the gain at each number is near
     // the real amp's (measured against a real 6505 for Block 120, the others moved the same way).
     boost.setTarget (std::lround (p[Channel]) == 1 ? dbToGain (25.0f) : 1.0f);
     const bool dirtyCh = (int) std::lround (p[Channel]) == Dirty;
@@ -140,7 +142,7 @@ void Citrus50Model::process (float* s, int numSamples) noexcept
         for (int i = start; i < start + n; ++i)
         {
             hNow = supply.headroom();
-            float in = nr.process (hpIn.process (s[i])) * boost.next();
+            float in = tight.in (nr.process (hpIn.process (s[i])));
             in = gs1.process (in * 2.8f);                            // shared input stage
             in = c1.process (in);
 
@@ -150,7 +152,7 @@ void Citrus50Model::process (float* s, int numSamples) noexcept
             cl = cleanLp.process (cl) * 1.3f;
 
             // dirty channel: four stages
-            float d = d1Low.process (d1.process (in)) * gain.next();
+            float d = d1Low.process (d1.process (in)) * gain.next() * boost.next();   // extra drive after the input stage
             d = hNow * gs2.process ((d * 3.5f) / hNow);
             d = d2Lp.process (d2.process (d));
             d = hNow * gs3.process ((d * 3.2f) / hNow);
@@ -170,7 +172,7 @@ void Citrus50Model::process (float* s, int numSamples) noexcept
             x = presence.process (x);
             x = resonance.process (x);
             x = spk.process (x);
-            s[i] = x * 0.5f * outTrim.next();
+            s[i] = tight.out (x * 0.5f * outTrim.next());
         }
     }
 }

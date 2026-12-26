@@ -133,6 +133,25 @@ private:
 };
 
 // One-pole parameter smoother, equivalent to AudioParam.setTargetAtTime.
+// "Tight" pair for a high-gain amp: a low shelf cut in front of the preamp and the same shelf as a
+// boost at the amp's output. Played clean the two cancel; driven, less bass reaches the clipping
+// stages, so the low end stops swamping the distortion and harder picking stays clear, while the
+// output keeps its bass (the lesson from matching Block 120 to a real 6505).
+class TightPair
+{
+public:
+    void prepare (double fs, double freq, double cutDb)
+    {
+        pre.setup (Biquad::Type::LowShelf, fs, freq, 0.0, -cutDb);
+        post.setup (Biquad::Type::LowShelf, fs, freq, 0.0, cutDb);
+    }
+    void reset() { pre.reset(); post.reset(); }
+    inline float in (float x) noexcept  { return pre.process (x); }
+    inline float out (float x) noexcept { return post.process (x); }
+private:
+    Biquad pre, post;
+};
+
 class Smoother
 {
 public:

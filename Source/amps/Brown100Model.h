@@ -40,11 +40,12 @@ private:
     float p[NumParams] {};
     Smoother boost;     // extra drive at the input (the drive channels were too clean)
     QuietExpander nr;   // hidden noise reduction at the input (see Dynamics.h)
+    TightPair tight;    // less bass into the preamp, given back at the output (see Filters.h)
     bool dirty = true;
 
-    HotGridStageOn<300, 100, 2700> gs1;   // V1a
-    HotGridStageOn<300, 100, 820> gs2;    // V1b, the hot plexi stage
-    ColdStage cs1;                        // V2a cold clipper
+    SoftStage gs1;   // V1a
+    SoftStage gs2;    // V1b, the hot plexi stage
+    SoftStage cs1;                        // V2a cold clipper
     GridStageOn<300, 100, 1500> gs3;      // the extra cascaded stage (HOT)
     PushPullStage pa;   // output tubes + transformer
     SpeakerDrive spk;   // the speaker, pushed

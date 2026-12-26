@@ -38,25 +38,32 @@ PanelTheme Brown100Model::theme() const
 void Brown100Model::prepare (double sampleRate, int)
 {
     boost.prepare (sampleRate, 0.02);
+    tight.prepare (sampleRate, 194, 6.9);    // bass into the preamp -6.9 dB below about 190 Hz, given back at the output
     nr.prepare (sampleRate);
     pa.prepare (sampleRate); pa.configure ({ -0.55f, 0.02f, 0.65f, PowerTube::EL34 });
     spk.prepare (sampleRate);
+    // Stage curves and filters fitted to NAM captures of a real BE-100 (HBE channel at 14:00, with
+    // and without SAT, 14.2 dBu): the stages clip gradually, so harder picking still gets louder and
+    // brighter, and much less bass reaches the clipping stages than before.
+    gs1.configure (1.501f, 1.0f,   80, 50);
+    gs2.configure (3.698f, 1.0f,  285, 50);
+    cs1.configure (3.094f, 0.291f, 20, 20);
     gs1.prepare (sampleRate); gs2.prepare (sampleRate);
     cs1.prepare (sampleRate); gs3.prepare (sampleRate);
     fs = sampleRate;
     using T = Biquad::Type;
-    hpIn.setup       (T::HighPass,  fs, 30,   0.0);
+    hpIn.setup       (T::HighPass,  fs, 12.5,   0.0);
     tightShelf.setup (T::LowShelf,  fs, 180,  0.0, 0.0);  // TIGHT: a smaller coupling cap into V1
-    v1Shelf.setup    (T::LowShelf,  fs, 90,   0.0, -5.0);  // V1a cathode
+    v1Shelf.setup    (T::LowShelf,  fs, 99,   0.0, -21.8); // V1a cathode
     c1.setup         (T::HighPass,  fs, 20,   0.0);
     bright.setup     (T::HighShelf, fs, 1800, 0.0, 0.0);   // bright cap across GAIN
-    v2Shelf.setup    (T::LowShelf,  fs, 280,  0.0, -8.0);  // 820R / small bypass cap: tight low end
+    v2Shelf.setup    (T::LowShelf,  fs, 378,  0.0, -13.4);  // 820R / small bypass cap: tight low end
     c2.setup         (T::HighPass,  fs, 35,   0.0);
-    c3hp.setup       (T::HighPass,  fs, 25,   0.0);
+    c3hp.setup       (T::HighPass,  fs, 10,   0.0);
     hotHp.setup      (T::HighPass,  fs, 60,   0.0);        // the extra stage's coupling cap
     hotLp.setup      (T::LowPass,   fs, 7500, 0.0);
     satMid.setup     (T::Peaking,   fs, 750,  0.7, 0.0);   // SAT: a little more mid push
-    miller.setup     (T::LowPass,   fs, 6500, 0.0);
+    miller.setup     (T::LowPass,   fs, 6426, 0.0);
     c4.setup         (T::HighPass,  fs, 30,   0.0);
     presence.setup   (T::HighShelf, fs, 3500, 0.0, 0.0);
     density.setup    (T::Peaking,   fs, 95,   0.9, 0.0);   // DENSITY: low-end resonance in the feedback loop
@@ -96,6 +103,7 @@ void Brown100Model::reset()
     updateTargets();
     boost.advance (1 << 30);
     nr.reset();
+    tight.reset();
 }
 
 void Brown100Model::setParam (int index, float value)
@@ -108,16 +116,16 @@ void Brown100Model::updateTargets()
 {
     if (! dirty) return;
     dirty = false;
-    // 25 dB more drive at the input than before, so the gain at each number is near
-    // the real amp's (measured against a real 6505 for Block 120, the others moved the same way).
-    boost.setTarget (dbToGain (25.0f));
+    // Extra drive after V1a, at the GAIN pot: with it the gain at each number is near a real
+    // BE-100's (NAM captures, 14.2 dBu), and the amp still cleans up with GAIN turned down.
+    boost.setTarget (dbToGain (15.6f));
     const float k = p[Gain] / 10.0f;
     const bool sat = std::lround (p[Sat]) == 1, tight = std::lround (p[Tight]) == 1, hot = std::lround (p[Mode]) == 1;
     preGain.setTarget (dbToGain (-20.0f + 50.0f * k));       // audio-taper GAIN
-    brightDb.setTarget ((1.0f - k) * 6.0f + 2.0f);           // bright cap fades as gain goes up
+    brightDb.setTarget ((1.0f - k) * 6.0f + 1.0f);           // bright cap fades as gain goes up
     master.setTarget (std::pow (p[Master] / 10.0f, 2.0f));
     presDb.setTarget ((p[Presence] - 5.0f) * 1.7f);
-    densDb.setTarget (0.5f + p[Density] * 0.9f);             // 0.5 .. 9.5 dB around 95 Hz
+    densDb.setTarget (-14.0f + p[Density] * 0.9f);           // -14 .. -5 dB around 95 Hz (the real amp is lean here)
     tightDb.setTarget (tight ? -10.0f : 0.0f);
     hotMix.setTarget (hot ? 1.0f : 0.0f);
     satAmt.setTarget (sat ? 1.0f : 0.0f);
@@ -144,21 +152,21 @@ void Brown100Model::process (float* s, int numSamples) noexcept
         for (int i = start; i < start + n; ++i)
         {
             hNow = supply.headroom();
-            float x = tightShelf.process (nr.process (hpIn.process (s[i])) * boost.next());
-            x = gs1.process (v1Shelf.process (x) * 2.8184f);       // V1a
+            float x = tightShelf.process (tight.in (nr.process (hpIn.process (s[i]))));
+            x = gs1.process (v1Shelf.process (x) * 2.158f);       // V1a
             x = c1.process (x);
-            x = bright.process (x) * preGain.next();                // GAIN pot
-            x = hNow * gs2.process ((v2Shelf.process (x) * 2.2387f) / hNow);   // V1b
+            x = bright.process (x) * preGain.next() * boost.next();                // GAIN pot
+            x = hNow * gs2.process ((v2Shelf.process (x) * 2.741f) / hNow);   // V1b
             x = c2.process (x);
-            const float drive = 3.1623f * (1.0f + 0.78f * satAmt.next());     // SAT: about +5 dB into V2a
+            const float drive = 7.468f * (1.0f + 0.78f * satAmt.next());     // SAT: about +5 dB into V2a
             x = hNow * cs1.process ((satMid.process (x) * drive) / hNow);      // V2a cold clipper
             x = c3hp.process (x);
             const float hm = hotMix.next();
             const float extra = hotLp.process (hNow * gs3.process ((hotHp.process (x) * 3.1623f) / hNow)) * 0.7f;   // HOT: one more stage
             x += hm * (extra - x);
             x = miller.process (x);
-            x = std::tanh (x * 1.1f) / 1.1f;                        // cathode follower
-            x = stack.process (x) * 3.0f * master.next();
+            x = std::tanh (x * 3.0f) / 3.0f;                        // cathode follower
+            x = stack.process (x) * 2.687f * master.next();
             x = c4.process (x);
             x = sag.process (x);
             supply.update (sag.gainReductionDb());
@@ -166,7 +174,7 @@ void Brown100Model::process (float* s, int numSamples) noexcept
             x = presence.process (x);
             x = density.process (x);
             x = spk.process (x);                                    // the speaker, pushed
-            s[i] = x * 0.5f;
+            s[i] = tight.out (x * 0.92f);   // level-matched to before at default settings (measured)
         }
     }
 }

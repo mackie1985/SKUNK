@@ -24,6 +24,7 @@ std::vector<ParamSpec> JubileeModel::params() const
 void JubileeModel::prepare (double sampleRate, int)
 {
     boost.prepare (sampleRate, 0.02);
+    tight.prepare (sampleRate, 150, 8.0);   // bass into the preamp -8.0 dB below about 150 Hz, given back at the output
     nr.prepare (sampleRate);
     pa.prepare (sampleRate); pa.configure ({ -0.55f, 0.02f, 0.6f, PowerTube::EL34 });
     spk.prepare (sampleRate);
@@ -74,6 +75,7 @@ void JubileeModel::reset()
     updateTargets();
     boost.advance (1 << 30);
     nr.reset();
+    tight.reset();
 }
 
 void JubileeModel::setParam (int index, float value)
@@ -86,7 +88,7 @@ void JubileeModel::updateTargets()
 {
     if (! dirty) return;
     dirty = false;
-    // 25 dB more drive at the input than before (clean channel: as before), so the gain at each number is near
+    // 25 dB more drive than before (clean channel: as before), after the first stage, so the gain at each number is near
     // the real amp's (measured against a real 6505 for Block 120, the others moved the same way).
     boost.setTarget (std::lround (p[Mode]) >= 1 ? dbToGain (25.0f) : 1.0f);
 
@@ -152,9 +154,9 @@ void JubileeModel::process (float* s, int numSamples) noexcept
         updateBlockFilters (n);
         for (int i = start; i < start + n; ++i)
         {
-            float x = nr.process (hp0.process (s[i])) * boost.next();
+            float x = tight.in (nr.process (hp0.process (s[i])));
             const float h = supply.headroom();
-            x = gs1.process (x * d1.next());
+            x = gs1.process (x * d1.next()) * boost.next();   // extra drive after V1a, so it still cleans up
             x = c1.process (x);
             x = bright.process (x);
             x = midP.process (x);
@@ -173,7 +175,7 @@ void JubileeModel::process (float* s, int numSamples) noexcept
             x = presence.process (x);
             x = resonance.process (x);
             x = spk.process (x);                                  // the speaker, pushed
-            s[i] = x * pOut.next() * 1.072f;   // +0.6 dB: makes up for the preamp bias shift
+            s[i] = tight.out (x * pOut.next() * 1.072f);   // +0.6 dB: makes up for the preamp bias shift
         }
     }
 }

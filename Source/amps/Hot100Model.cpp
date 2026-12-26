@@ -38,6 +38,7 @@ PanelTheme Hot100Model::theme() const
 void Hot100Model::prepare (double sampleRate, int)
 {
     boost.prepare (sampleRate, 0.02);
+    tight.prepare (sampleRate, 150, 8.0);   // bass into the preamp -8.0 dB below about 150 Hz, given back at the output
     nr.prepare (sampleRate);
     pa.prepare (sampleRate); pa.configure ({ -0.55f, 0.02f, 0.6f, PowerTube::SixL6 });
     spk.prepare (sampleRate);
@@ -89,6 +90,7 @@ void Hot100Model::reset()
     updateTargets();
     boost.advance (1 << 30);
     nr.reset();
+    tight.reset();
 }
 
 void Hot100Model::setParam (int index, float value)
@@ -101,7 +103,7 @@ void Hot100Model::updateTargets()
 {
     if (! dirty) return;
     dirty = false;
-    // 25 dB more drive at the input than before (clean channel: as before), so the gain at each number is near
+    // 25 dB more drive than before (clean channel: as before), after the first stage, so the gain at each number is near
     // the real amp's (measured against a real 6505 for Block 120, the others moved the same way).
     boost.setTarget (std::lround (p[Channel]) >= 1 ? dbToGain (25.0f) : 1.0f);
     const int ch = (int) std::lround (p[Channel]);
@@ -133,10 +135,10 @@ void Hot100Model::process (float* s, int numSamples) noexcept
         for (int i = start; i < start + n; ++i)
         {
             hNow = supply.headroom();
-            float x = nr.process (hpIn.process (s[i])) * boost.next();
+            float x = tight.in (nr.process (hpIn.process (s[i])));
             x = gs1.process (x * 2.8184f);                               // V1a, +9 dB
             x = c1.process (x);
-            x = bright.process (x) * preGain.next();              // PREAMP pot
+            x = bright.process (x) * preGain.next() * boost.next(); // PREAMP pot (extra drive after V1a, so it still cleans up)
             x = hNow * gs2.process ((v2Shelf.process (x) * 2.2387f) / hNow);             // V1b, +7 dB
             x = c2.process (x);
 
@@ -161,7 +163,7 @@ void Hot100Model::process (float* s, int numSamples) noexcept
             x = presence.process (x);
             x = resonance.process (x);
             x = spk.process (x);                                  // the speaker, pushed
-            s[i] = x * 0.542f;   // +0.7 dB: makes up for the preamp bias shift (grid conduction)
+            s[i] = tight.out (x * 0.542f);   // +0.7 dB: makes up for the preamp bias shift (grid conduction)
         }
     }
 }

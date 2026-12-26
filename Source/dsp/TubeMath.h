@@ -136,14 +136,14 @@ private:
     float k = 0.0f, a = 0.0f, db = 0.0f;
 };
 
-template <float (*Curve) (float), int DepthPermille, int MaxShiftPercent>
+template <float (*Curve) (float), int DepthPermille, int MaxShiftPercent, int LeakMs = 45>
 class BiasShiftStage
 {
 public:
     void prepare (double fs)
     {
         kCharge = 1.0f - std::exp (-1.0f / (float) (0.0006 * fs));   // ~0.6 ms: grid current is quick
-        kLeak   = 1.0f - std::exp (-1.0f / (float) (0.045 * fs));    // ~45 ms: grid-leak recovery
+        kLeak   = 1.0f - std::exp (-1.0f / (float) (LeakMs * 0.001 * fs));   // ~45 ms: grid-leak recovery
         reset();
     }
     void reset() { bias = 0.0f; }
@@ -174,5 +174,59 @@ using HotGridStage = BiasShiftStage<tube, 80, 50>;
 template <int V, int RaK, int RkOhm> using GridStageOn    = BiasShiftStage<triode<V, RaK, RkOhm>, 250, 80>;
 template <int V, int RaK, int RkOhm> using HotGridStageOn = BiasShiftStage<triode<V, RaK, RkOhm>, 80, 50>;
 using ColdStage    = BiasShiftStage<coldClip, 20, 20>;
+
+// A preamp stage whose clipping comes on gradually: y = x / (1 + |x|^p)^(1/p), the cutoff side
+// scaled by `neg` (below 1: it flattens sooner). Low p is soft (the stage keeps getting louder
+// well past the point where it starts to distort), high p is close to a hard clip. Fitted per amp
+// to NAM captures of the real amps. Same grid-current bias shift as BiasShiftStage. A table, so it
+// costs no more than the triode curve.
+class SoftStage
+{
+public:
+    void configure (float p, float neg, int depthPermille, int maxShiftPercent, int leakMs = 45)
+    {
+        sp = p; sn = neg; kDepth = depthPermille * 0.001f; kMaxShift = maxShiftPercent * 0.01f; leak = (float) leakMs;
+        for (int i = 0; i <= N; ++i)
+        {
+            const double x = lo + (hi - lo) * i / N;
+            const double u = x >= 0 ? x : -x / sn;
+            const double y = u / std::pow (1.0 + std::pow (u, (double) sp), 1.0 / sp);
+            t[i] = (float) (x >= 0 ? y : -sn * y);
+        }
+    }
+    void prepare (double fs)
+    {
+        kCharge = 1.0f - std::exp (-1.0f / (float) (0.0006 * fs));
+        kLeak   = 1.0f - std::exp (-1.0f / (float) (leak * 0.001f * fs));
+        reset();
+    }
+    void reset() { bias = 0.0f; }
+    inline float process (float x) noexcept
+    {
+        const float v = x + bias;
+        const float y = curve (v) - curve (bias);
+        if (biasShiftEnabled)
+        {
+            if (v > 0.4f) bias -= kCharge * kDepth * (v - 0.4f);
+            bias -= kLeak * bias;
+            if (bias < -kMaxShift) bias = -kMaxShift;
+        }
+        return y;
+    }
+private:
+    static constexpr int N = 8192;
+    static constexpr float lo = -16.0f, hi = 16.0f;
+    inline float curve (float x) const noexcept
+    {
+        x = clampR (x, 15.999f);
+        const float f = (x - lo) * (N / (hi - lo));
+        const int i = (int) f;
+        const float u = f - (float) i;
+        return t[i] + u * (t[i + 1] - t[i]);
+    }
+    float t[N + 1] {};
+    float sp = 2.0f, sn = 1.0f, kDepth = 0.08f, kMaxShift = 0.5f, leak = 45.0f;
+    float bias = 0.0f, kCharge = 0.0f, kLeak = 0.0f;
+};
 
 } // namespace amp

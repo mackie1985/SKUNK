@@ -46,8 +46,10 @@ void Block120Model::prepare (double sampleRate, int)
 {
     pa.prepare (sampleRate); pa.configure ({ -0.6f, 0.02f, 0.6f, PowerTube::SixL6 });
     spk.prepare (sampleRate);
-    for (auto* g : { &rg1, &rg2, &lg1, &lg2, &lg3 }) g->prepare (sampleRate);
-    for (auto* g : { &rc1, &lc1, &lc2 }) g->prepare (sampleRate);
+    for (auto* g : { &rg1, &rg2 }) g->prepare (sampleRate);
+    for (auto* g : { &lg1, &lg2, &lg3 }) g->prepare (sampleRate);
+    for (auto* g : { &lc1, &lc2 }) g->prepare (sampleRate);
+    rc1.prepare (sampleRate);
     fs = sampleRate;
     using T = Biquad::Type;
     hpIn.setup      (T::HighPass,  fs, 40,   0.0);
@@ -61,21 +63,24 @@ void Block120Model::prepare (double sampleRate, int)
     rC2.setup       (T::HighPass,  fs, 96,   0.0);
     rLpB.setup      (T::LowPass,   fs, 3720, 0.0);
     rLp.setup       (T::LowPass,   fs, 8000, 0.0);
-    lC1.setup       (T::HighPass,  fs, 57,   0.0);
-    lShelf.setup    (T::LowShelf,  fs, 182,  0.0, -5.1);   // small cathode caps: tight, fast lows
-    lMid.setup      (T::HighShelf, fs, 490,  0.0, 5.85);   // the lead stages hear mids more than lows
+    // Rhythm output: the real rhythm channel is leaner below 160 Hz and gets brighter and tighter
+    // the harder you pick (palm-muted chugs on 6505 captures).
+    rOutLow.setup   (T::LowShelf,  fs, 160,  0.0, -3.0);
+    lC1.setup       (T::HighPass,  fs, 100,  0.0);
+    lShelf.setup    (T::LowShelf,  fs, 148,  0.0, -5.0);   // small cathode caps: tight, fast lows
+    lMid.setup      (T::HighShelf, fs, 490,  0.0, 6.1);    // the lead stages hear mids more than lows
     // Lead coupling: smaller caps and more treble loss between the stages than before, matched to
     // captures of a real 6505 (tight lows, a firm 1-2 kHz, no fizz above 4 kHz before clipping).
-    lC2.setup       (T::HighPass,  fs, 219,  0.0);
-    lLp2.setup      (T::LowPass,   fs, 8500, 0.0);
-    lC3.setup       (T::HighPass,  fs, 83,   0.0);
-    lLp3.setup      (T::LowPass,   fs, 2500, 0.0);
+    lC2.setup       (T::HighPass,  fs, 362,  0.0);
+    lLp2.setup      (T::LowPass,   fs, 9200, 0.0);
+    lC3.setup       (T::HighPass,  fs, 95,   0.0);
+    lLp3.setup      (T::LowPass,   fs, 2640, 0.0);
     lC4.setup       (T::HighPass,  fs, 30,   0.0);
-    lLp4.setup      (T::LowPass,   fs, 2570, 0.0);
+    lLp4.setup      (T::LowPass,   fs, 2345, 0.0);
     // After the tone stack, each channel's own voicing, measured on 6505 captures.
     // Lead: a firm 1 kHz and the low thump. Rhythm: a firm 1 kHz, some air, a leaner 250 Hz.
     postMid.setup   (T::Peaking,   fs, 1100, 1.69, 2.4);
-    postLow.setup   (T::Peaking,   fs, 121,  1.0,  8.5);
+    postLow.setup   (T::Peaking,   fs, 121,  1.0, 10.2);
     rPostMid.setup  (T::Peaking,   fs, 1000, 1.0,  3.9);
     rPostAir.setup  (T::HighShelf, fs, 4850, 0.0,  2.4);
     rPostLow.setup  (T::Peaking,   fs, 250,  1.0, -2.6);
@@ -99,9 +104,11 @@ void Block120Model::prepare (double sampleRate, int)
 void Block120Model::reset()
 {
     pa.reset(); spk.reset();
-    for (auto* g : { &rg1, &rg2, &lg1, &lg2, &lg3 }) g->reset();
-    for (auto* g : { &rc1, &lc1, &lc2 }) g->reset();
-    for (auto* b : { &hpIn, &rC1, &rMid, &rKnobLo, &rKnobHi, &rLpA, &rBright, &rC2, &rLpB, &rLp, &lC1, &lShelf, &lMid, &lC2, &lLp2, &lC3, &lLp3, &lC4, &lLp4, &postMid, &postLow, &rPostMid, &rPostAir, &rPostLow, &c5, &presence, &resonance })
+    for (auto* g : { &rg1, &rg2 }) g->reset();
+    for (auto* g : { &lg1, &lg2, &lg3 }) g->reset();
+    for (auto* g : { &lc1, &lc2 }) g->reset();
+    rc1.reset();
+    for (auto* b : { &hpIn, &rC1, &rMid, &rKnobLo, &rKnobHi, &rLpA, &rBright, &rC2, &rLpB, &rLp, &lC1, &lShelf, &lMid, &lC2, &lLp2, &lC3, &lLp3, &lC4, &lLp4, &postMid, &postLow, &rPostMid, &rPostAir, &rPostLow, &rOutLow, &c5, &presence, &resonance })
         b->reset();
     stack.reset();
     sag.reset();
@@ -137,7 +144,7 @@ void Block120Model::updateTargets()
     }
     // LEAD PRE GAIN, matched to captures of a real 6505 (Pre Gain 2 to 6, lead channel):
     // about 6 dB per step, and as much drive at each number as the real amp.
-    lPre.setTarget (dbToGain (-15.55f + 5.95f * p[LeadPre]));
+    lPre.setTarget (dbToGain (-13.34f + 5.95f * p[LeadPre]));
     rPost.setTarget (std::pow (p[RhythmPost] / 10.0f, 2.0f));
     lPost.setTarget (std::pow (p[LeadPost] / 10.0f, 2.0f));
     crunchWet.setTarget (std::lround (p[Crunch]) == 1 ? 1.0f : 0.0f);
@@ -168,13 +175,13 @@ inline float Block120Model::leadPath (float x) noexcept
     // last sign flip puts the polarity back.
     x = -lg1.process (x * 3.967f);                        // V1a, +12 dB
     x = lC1.process (x) * lPre.next();                   // PRE GAIN
-    x = -hNow * lg2.process ((lMid.process (lShelf.process (x)) * 2.8184f) / hNow);   // +9 dB
+    x = -hNow * lg2.process ((lMid.process (lShelf.process (x)) * 2.955f) / hNow);    // +9.4 dB
     x = lLp2.process (lC2.process (x));
-    x = -hNow * lc1.process ((x * 3.5481f) / hNow);                       // cold clipper, +11 dB
+    x = -hNow * lc1.process ((x * 3.394f) / hNow);                        // cold clipper, +10.6 dB
     x = lLp3.process (lC3.process (x));
-    x = -hNow * lg3.process ((x * 2.5119f) / hNow);                       // +8 dB
+    x = -hNow * lg3.process ((x * 2.919f) / hNow);                        // +9.3 dB
     x = lLp4.process (lC4.process (x));
-    x = -hNow * lc2.process ((x * 2.2387f) / hNow);                       // second cold clipper, +7 dB
+    x = -hNow * lc2.process ((x * 3.132f) / hNow);                        // second cold clipper, +9.9 dB
     return -x * 1.4f * lPost.next();   // level-matched to the rhythm channel (measured)
 }
 
@@ -201,7 +208,7 @@ void Block120Model::process (float* s, int numSamples) noexcept
             x = std::tanh (x * 1.1f) / 1.1f;                  // cathode follower
             x = stack.process (x);
             // each channel's own voicing after the stack (6505 captures)
-            const float xl = postLow.process (postMid.process (x)) * 1.86f;
+            const float xl = postLow.process (postMid.process (x)) * 1.341f;
             const float xr = rPostLow.process (rPostAir.process (rPostMid.process (x))) * 2.25f;
             x = xr * (1.0f - m) + xl * m;
             x = c5.process (x);
@@ -211,6 +218,7 @@ void Block120Model::process (float* s, int numSamples) noexcept
             x = presence.process (x);
             x = resonance.process (x);
             x = spk.process (x);
+            x = x * m + rOutLow.process (x) * (1.0f - m);
             s[i] = x * 0.5f * (1.0f + 1.239f * m);  // lead +7 dB: about as loud as before at the default POST GAIN
         }
     }

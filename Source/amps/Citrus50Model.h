@@ -43,6 +43,7 @@ private:
     float p[NumParams] {};
     Smoother boost;     // extra drive at the input (the drive channels were too clean)
     QuietExpander nr;   // hidden noise reduction at the input (see Dynamics.h)
+    TightPair tight;    // less bass into the preamp, given back at the output (see Filters.h)
     bool dirty = true;
 
     GridStageOn<310, 100, 1500> gs1, gsClean;
