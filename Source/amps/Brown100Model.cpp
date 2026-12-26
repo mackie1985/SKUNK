@@ -174,7 +174,7 @@ void Brown100Model::process (float* s, int numSamples) noexcept
             x = presence.process (x);
             x = density.process (x);
             x = spk.process (x);                                    // the speaker, pushed
-            s[i] = tight.out (x * 2.013f);   // level-matched to before at default settings (measured)
+            s[i] = tight.out (x * 0.92f);   // level-matched to before at default settings (measured)
         }
     }
 }

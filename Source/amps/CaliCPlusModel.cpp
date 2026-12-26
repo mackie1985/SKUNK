@@ -133,7 +133,7 @@ void CaliCPlusModel::updateTargets()
     leadWet.setTarget (lead ? 1.0f : 0.0f);
     master.setTarget (std::pow (p[Master] / 10.0f, 2.0f));
     leadMaster.setTarget (std::pow (p[LeadMaster] / 10.0f, 2.0f));
-    outTrim.setTarget (lead ? 1.43f : 2.91f);   // level-matched to the other amps at default settings (measured)
+    outTrim.setTarget (lead ? 0.947f : 2.78f);   // level-matched to the other amps at default settings (measured)
     presence.setGainDb ((p[Presence] - 5.0f) * 1.6f);
     revMix.setTarget (std::pow (p[Reverb] / 10.0f, 1.5f) * 1.4f);
     stack.setKnobs (p[Treble], p[Middle], p[Bass]);

@@ -128,7 +128,7 @@ void Dual100Model::updateTargets()
     resDb.setTarget (modern ? 4.31f : 7.07f);
     // level-matched to the other amps at default settings (measured); the tube rectifier's
     // sag compressor would otherwise make it louder, not softer
-    outTrim.setTarget ((modern ? 5.04f : 5.57f) * (tubeRect ? 0.66f : 1.0f));
+    outTrim.setTarget ((modern ? 4.0f : 6.18f) * (tubeRect ? 0.64f : 1.0f));
     master.setTarget (std::pow (p[Master] / 10.0f, 2.0f));
     presDb.setTarget ((p[Presence] - 5.0f) * 1.8f);
     stack.setKnobs (p[Treble], p[Mid], p[Bass]);
