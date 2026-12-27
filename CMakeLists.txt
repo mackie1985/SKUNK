@@ -62,9 +62,27 @@ else()
         configure_file(${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/juce-patches/juce_CoreAudio_mac.cpp
                        ${juce_SOURCE_DIR}/modules/juce_audio_devices/native/juce_CoreAudio_mac.cpp COPYONLY)
     endif()
+    # Standalone app: JUCE's Audio/MIDI Settings window always lists input channels in
+    # stereo pairs ("Input 1 + 2"), and ticking a pair turns on both inputs, which SKUNK then
+    # averages. SKUNK's standalone input is mono, so list the channels one by one: the guitar's
+    # input (1, 2, 3, ...) can then be picked on its own.
+    set(SKUNK_SFW ${juce_SOURCE_DIR}/modules/juce_audio_plugin_client/Standalone/juce_StandaloneFilterWindow.h)
+    file(READ ${SKUNK_SFW} SKUNK_SFW_TEXT)
+    # deviceSelector (..., showMidiInputOptions, producesMidi, showChannelsAsStereoPairs, hideAdvanced)
+    set(SKUNK_SFW_PAIRS "(producesMidi\\(\\)\\),[ \t\r\n]+)true, false\\),")
+    string(REGEX MATCH "${SKUNK_SFW_PAIRS}" SKUNK_SFW_FOUND "${SKUNK_SFW_TEXT}")
+    if(SKUNK_SFW_FOUND)
+        string(REGEX REPLACE "${SKUNK_SFW_PAIRS}" "\\1false, false)," SKUNK_SFW_TEXT "${SKUNK_SFW_TEXT}")
+        file(WRITE ${SKUNK_SFW} "${SKUNK_SFW_TEXT}")
+    elseif(NOT SKUNK_SFW_TEXT MATCHES "producesMidi\\(\\)\\),[ \t\r\n]+false, false\\),")
+        message(WARNING "Could not list single input channels in JUCE's standalone settings window: inputs stay in stereo pairs")
+    endif()
 endif()
 if(JUCE_PATH AND APPLE)
     message(STATUS "Using JUCE from JUCE_PATH: ThirdParty/juce-patches/juce_CoreAudio_mac.cpp is not applied")
+endif()
+if(JUCE_PATH)
+    message(STATUS "Using JUCE from JUCE_PATH: the standalone settings window lists inputs in stereo pairs")
 endif()
 
 set(SKUNK_FORMATS VST3 Standalone)

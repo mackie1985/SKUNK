@@ -379,7 +379,7 @@ Click **Load IR...** next to the Cabinet menu and choose a WAV, AIFF or FLAC fil
 
 ## Using the standalone app
 
-1. Open **Options → Audio/MIDI Settings** and choose your audio interface and the input your guitar is plugged into. On Windows, choose **ASIO** as the device type for the lowest latency (your interface's ASIO driver, or ASIO4ALL); Windows Audio (WASAPI) also works.
+1. Open **Options → Audio/MIDI Settings** and choose your audio interface and the input your guitar is plugged into. Under *Active input channels*, the inputs are listed one by one: tick only the one with your guitar (for example *Input 2*); SKUNK's standalone input is mono. On Windows, choose **ASIO** as the device type for the lowest latency (your interface's ASIO driver, or ASIO4ALL); Windows Audio (WASAPI) also works.
 2. To prevent feedback, the input may start muted. Unmute it from the banner at the top of the window.
 3. For low latency, set the buffer size to 64–128 samples.
 
