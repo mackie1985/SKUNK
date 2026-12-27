@@ -4385,7 +4385,9 @@ void SkunkEditor::timerCallback()
             dualBtn.setEnabled (stereoIn);
             dualBtn.setAlpha (stereoIn ? 1.0f : 0.45f);
             dualBtn.setTooltip (stereoIn ? skunk::tr ("Dual Mono: left and right each go through their own pedals, amp and cabinet with the same settings (e.g. two double-tracked takes). Uses about twice the CPU.")
-                                         : skunk::tr ("Dual Mono needs a stereo input. Use SKUNK on a stereo track (in a DAW)."));
+                                         : proc.wrapperType == AudioProcessor::wrapperType_Standalone
+                                             ? skunk::tr ("Dual Mono needs a stereo input. In Options > Audio/MIDI Settings, tick two inputs (e.g. 1 and 2).")
+                                             : skunk::tr ("Dual Mono needs a stereo input. Use SKUNK on a stereo track (in a DAW)."));
         }
     }
 }

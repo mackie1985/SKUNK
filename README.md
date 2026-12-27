@@ -156,7 +156,7 @@ Click the button again to **learn again** (new guitar, different interface setti
 
 Normally SKUNK sums a stereo input to mono before the amp. Turn on **Dual Mono** (next to **Limiter**) and the left and right channels each run through their own noise gate, pedals, amp and cabinet with the same settings, so two double-tracked takes on one stereo track stay separate and wide.
 
-- It needs a stereo input: use SKUNK on a stereo track in your DAW (the plug-in opens with a stereo input; the button is greyed out on a mono input and in the standalone app).
+- It needs a stereo input: use SKUNK on a stereo track in your DAW (the plug-in opens with a stereo input; the button is greyed out on a mono input). In the standalone app, tick two inputs in **Options → Audio/MIDI Settings**.
 - It uses about twice the CPU. With it off, SKUNK works exactly as before.
 - Stereo amps (Crystal 120's chorus) run as mono on each side in Dual Mono.
 
@@ -379,7 +379,7 @@ Click **Load IR...** next to the Cabinet menu and choose a WAV, AIFF or FLAC fil
 
 ## Using the standalone app
 
-1. Open **Options → Audio/MIDI Settings** and choose your audio interface and the input your guitar is plugged into. Under *Active input channels*, the inputs are listed one by one: tick only the one with your guitar (for example *Input 2*); SKUNK's standalone input is mono. On Windows, choose **ASIO** as the device type for the lowest latency (your interface's ASIO driver, or ASIO4ALL); Windows Audio (WASAPI) also works.
+1. Open **Options → Audio/MIDI Settings** and choose your audio interface and the input your guitar is plugged into. Under *Active input channels*, the inputs are listed one by one: tick only the one with your guitar (for example *Input 2*) for a mono input, or tick two (for example *Input 1* and *Input 2*) for a stereo input. A stereo input is summed to mono unless **Dual Mono** is on. On Windows, choose **ASIO** as the device type for the lowest latency (your interface's ASIO driver, or ASIO4ALL); Windows Audio (WASAPI) also works.
 2. To prevent feedback, the input may start muted. Unmute it from the banner at the top of the window.
 3. For low latency, set the buffer size to 64–128 samples.
 

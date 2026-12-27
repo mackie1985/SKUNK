@@ -63,19 +63,27 @@ else()
                        ${juce_SOURCE_DIR}/modules/juce_audio_devices/native/juce_CoreAudio_mac.cpp COPYONLY)
     endif()
     # Standalone app: JUCE's Audio/MIDI Settings window always lists input channels in
-    # stereo pairs ("Input 1 + 2"), and ticking a pair turns on both inputs, which SKUNK then
-    # averages. SKUNK's standalone input is mono, so list the channels one by one: the guitar's
-    # input (1, 2, 3, ...) can then be picked on its own.
+    # stereo pairs ("Input 1 + 2"), so input 1 or 2 can't be picked on its own. List the
+    # channels one by one, and allow up to two of them (SKUNK takes a mono or a stereo input):
+    # tick one input for a guitar on that jack (mono), or two for a stereo input (Dual Mono).
+    # The app still opens with one input (the first) until two are ticked.
     set(SKUNK_SFW ${juce_SOURCE_DIR}/modules/juce_audio_plugin_client/Standalone/juce_StandaloneFilterWindow.h)
     file(READ ${SKUNK_SFW} SKUNK_SFW_TEXT)
     # deviceSelector (..., showMidiInputOptions, producesMidi, showChannelsAsStereoPairs, hideAdvanced)
     set(SKUNK_SFW_PAIRS "(producesMidi\\(\\)\\),[ \t\r\n]+)true, false\\),")
     string(REGEX MATCH "${SKUNK_SFW_PAIRS}" SKUNK_SFW_FOUND "${SKUNK_SFW_TEXT}")
-    if(SKUNK_SFW_FOUND)
+    set(SKUNK_SFW_MAXIN "(deviceSelector \\(deviceManagerToUse,[ \t\r\n]+0, )maxAudioInputChannels,")
+    string(REGEX MATCH "${SKUNK_SFW_MAXIN}" SKUNK_SFW_FOUND_MAX "${SKUNK_SFW_TEXT}")
+    if(SKUNK_SFW_FOUND OR SKUNK_SFW_FOUND_MAX)
         string(REGEX REPLACE "${SKUNK_SFW_PAIRS}" "\\1false, false)," SKUNK_SFW_TEXT "${SKUNK_SFW_TEXT}")
+        string(REGEX REPLACE "${SKUNK_SFW_MAXIN}" "\\1jmax (2, maxAudioInputChannels)," SKUNK_SFW_TEXT "${SKUNK_SFW_TEXT}")
         file(WRITE ${SKUNK_SFW} "${SKUNK_SFW_TEXT}")
-    elseif(NOT SKUNK_SFW_TEXT MATCHES "producesMidi\\(\\)\\),[ \t\r\n]+false, false\\),")
+    endif()
+    if(NOT SKUNK_SFW_TEXT MATCHES "producesMidi\\(\\)\\),[ \t\r\n]+false, false\\),")
         message(WARNING "Could not list single input channels in JUCE's standalone settings window: inputs stay in stereo pairs")
+    endif()
+    if(NOT SKUNK_SFW_TEXT MATCHES "jmax \\(2, maxAudioInputChannels\\),")
+        message(WARNING "Could not allow two inputs in JUCE's standalone settings window: only one input can be ticked")
     endif()
 endif()
 if(JUCE_PATH AND APPLE)
