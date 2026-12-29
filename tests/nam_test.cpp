@@ -267,12 +267,19 @@ static void checkDualMono()
         std::printf ("%-12s left %.1e, right up to the second sharing %.1e, right in all %.1e\n", name.c_str(), left, first, all);
         check (shared1 == canShare && shared2 == canShare && apart && apart2, name + ": shares one capture exactly while the sides are the same");
         check (left == 0.0 && first == 0.0, name + ": when the sides part, the right side goes on bit for bit as if it had always run");
-        check (all < 2.0e-5, name + ": sharing again changes nothing audible");
+        check (relativeDb (ry, y) < -90.0, name + ": sharing again changes nothing audible");
 
         // Dual Mono switched on while playing: the left side has history, the right side starts fresh
-        for (auto* m : { &r, &refR }) m->reset();
+        for (auto* m : { &r, &refR })
+        {   // the right side's knobs are only set once it runs
+            m->setParam (NamModel::InputP, 0.0f); m->setParam (NamModel::TrebleP, 5.0f);
+            m->reset();
+            m->setParam (NamModel::InputP, 3.0f); m->setParam (NamModel::TrebleP, 7.0f);
+        }
         x = a; y = a; rx = x; ry = y;
-        for (size_t i = at (4.0); i < y.size(); ++i) y[i] = ry[i] = b[i];
+        for (auto& v : y) v *= 1.000004f;   // a gate that opened at another time: its gain stops this far apart
+        for (size_t i = at (4.0); i < y.size(); ++i) y[i] = b[i];
+        ry = y;
         bool shared = false, early = false;
         for (size_t i = 0; i + 512 <= x.size(); i += 512)
         {
@@ -281,9 +288,9 @@ static void checkDualMono()
             if ((double) i / fs < 0.9) early |= r.isFollowing();
             if ((double) i / fs > 3.0 && (double) i / fs < 3.9) shared = r.isFollowing();
         }
-        std::printf ("%-12s switched on while playing: right %.1e\n", name.c_str(), maxDiff (ry, y));
+        std::printf ("%-12s switched on while playing: right %.1e (%.1f dB relative to the sound)\n", name.c_str(), maxDiff (ry, y), relativeDb (ry, y));
         // (an LSTM may never quite forget where it started; then both sides rightly go on by themselves)
-        check (! early && (shared == canShare || name == "LSTM") && maxDiff (ry, y) < 2.0e-5 && maxDiff (rx, x) == 0.0, name + ": switching Dual Mono on while playing");
+        check (! early && (shared == canShare || name == "LSTM") && relativeDb (ry, y) < -90.0 && maxDiff (rx, x) == 0.0, name + ": switching Dual Mono on while playing");
     }
 
     {   // silence, then a stereo recording starts: nothing of the left side may leak to the right

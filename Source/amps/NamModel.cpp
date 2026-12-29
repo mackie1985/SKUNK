@@ -11,12 +11,14 @@ namespace amp {
 static constexpr double kTargetLoudnessDb = -7.0;
 static constexpr int kFifoDelay = 32;   // oversampled samples kept in hand (absorbs block-size jitter)
 
-// Dual Mono: the sides count as the same signal below these differences. The input limit is two
-// steps of 24-bit audio (-132 dBFS): filters in front of the amp that started at different times
-// can keep the last bits apart. The output limit (-100 dBFS) applies when the right side starts to
-// follow, so the change can't be heard. Both must hold for a second first, longer than any
-// capture remembers.
-static constexpr float kSameInput = 2.4e-7f, kSameOutput = 1.0e-5f;
+// Dual Mono: the sides count as the same signal while they differ by less than this. A gate or
+// pedal in front of the amp that started at another time can stay a few rounding steps apart
+// forever, so it isn't zero: 100 dB below the signal, or two steps of 24-bit audio (-132 dBFS).
+// The output limits (90 dB below the signal, or -100 dBFS) apply when the right side starts to
+// follow, so that can't be heard. Both must hold for a second first, longer than any capture
+// remembers.
+struct SameLimit { float floor, relative; };
+static constexpr SameLimit kSameInput { 2.4e-7f, 1.0e-5f }, kSameOutput { 1.0e-5f, 3.0e-5f };
 static constexpr double kSameSeconds = 1.0;
 
 NamModel::NamModel() = default;
@@ -160,11 +162,15 @@ bool NamModel::copyStateFrom (NamModel& other) noexcept
     return true;
 }
 
-static bool alike (const float* a, const float* b, int n, float limit) noexcept
+static bool alike (const float* a, const float* b, int n, SameLimit limit) noexcept
 {
-    float d = 0.0f;
-    for (int i = 0; i < n; ++i) d = std::max (d, std::abs (a[i] - b[i]));
-    return d <= limit;
+    float d = 0.0f, peak = 0.0f;
+    for (int i = 0; i < n; ++i)
+    {
+        d = std::max (d, std::abs (a[i] - b[i]));
+        peak = std::max (peak, std::abs (a[i]));
+    }
+    return d <= std::max (limit.floor, limit.relative * peak);
 }
 
 void NamModel::processPair (NamModel& left, NamModel& right, float* l, float* r, int n) noexcept
@@ -240,6 +246,7 @@ void NamModel::process (float* s, int n) noexcept
             y = treble.process (mid.process (bass.process (dcBlock.process (y))));
             modelOut[(size_t) i] = y * outGain.next();
         }
+        for (auto* k : { &inGain, &outGain, &bassDb, &midDb, &trebDb }) k->settle (1.0e-4f);
     }
     inUse.store (false);
 

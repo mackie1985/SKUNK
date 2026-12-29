@@ -169,6 +169,9 @@ public:
         return current;
     }
     float get() const { return current; }
+    // The last bit of the way: float rounding stops the approach a few 1e-5 short of the target,
+    // at a place that depends on where it came from.
+    void settle (float within) noexcept { if (std::abs (current - target) <= within) current = target; }
 private:
     float coef = 0.0f, target = 0.0f, current = 0.0f;
 };

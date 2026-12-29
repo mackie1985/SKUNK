@@ -6,7 +6,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [new, v2.2.2]
+        what: [new]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -34,3 +34,18 @@ jobs:
           set +e
           SKUNK_TEST_NAM=$PWD/core/example_models/wavenet_a1_standard.nam SKUNK_BENCH=1 xvfb-run -a "$exe" $PWD/in.f32 o/x_ > host.txt 2> err.txt
           echo "exit $?"; grep -E 'NAM|BENCH|FAIL|Dual|dual|two takes' host.txt; echo ...; tail -5 host.txt; tail -3 err.txt; true
+  nam:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-15, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash
+        run: |
+          arch=""; [ "$RUNNER_OS" = macOS ] && arch="-DCMAKE_OSX_ARCHITECTURES=$(uname -m)"
+          cmake -B build -DCMAKE_BUILD_TYPE=Release -DSKUNK_TESTS_ONLY=ON -DSKUNK_NAM_TEST=ON $arch > /dev/null
+          cmake --build build --config Release --target nam_test --parallel 4 > b.txt 2>&1 || { grep -A5 error b.txt; exit 1; }
+          exe=$(find build -type f \( -name nam_test -o -name nam_test.exe \) | head -1)
+          "$exe"
