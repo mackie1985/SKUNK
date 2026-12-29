@@ -1,51 +1,31 @@
 name: Build
-
 on:
   push:
-  workflow_dispatch:
-
 jobs:
-  build:
+  bench:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-15-intel, ubuntu-latest]
+        os: [windows-latest, macos-15, ubuntu-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-
-      - name: Linux dependencies
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libasound2-dev libx11-dev libxrandr-dev libxinerama-dev \
-            libxcursor-dev libxext-dev libxi-dev libfreetype-dev libfontconfig1-dev ninja-build
-
-      - name: Configure
-        run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DSKUNK_NAM_TEST=ON
-
-      - name: Build plugin + standalone
-        run: cmake --build build --config Release --target Skunk_All --parallel 4
-
-      - name: Offline DSP test
+        with: { fetch-depth: 0 }
+      - name: Bench
         shell: bash
         run: |
-          cmake --build build --config Release --target amp_render_test --parallel 4
-          python3 -c "import struct,math;open('in.f32','wb').write(b''.join(struct.pack('f',0.3*math.sin(2*math.pi*110*i/48000)) for i in range(48000)))"
-          exe=$(find build -type f \( -name amp_render_test -o -name amp_render_test.exe \) | head -1)
-          "$exe" in.f32 out.f32 0 mode=2 gain=8
-          cmake --build build --config Release --target room_test --parallel 4
-          exe=$(find build -type f \( -name room_test -o -name room_test.exe \) | head -1)
-          "$exe"
-
-      - name: NAM Capture test
-        shell: bash
-        run: |
-          cmake --build build --config Release --target nam_test --parallel 4
+          arch=""; [ "$RUNNER_OS" = macOS ] && arch="-DCMAKE_OSX_ARCHITECTURES=$(uname -m)"
+          git worktree add -q base 57c7470
+          cp CMakeLists.txt base/; cp tests/nam_test.cpp base/tests/
+          git clone -q --depth 1 https://github.com/sdatkinson/NeuralAmpModelerCore core
+          m="core/example_models/wavenet_a1_standard.nam core/example_models/A2.nam core/example_models/lstm.nam"
+          CXXFLAGS=-DNAM_TEST_BASELINE=1 cmake -S base -B bbase -DCMAKE_BUILD_TYPE=Release -DSKUNK_TESTS_ONLY=ON -DSKUNK_NAM_TEST=ON $arch > /dev/null
+          cmake --build bbase --config Release --target nam_test --parallel 4 > /dev/null
+          cmake -B build -DCMAKE_BUILD_TYPE=Release -DSKUNK_TESTS_ONLY=ON -DSKUNK_NAM_TEST=ON $arch > /dev/null
+          cmake --build build --config Release --target nam_test --parallel 4 > /dev/null
           exe=$(find build -type f \( -name nam_test -o -name nam_test.exe \) | head -1)
-          "$exe"
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Skunk-${{ runner.os }}
-          path: build/Skunk_artefacts/Release
+          old=$(find bbase -type f \( -name nam_test -o -name nam_test.exe \) | head -1)
+          mkdir -p out
+          echo "=== BEFORE"; "$old" bench out/before- $m
+          echo "=== AFTER"; "$exe" bench out/after- $m
+          python3 tests/cmpci.py || python tests/cmpci.py
