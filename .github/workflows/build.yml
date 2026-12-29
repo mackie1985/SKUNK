@@ -22,7 +22,7 @@ jobs:
             libxcursor-dev libxext-dev libxi-dev libfreetype-dev libfontconfig1-dev ninja-build
 
       - name: Configure
-        run: cmake -B build -DCMAKE_BUILD_TYPE=Release
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DSKUNK_NAM_TEST=ON
 
       - name: Build plugin + standalone
         run: cmake --build build --config Release --target Skunk_All --parallel 4
@@ -36,6 +36,13 @@ jobs:
           "$exe" in.f32 out.f32 0 mode=2 gain=8
           cmake --build build --config Release --target room_test --parallel 4
           exe=$(find build -type f \( -name room_test -o -name room_test.exe \) | head -1)
+          "$exe"
+
+      - name: NAM Capture test
+        shell: bash
+        run: |
+          cmake --build build --config Release --target nam_test --parallel 4
+          exe=$(find build -type f \( -name nam_test -o -name nam_test.exe \) | head -1)
           "$exe"
 
       - uses: actions/upload-artifact@v4

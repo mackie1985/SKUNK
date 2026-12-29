@@ -58,12 +58,12 @@ void nam::lstm::LSTMCell::process_(const Eigen::Ref<const Eigen::VectorXf>& x)
   }
   else
   {
-    for (auto i = 0; i < hidden_size; i++)
-      this->_c[i] = activations::sigmoid(this->_ifgo[i + f_offset]) * this->_c[i]
-                    + activations::sigmoid(this->_ifgo[i + i_offset]) * tanhf(this->_ifgo[i + g_offset]);
-
-    for (int i = 0; i < hidden_size; i++)
-      this->_xh[i + h_offset] = activations::sigmoid(this->_ifgo[i + o_offset]) * tanhf(this->_c[i]);
+    // SKUNK: vectorised (it was one tanhf / expf at a time)
+    const auto gates = this->_ifgo.array();
+    this->_c.array() = gates.segment(f_offset, hidden_size).logistic() * this->_c.array()
+                       + gates.segment(i_offset, hidden_size).logistic() * gates.segment(g_offset, hidden_size).tanh();
+    this->_xh.segment(h_offset, hidden_size).array() =
+      gates.segment(o_offset, hidden_size).logistic() * this->_c.array().tanh();
   }
 }
 
@@ -122,6 +122,15 @@ void nam::lstm::LSTM::process(NAM_SAMPLE** input, NAM_SAMPLE** output, const int
       output[ch][i] = this->_output(ch);
     }
   }
+}
+
+bool nam::lstm::LSTM::CopyStateFrom(const DSP& other_dsp)
+{
+  const auto* other = dynamic_cast<const LSTM*>(&other_dsp);
+  bool ok = other != nullptr && _layers.size() == other->_layers.size();
+  for (size_t i = 0; ok && i < _layers.size(); i++)
+    ok = _layers[i].CopyStateFrom(other->_layers[i]);
+  return ok;
 }
 
 int nam::lstm::LSTM::GetPrewarmSamples()

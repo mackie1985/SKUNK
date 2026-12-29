@@ -20,7 +20,7 @@ SKUNK binaries include the following third-party software. Their licence texts a
 | FLAC | 1.5.0 | BSD-3-Clause | `licenses/flac.txt` |
 | libogg / libvorbis | 1.3.6 / 1.3.7 | BSD-3-Clause | `licenses/libogg.txt`, `licenses/libvorbis.txt` |
 | Opus / opusfile / libopusenc | 1.6.1 / 0.12 / 0.3 | BSD-3-Clause | `licenses/opus.txt`, `licenses/opusfile.txt`, `licenses/libopusenc.txt` |
-| NeuralAmpModelerCore (NAM Capture amp) | 0.6.0 | MIT | `licenses/NeuralAmpModelerCore-MIT.txt` |
+| NeuralAmpModelerCore (NAM Capture amp; with changes for speed and Dual Mono, marked "SKUNK" in the source) | 0.6.0 | MIT | `licenses/NeuralAmpModelerCore-MIT.txt` |
 | Eigen (used by NeuralAmpModelerCore) | 3.4.0 | MPL-2.0 (built with `EIGEN_MPL2_ONLY`) | `licenses/eigen-MPL2.txt` |
 | nlohmann/json | 3.12.0 | MIT | `licenses/nlohmann-json-MIT.txt` |
 

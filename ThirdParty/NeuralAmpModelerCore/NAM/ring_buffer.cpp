@@ -75,6 +75,18 @@ void RingBuffer::FillWithSample(const Eigen::VectorXf& sample)
   _write_pos = _max_lookback;
 }
 
+bool RingBuffer::CopyStateFrom(const RingBuffer& other)
+{
+  if (_storage.rows() != other._storage.rows() || _storage.cols() != other._storage.cols()
+      || _max_lookback != other._max_lookback)
+    return false;
+  // Only the history in front of the write position is ever read again.
+  const long start = other._write_pos - _max_lookback;
+  _storage.middleCols(start, _max_lookback) = other._storage.middleCols(start, _max_lookback);
+  _write_pos = other._write_pos;
+  return true;
+}
+
 bool RingBuffer::NeedsRewind(const int num_frames) const
 {
   return _write_pos + num_frames > (long)_storage.cols();
