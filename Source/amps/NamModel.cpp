@@ -3,6 +3,8 @@
 #include <cmath>
 #include <algorithm>
 #include <thread>
+#include <cstdio>
+#include <cstdlib>
 
 namespace amp {
 
@@ -188,8 +190,14 @@ void NamModel::processPair (NamModel& left, NamModel& right, float* l, float* r,
         right.alikeFor = 0;
         right.copyStateFrom (left);   // as of the end of the last block, before the left side moves on
     }
+    const std::vector<float> dl (l, l + n), dr (r, r + n);
     left.process (l, n);
     right.process (r, n);
+    if (std::getenv ("PAIR_DEBUG"))
+    {
+        auto show = [n] (const float* a, const float* b) { float d = 0, p = 0; for (int i = 0; i < n; ++i) { d = std::max (d, std::abs (a[i] - b[i])); p = std::max (p, std::abs (a[i])); } std::printf (" d %.1e p %.1e rel %.1e", d, p, d / (p + 1e-12f)); };
+        static int c = 0; if (++c % 7 == 0) { std::printf ("PAIR in"); show (dl.data(), dr.data()); std::printf (" out"); show (l, r); std::printf (" for %d\n", right.alikeFor); }
+    }
     if (! same || ! alike (l, r, n, kSameOutput)) { right.alikeFor = 0; return; }
     right.alikeFor += n;
     if (right.alikeFor >= (int) (kSameSeconds * right.fs))
