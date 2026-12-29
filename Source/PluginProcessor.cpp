@@ -707,6 +707,14 @@ amp::NamModel* SkunkProcessor::namRight() const
 }
 #endif
 
+bool SkunkProcessor::isNamShared() const
+{
+   #if SKUNK_WITH_NAM
+    if (auto* namR = namRight()) return dualWasOn && namR->isFollowing();
+   #endif
+    return false;
+}
+
 amp::AmpModel* SkunkProcessor::findAmp (const String& id) const
 {
     for (auto& s : slots) if (String (s.model->id()) == id) return s.model.get();

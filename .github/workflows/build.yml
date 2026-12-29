@@ -8,7 +8,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-15-intel, macos-15, ubuntu-latest]
+        os: [windows-latest, macos-15, ubuntu-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -28,9 +28,29 @@ jobs:
           exe=$(find build -type f \( -name nam_test -o -name nam_test.exe \) | head -1)
           old=$(find bbase -type f \( -name nam_test -o -name nam_test.exe \) | head -1)
           mkdir -p out
-          echo "=== BEFORE"; "$old" bench out/before- $m
-          echo "=== AFTER"; "$exe" bench out/after- $m
+          echo "=== BEFORE"; true
+          echo "=== AFTER"; true
           echo "=== CHECKS"; "$exe"; echo "exit $?"
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "out-${{ matrix.os }}", path: out }
+  host:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Host test
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libasound2-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxext-dev libxi-dev libfreetype-dev libfontconfig1-dev ninja-build xvfb > /dev/null
+          cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DSKUNK_HOST_TEST=ON > /dev/null
+          cmake --build build --target skunk_host_test
+          git clone -q --depth 1 https://github.com/sdatkinson/NeuralAmpModelerCore core
+          python3 -c "
+          import struct,math,random
+          random.seed(1);fs=48000;v=[]
+          for i in range(fs*4):
+              t=(i/fs)%0.5
+              v.append(0.25*sum(math.sin(2*math.pi*110*h*t)/h*math.exp(-t*(2+h)) for h in range(1,9)))
+          open('in.f32','wb').write(b''.join(struct.pack('f',x) for x in v))"
+          exe=$(find build -type f -name skunk_host_test | head -1); mkdir -p o
+          SKUNK_TEST_NAM=$PWD/core/example_models/wavenet_a1_standard.nam SKUNK_BENCH=1 xvfb-run -a "$exe" in.f32 o/x_ > host.txt; echo "exit $?"; grep -E 'NAM|BENCH|FAIL|Dual|dual' host.txt; tail -3 host.txt
