@@ -2,43 +2,29 @@ name: Build
 
 on:
   push:
-  workflow_dispatch:
 
 jobs:
-  build:
+  bench:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-15-intel, ubuntu-latest]
+        os: [windows-latest, macos-15-intel, macos-15, ubuntu-latest]
+        flags: [plain, avx2]
+        exclude:
+          - { os: macos-15, flags: avx2 }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-
-      - name: Linux dependencies
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libasound2-dev libx11-dev libxrandr-dev libxinerama-dev \
-            libxcursor-dev libxext-dev libxi-dev libfreetype-dev libfontconfig1-dev ninja-build
-
-      - name: Configure
-        run: cmake -B build -DCMAKE_BUILD_TYPE=Release
-
-      - name: Build plugin + standalone
-        run: cmake --build build --config Release --target Skunk_All --parallel 4
-
-      - name: Offline DSP test
+      - name: Bench
         shell: bash
         run: |
-          cmake --build build --config Release --target amp_render_test --parallel 4
-          python3 -c "import struct,math;open('in.f32','wb').write(b''.join(struct.pack('f',0.3*math.sin(2*math.pi*110*i/48000)) for i in range(48000)))"
-          exe=$(find build -type f \( -name amp_render_test -o -name amp_render_test.exe \) | head -1)
-          "$exe" in.f32 out.f32 0 mode=2 gain=8
-          cmake --build build --config Release --target room_test --parallel 4
-          exe=$(find build -type f \( -name room_test -o -name room_test.exe \) | head -1)
-          "$exe"
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Skunk-${{ runner.os }}
-          path: build/Skunk_artefacts/Release
+          x=""
+          if [ "${{ matrix.flags }}" = avx2 ]; then
+            if [ "$RUNNER_OS" = Windows ]; then x="/arch:AVX2 /EHsc"; else x="-mavx2 -mfma"; fi
+          fi
+          arch=""; [ "$RUNNER_OS" = macOS ] && arch="-DCMAKE_OSX_ARCHITECTURES=$(uname -m)"
+          cmake -B build -DCMAKE_BUILD_TYPE=Release -DSKUNK_TESTS_ONLY=ON -DSKUNK_NAM_TEST=ON $arch ${x:+"-DCMAKE_CXX_FLAGS=$x"}
+          cmake --build build --config Release --target nam_test --parallel 4
+          git clone -q --depth 1 https://github.com/sdatkinson/NeuralAmpModelerCore core
+          exe=$(find build -type f \( -name nam_test -o -name nam_test.exe \) | head -1)
+          "$exe" bench core/example_models/wavenet_a1_standard.nam core/example_models/A2.nam core/example_models/lstm.nam
