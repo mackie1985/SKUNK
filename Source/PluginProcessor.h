@@ -145,6 +145,7 @@ public:
     // (buffer too small for this CPU). It retries on its own; a new buffer size, sample rate or
     // model starts over at once.
     bool isNamPaused() const { return namPaused.load(); }
+    bool isNamShared() const;   // tests only: Dual Mono runs one capture for both sides at the moment
     std::atomic<double> namGuardExtraLoad { 0.0 };   // tests only: pretend the audio thread is this much busier
     bool hasNamSupport() const;
 

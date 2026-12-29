@@ -55,6 +55,16 @@ void ContainerModel::process(NAM_SAMPLE** input, NAM_SAMPLE** output, const int 
   _submodels[active_index].model->process(input, output, num_frames);
 }
 
+bool ContainerModel::CopyStateFrom(const DSP& other_dsp)
+{
+  const auto* other = dynamic_cast<const ContainerModel*>(&other_dsp);
+  if (other == nullptr || _submodels.size() != other->_submodels.size())
+    return false;
+  const size_t active_index = _active_index.load(std::memory_order_acquire);
+  return active_index == other->_active_index.load(std::memory_order_acquire)
+         && _submodels[active_index].model->CopyStateFrom(*other->_submodels[active_index].model);
+}
+
 void ContainerModel::prewarm()
 {
   const size_t active_index = _active_index.load(std::memory_order_acquire);
