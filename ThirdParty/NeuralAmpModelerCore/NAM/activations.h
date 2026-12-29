@@ -14,6 +14,7 @@
 #include <Eigen/Dense>
 
 #include "json.hpp"
+#include "simd_kernels.h"
 
 namespace nam
 {
@@ -182,11 +183,14 @@ public:
 class ActivationTanh : public Activation
 {
 public:
+  // SKUNK: vectorised (std::tanh, one value at a time, took more than half of a WaveNet's time).
+  // Same result to about 1e-7.
   void apply(float* data, long size) override
   {
-    for (long pos = 0; pos < size; pos++)
+    if (!kernels::tanh(data, size))
     {
-      data[pos] = std::tanh(data[pos]);
+      Eigen::Map<Eigen::ArrayXf> values(data, size);
+      values = values.tanh();
     }
   }
 };

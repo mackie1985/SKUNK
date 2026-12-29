@@ -9,6 +9,7 @@
 #include <unordered_set>
 
 #include "dsp.h"
+#include "simd_kernels.h"
 #define tanh_impl_ std::tanh
 // #define tanh_impl_ fast_tanh_
 
@@ -436,6 +437,17 @@ Eigen::MatrixXf nam::Conv1x1::process(const Eigen::MatrixXf& input, const int nu
 void nam::Conv1x1::process_(const Eigen::Ref<const Eigen::MatrixXf>& input, const int num_frames)
 {
   assert(num_frames <= _output.cols());
+
+  // SKUNK: the usual case in one pass, bias included
+  if (!this->_is_depthwise)
+  {
+    const float* weight = this->_weight.data();
+    const float* in = input.data();
+    if (kernels::conv(_output.data(), (int)get_out_channels(), (int)get_in_channels(), 1, &weight, &in,
+                      (int)input.outerStride(), num_frames, this->_do_bias ? this->_bias.data() : nullptr, false))
+      return;
+  }
+
 #ifdef NAM_USE_INLINE_GEMM
   bool bias_fused = false;
 #endif

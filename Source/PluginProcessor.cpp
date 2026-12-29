@@ -707,6 +707,14 @@ amp::NamModel* SkunkProcessor::namRight() const
 }
 #endif
 
+bool SkunkProcessor::isNamShared() const
+{
+   #if SKUNK_WITH_NAM
+    if (auto* namR = namRight()) return dualWasOn && namR->isFollowing();
+   #endif
+    return false;
+}
+
 amp::AmpModel* SkunkProcessor::findAmp (const String& id) const
 {
     for (auto& s : slots) if (String (s.model->id()) == id) return s.model.get();
@@ -750,14 +758,15 @@ String SkunkProcessor::loadNamFromText (const String& text, const File& source, 
             && j["metadata"].contains ("gear_type") && j["metadata"]["gear_type"].is_string())
             gear = String (j["metadata"]["gear_type"].get<std::string>());
 
-        namAmp->setModel (std::move (dsp), loudness);
-        if (auto* namR = namRight())   // Dual Mono's right side needs its own instance
-            if (auto dspR = nam::get_dsp (j))
-            {
-                dspR->ResetAndPrewarm (rate, amp::NamModel::kMaxModelBlock);
-                namR->setModel (std::move (dspR), loudness);
-                namR->setPaused (false);
-            }
+        auto* namR = namRight();   // Dual Mono's right side needs its own instance
+        if (auto dspR = namR != nullptr ? nam::get_dsp (j) : nullptr)
+        {
+            dspR->ResetAndPrewarm (rate, amp::NamModel::kMaxModelBlock);
+            amp::NamModel::setModelPair (*namAmp, *namR, std::move (dsp), std::move (dspR), loudness);
+            namR->setPaused (false);
+        }
+        else
+            namAmp->setModel (std::move (dsp), loudness);
         namPaused.store (false);   // give it another try (the audio thread resets its own averages)
         namAmp->setPaused (false);
         namName = source.getFileNameWithoutExtension();
@@ -1009,6 +1018,15 @@ void SkunkProcessor::processChunk (float* L, float* R, int len, bool dual)
     auto run = [this, dual] (int idx, float* l, float* r, int num)
     {
         auto& s = slots[(size_t) idx];
+       #if SKUNK_WITH_NAM
+        if (dual)
+            if (auto* namL = dynamic_cast<amp::NamModel*> (s.model.get()))
+                if (auto* namR = dynamic_cast<amp::NamModel*> (modelsR[(size_t) idx].get()))
+                {   // one capture serves both sides while they carry the same signal
+                    amp::NamModel::processPair (*namL, *namR, l, r, num);
+                    return;
+                }
+       #endif
         if (dual) { s.model->process (l, num); modelsR[(size_t) idx]->process (r, num); }
         else if (s.model->isStereo()) s.model->processStereo (l, r, num);
         else { s.model->process (l, num); FloatVectorOperations::copy (r, l, num); }

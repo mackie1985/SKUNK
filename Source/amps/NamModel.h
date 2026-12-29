@@ -73,6 +73,18 @@ public:
     // loudness from its metadata (NaN if unknown). Waits until the audio thread is done
     // with the previous model before deleting it.
     void setModel (std::unique_ptr<nam::DSP> model, double loudnessDb);
+    // The same for both sides of Dual Mono: two instances made from one file. Only models
+    // installed this way can share their work (see processPair).
+    static void setModelPair (NamModel& left, NamModel& right, std::unique_ptr<nam::DSP> leftModel,
+                              std::unique_ptr<nam::DSP> rightModel, double loudnessDb);
+
+    // Dual Mono: each side through its own capture. While both sides carry the same signal (a mono
+    // guitar on a stereo track) the left one's work serves both, for half the CPU. The moment they
+    // part, the right side takes over the left one's complete state, so it goes on exactly as if
+    // it had been running all along. Real-time safe.
+    static void processPair (NamModel& left, NamModel& right, float* l, float* r, int numSamples) noexcept;
+    bool isFollowing() const { return following; }   // right side: the left one is doing its work
+
     bool hasModel() const { return active.load() != nullptr; }
     // Overload guard: while paused the capture is not run (silence), so the host's
     // audio driver is not starved when the buffer is too small for this CPU.
@@ -85,14 +97,21 @@ public:
     static constexpr int kMaxModelBlock = 256;
 
 private:
+    struct Loaded
+    {
+        std::unique_ptr<nam::DSP> dsp;
+        unsigned pair = 0;   // same number (not 0) = made from the same file for Dual Mono
+    };
+    void install (Loaded* loaded, double loudnessDb);
     void updateTargets();
     void configureRate (double rate);
+    bool copyStateFrom (NamModel& other) noexcept;
 
     double fs = 192000.0, namRate = 48000.0;
     float p[NumParams] {};
     bool dirty = true;
 
-    std::atomic<nam::DSP*> active { nullptr };
+    std::atomic<Loaded*> active { nullptr };
     std::atomic<bool> inUse { false };
     std::atomic<bool> paused { false };
     std::atomic<float> normGain { 1.0f };
@@ -103,6 +122,10 @@ private:
     std::vector<float> modelIn, modelOut, fifo;     // model-rate buffers; oversampled-rate output FIFO
     int fifoRead = 0, fifoWrite = 0, fifoSize = 0;
     Smoother inGain, outGain, bassDb, midDb, trebDb;
+
+    // Dual Mono, right side
+    bool following = false;   // the left side's output is used
+    int alikeFor = 0;         // samples since the two sides last differed
 };
 
 } // namespace amp

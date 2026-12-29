@@ -1257,9 +1257,88 @@ int main (int argc, char** argv)
             };
             bench ("NAM + Line Out", namIdx, amp::Cab::LineOut);
             bench ("NAM + 4x12", namIdx, amp::Cab::Closed4x12);
+            for (bool same : { true, false })   // the usual case (a mono guitar on a stereo track) and two takes
+            {
+                proc->setPlayConfigDetails (2, 2, 44100.0, 64);
+                setParam (*proc, "amp", (float) namIdx); setParam (*proc, "cab", (float) amp::Cab::Closed4x12);
+                setParam (*proc, "dualmono", 1.0f);
+                for (int b : { 16, 32, 64, 128 })
+                {
+                    proc->namGuardExtraLoad.store (-10.0);
+                    proc->prepareToPlay (44100.0, b);
+                    AudioBuffer<float> buf (2, b); MidiBuffer midi;
+                    double secs = 0.0;
+                    for (int pass = 0; pass < 2; ++pass)   // the first pass settles
+                    {
+                        const auto t0 = Time::getHighResolutionTicks();
+                        for (size_t i = 0; i + (size_t) b <= clip.size(); i += (size_t) b)
+                        {
+                            buf.copyFrom (0, 0, clip.data() + i, b);
+                            buf.copyFrom (1, 0, clip.data() + (same ? i : clip.size() - (size_t) b - i), b);
+                            proc->processBlock (buf, midi);
+                        }
+                        secs = Time::highResolutionTicksToSeconds (Time::getHighResolutionTicks() - t0);
+                    }
+                    std::printf ("BENCH %-22s %4d: %5.1f%% of real time\n", same ? "NAM + 4x12, Dual Mono" : "  the same, two takes", b, 100.0 * secs / 3.0);
+                }
+                proc->namGuardExtraLoad.store (0.0);
+                setParam (*proc, "dualmono", 0.0f);
+            }
+            proc->setPlayConfigDetails (1, 2, 44100.0, 64);
             bench ("Lead 22/03 + Line Out", 4, amp::Cab::LineOut);
             bench ("Lead 22/03 + 4x12", 4, amp::Cab::Closed4x12);
             setParam (*proc, "amp", (float) namIdx); setParam (*proc, "cab", (float) amp::Cab::LineOut);
+        }
+        {   // Dual Mono: one capture serves both sides while they are the same, and nobody can hear it
+            auto setup = [&] (SkunkProcessor& p, bool stereoIn)
+            {
+                p.setPlayConfigDetails (stereoIn ? 2 : 1, 2, fs, bs);
+                p.namGuardExtraLoad.store (-10.0);
+                setParam (p, "amp", (float) namIdx);
+                p.loadNamModel (File (String (namPath)));
+                setParam (p, "cab", (float) amp::Cab::Closed4x12);
+                setParam (p, "limiter", 0.0f);
+                setParam (p, "gate", -60.0f);
+                setParam (p, "slot1.type", (float) amp::PedalType::Fuzz);
+                setParam (p, "slot1.on", 1.0f);
+                p.prepareToPlay (fs, bs);
+            };
+            // sound = the same take on both sides, then from `split` on a different one on the right
+            std::vector<float> take (input);
+            while (take.size() < (size_t) (6 * fs)) take.insert (take.end(), input.begin(), input.end());
+            take.resize ((size_t) (6 * fs));
+            const size_t split = (size_t) (4.5 * fs) + 100;
+            std::vector<float> right (take);
+            for (size_t i = split; i < right.size(); ++i) right[i] = 0.7f * take[i - 2400];
+            SkunkProcessor dualP, monoL, monoR;
+            setup (dualP, true); setup (monoL, false); setup (monoR, false);
+            setParam (dualP, "dualmono", 0.0f);
+            bool sharedEarly = false, sharedLate = false, sharedAfter = false;
+            double dL = 0.0, dR = 0.0, dRsplit = 0.0;
+            AudioBuffer<float> d (2, bs), a (2, bs), b (2, bs); MidiBuffer midi;
+            for (size_t s0 = 0; s0 + (size_t) bs <= take.size(); s0 += (size_t) bs)
+            {
+                const double t = (double) s0 / fs;
+                if (t > 1.0) setParam (dualP, "dualmono", 1.0f);   // switched on while playing
+                d.copyFrom (0, 0, take.data() + s0, bs); d.copyFrom (1, 0, right.data() + s0, bs);
+                a.clear(); a.copyFrom (0, 0, take.data() + s0, bs);
+                b.clear(); b.copyFrom (0, 0, right.data() + s0, bs);
+                dualP.processBlock (d, midi); monoL.processBlock (a, midi); monoR.processBlock (b, midi);
+                if (t > 1.05 && t < 1.9) sharedEarly |= dualP.isNamShared();
+                if (t > 4.0 && t < 4.4) sharedLate = dualP.isNamShared();
+                if (t > 4.6) sharedAfter |= dualP.isNamShared();
+                for (int i = 0; i < bs; ++i)
+                {
+                    dL = jmax (dL, (double) std::abs (d.getSample (0, i) - a.getSample (0, i)));
+                    const double e = std::abs (d.getSample (1, i) - b.getSample (1, i));
+                    if (t > 3.0) dR = jmax (dR, e);
+                    if (t > 4.45) dRsplit = jmax (dRsplit, e);
+                }
+            }
+            std::printf ("NAM dual mono: shared %d / %d / %d, left %.1e, right %.1e, right from the split on %.1e\n",
+                         (int) sharedEarly, (int) sharedLate, (int) sharedAfter, dL, dR, dRsplit);
+            check (! sharedEarly && sharedLate && ! sharedAfter, "Dual Mono runs one capture while both sides are the same");
+            check (dL < 1e-4 && dR < 1e-4, "Dual Mono with a capture: each side sounds exactly like a mono SKUNK, before and after the sides part");
         }
         // overload guard: tiny buffers on a fast CPU keep running; a starved audio thread pauses the capture
         for (int tiny : { 16, 32, 64 })

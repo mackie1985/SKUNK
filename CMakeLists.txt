@@ -9,7 +9,7 @@ project(Skunk VERSION 2.2.2 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-option(SKUNK_TESTS_ONLY "Only build the JUCE-free offline render test" OFF)
+option(SKUNK_TESTS_ONLY "Only build the JUCE-free offline tests" OFF)
 set(JUCE_PATH    "" CACHE PATH "Local JUCE checkout (otherwise JUCE is downloaded)")
 set(AAX_SDK_PATH "" CACHE PATH "Avid AAX SDK folder (enables the AAX format)")
 
@@ -40,6 +40,48 @@ set(AMP_SOURCES
 add_executable(amp_render_test tests/render_test.cpp ${AMP_SOURCES})
 # The cabinet in a room (RoomModel.h): checks, and writes room IRs for listening tests
 add_executable(room_test tests/room_test.cpp)
+
+# ---- Neural Amp Modeler (NAM Capture amp) ----
+# NeuralAmpModelerCore (MIT) and nlohmann/json (MIT) are in ThirdParty/. Eigen 3.4 (MPL2) is
+# downloaded at configure time, or taken from SKUNK_EIGEN_DIR. Built as an object library so
+# NAM's self-registering model types are always linked in.
+option(SKUNK_NAM "Build the NAM Capture amp (Neural Amp Modeler)" ON)
+option(SKUNK_NAM_TEST "Build nam_test, the check of the NAM Capture player (JUCE-free, downloads Eigen)" OFF)
+set(SKUNK_EIGEN_DIR "" CACHE PATH "Local Eigen 3.4 source (otherwise downloaded)")
+if(SKUNK_NAM AND (SKUNK_NAM_TEST OR NOT SKUNK_TESTS_ONLY))
+    if(SKUNK_EIGEN_DIR)
+        set(SKUNK_EIGEN_INCLUDE "${SKUNK_EIGEN_DIR}")
+    else()
+        include(FetchContent)
+        FetchContent_Declare(eigen
+            URL https://gitlab.com/libeigen/eigen/-/archive/3.4.0/eigen-3.4.0.tar.gz
+            SOURCE_SUBDIR do-not-build)   # headers only: don't add Eigen's own CMake project
+        FetchContent_MakeAvailable(eigen)
+        set(SKUNK_EIGEN_INCLUDE "${eigen_SOURCE_DIR}")
+    endif()
+    file(GLOB SKUNK_NAM_SOURCES CONFIGURE_DEPENDS
+        ThirdParty/NeuralAmpModelerCore/NAM/*.cpp
+        ThirdParty/NeuralAmpModelerCore/NAM/wavenet/*.cpp)
+    add_library(skunk_nam OBJECT ${SKUNK_NAM_SOURCES})
+    set_target_properties(skunk_nam PROPERTIES POSITION_INDEPENDENT_CODE ON)
+    target_include_directories(skunk_nam PUBLIC
+        ThirdParty/NeuralAmpModelerCore/NAM
+        ThirdParty/nlohmann)
+    target_include_directories(skunk_nam SYSTEM PUBLIC "${SKUNK_EIGEN_INCLUDE}")
+    target_compile_definitions(skunk_nam PUBLIC NAM_SAMPLE_FLOAT EIGEN_MPL2_ONLY NAM_ENABLE_A2_FAST)
+    if(WIN32)
+        target_compile_definitions(skunk_nam PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN)
+        target_compile_options(skunk_nam PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/bigobj>)
+    endif()
+
+    # Checks and speed measurement of the capture player (JUCE-free)
+    if(SKUNK_NAM_TEST)
+        add_executable(nam_test tests/nam_test.cpp Source/amps/NamModel.cpp $<TARGET_OBJECTS:skunk_nam>)
+        target_include_directories(nam_test PRIVATE $<TARGET_PROPERTY:skunk_nam,INTERFACE_INCLUDE_DIRECTORIES>)
+        target_compile_definitions(nam_test PRIVATE $<TARGET_PROPERTY:skunk_nam,INTERFACE_COMPILE_DEFINITIONS>)
+    endif()
+endif()
+
 if(SKUNK_TESTS_ONLY)
     return()
 endif()
@@ -139,37 +181,8 @@ if(SKUNK_HOST_TEST)
     target_compile_definitions(skunk_demo_render PRIVATE $<TARGET_PROPERTY:Skunk,COMPILE_DEFINITIONS>)
 endif()
 
-# ---- Neural Amp Modeler (NAM Capture amp) ----
-# NeuralAmpModelerCore (MIT) and nlohmann/json (MIT) are in ThirdParty/. Eigen 3.4 (MPL2) is
-# downloaded at configure time, or taken from SKUNK_EIGEN_DIR. Built as an object library so
-# NAM's self-registering model types are always linked in.
-option(SKUNK_NAM "Build the NAM Capture amp (Neural Amp Modeler)" ON)
-set(SKUNK_EIGEN_DIR "" CACHE PATH "Local Eigen 3.4 source (otherwise downloaded)")
+# ---- NAM Capture amp: into each final binary ----
 if(SKUNK_NAM)
-    if(SKUNK_EIGEN_DIR)
-        set(SKUNK_EIGEN_INCLUDE "${SKUNK_EIGEN_DIR}")
-    else()
-        include(FetchContent)
-        FetchContent_Declare(eigen
-            URL https://gitlab.com/libeigen/eigen/-/archive/3.4.0/eigen-3.4.0.tar.gz
-            SOURCE_SUBDIR do-not-build)   # headers only: don't add Eigen's own CMake project
-        FetchContent_MakeAvailable(eigen)
-        set(SKUNK_EIGEN_INCLUDE "${eigen_SOURCE_DIR}")
-    endif()
-    file(GLOB SKUNK_NAM_SOURCES CONFIGURE_DEPENDS
-        ThirdParty/NeuralAmpModelerCore/NAM/*.cpp
-        ThirdParty/NeuralAmpModelerCore/NAM/wavenet/*.cpp)
-    add_library(skunk_nam OBJECT ${SKUNK_NAM_SOURCES})
-    set_target_properties(skunk_nam PROPERTIES POSITION_INDEPENDENT_CODE ON)
-    target_include_directories(skunk_nam PUBLIC
-        ThirdParty/NeuralAmpModelerCore/NAM
-        ThirdParty/nlohmann)
-    target_include_directories(skunk_nam SYSTEM PUBLIC "${SKUNK_EIGEN_INCLUDE}")
-    target_compile_definitions(skunk_nam PUBLIC NAM_SAMPLE_FLOAT EIGEN_MPL2_ONLY NAM_ENABLE_A2_FAST)
-    if(WIN32)
-        target_compile_definitions(skunk_nam PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN)
-        target_compile_options(skunk_nam PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/bigobj>)
-    endif()
     # NAM's objects go straight into each final binary (not the shared-code static library),
     # so the linker keeps their self-registration code.
     target_sources(Skunk PRIVATE Source/amps/NamModel.cpp)

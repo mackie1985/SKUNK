@@ -37,6 +37,16 @@ public:
   /// Accepts an Eigen::Ref so that a hidden-state view from another cell binds without copying.
   void process_(const Eigen::Ref<const Eigen::VectorXf>& x);
 
+  /// \brief SKUNK: take over another cell's state (same size)
+  bool CopyStateFrom(const LSTMCell& other)
+  {
+    if (_xh.size() != other._xh.size() || _c.size() != other._c.size())
+      return false;
+    _xh = other._xh;
+    _c = other._c;
+    return true;
+  }
+
 private:
   // Parameters
   // xh -> ifgo
@@ -83,6 +93,8 @@ public:
   /// \param output Output audio buffers
   /// \param num_frames Number of frames to process
   void process(NAM_SAMPLE** input, NAM_SAMPLE** output, const int num_frames) override;
+
+  bool CopyStateFrom(const DSP& other) override;
 
   int GetPrewarmSamples() override;
 
