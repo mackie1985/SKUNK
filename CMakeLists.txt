@@ -40,6 +40,7 @@ set(AMP_SOURCES
 add_executable(amp_render_test tests/render_test.cpp ${AMP_SOURCES})
 # The cabinet in a room (RoomModel.h): checks, and writes room IRs for listening tests
 add_executable(room_test tests/room_test.cpp)
+
 # ---- Neural Amp Modeler (NAM Capture amp) ----
 # NeuralAmpModelerCore (MIT) and nlohmann/json (MIT) are in ThirdParty/. Eigen 3.4 (MPL2) is
 # downloaded at configure time, or taken from SKUNK_EIGEN_DIR. Built as an object library so

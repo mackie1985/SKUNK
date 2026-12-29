@@ -1257,6 +1257,34 @@ int main (int argc, char** argv)
             };
             bench ("NAM + Line Out", namIdx, amp::Cab::LineOut);
             bench ("NAM + 4x12", namIdx, amp::Cab::Closed4x12);
+            for (bool same : { true, false })   // the usual case (a mono guitar on a stereo track) and two takes
+            {
+                proc->setPlayConfigDetails (2, 2, 44100.0, 64);
+                setParam (*proc, "amp", (float) namIdx); setParam (*proc, "cab", (float) amp::Cab::Closed4x12);
+                setParam (*proc, "dualmono", 1.0f);
+                for (int b : { 16, 32, 64, 128 })
+                {
+                    proc->namGuardExtraLoad.store (-10.0);
+                    proc->prepareToPlay (44100.0, b);
+                    AudioBuffer<float> buf (2, b); MidiBuffer midi;
+                    double secs = 0.0;
+                    for (int pass = 0; pass < 2; ++pass)   // the first pass settles
+                    {
+                        const auto t0 = Time::getHighResolutionTicks();
+                        for (size_t i = 0; i + (size_t) b <= clip.size(); i += (size_t) b)
+                        {
+                            buf.copyFrom (0, 0, clip.data() + i, b);
+                            buf.copyFrom (1, 0, clip.data() + (same ? i : clip.size() - (size_t) b - i), b);
+                            proc->processBlock (buf, midi);
+                        }
+                        secs = Time::highResolutionTicksToSeconds (Time::getHighResolutionTicks() - t0);
+                    }
+                    std::printf ("BENCH %-22s %4d: %5.1f%% of real time\n", same ? "NAM + 4x12, Dual Mono" : "  the same, two takes", b, 100.0 * secs / 3.0);
+                }
+                proc->namGuardExtraLoad.store (0.0);
+                setParam (*proc, "dualmono", 0.0f);
+            }
+            proc->setPlayConfigDetails (1, 2, 44100.0, 64);
             bench ("Lead 22/03 + Line Out", 4, amp::Cab::LineOut);
             bench ("Lead 22/03 + 4x12", 4, amp::Cab::Closed4x12);
             setParam (*proc, "amp", (float) namIdx); setParam (*proc, "cab", (float) amp::Cab::LineOut);

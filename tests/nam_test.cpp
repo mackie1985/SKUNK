@@ -1,7 +1,7 @@
 // NAM Capture checks and speed measurement, without JUCE.
-//   nam_test                      checks (exit code 1 on failure)
+//   nam_test                               checks (exit code 1 on failure)
 //   nam_test bench <prefix> [model.nam..]   processing time as a share of one CPU core's real time;
-//                                 renders each network to <prefix><model>.f32 for comparisons
+//                                          renders each network to <prefix><model>.f32 for comparisons
 #include "../Source/amps/NamModel.h"
 #include "dsp.h"
 #include "get_dsp.h"

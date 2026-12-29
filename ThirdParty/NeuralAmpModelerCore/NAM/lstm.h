@@ -94,12 +94,9 @@ public:
   /// \param num_frames Number of frames to process
   void process(NAM_SAMPLE** input, NAM_SAMPLE** output, const int num_frames) override;
 
-  int GetPrewarmSamples() override;
-
-public:
   bool CopyStateFrom(const DSP& other) override;
 
-protected:
+  int GetPrewarmSamples() override;
 
   Eigen::MatrixXf _head_weight; // (out_channels x hidden_size)
   Eigen::VectorXf _head_bias; // (out_channels)

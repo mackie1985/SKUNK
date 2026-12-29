@@ -1,56 +1,36 @@
 name: Build
-
 on:
   push:
-
 jobs:
-  bench:
+  host:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-15, ubuntu-latest]
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v4
-        with: { fetch-depth: 0 }
-      - name: Bench
-        shell: bash
-        run: |
-          arch=""; [ "$RUNNER_OS" = macOS ] && arch="-DCMAKE_OSX_ARCHITECTURES=$(uname -m)"
-          git worktree add -q base 57c7470
-          cp CMakeLists.txt base/; cp tests/nam_test.cpp base/tests/
-          git clone -q --depth 1 https://github.com/sdatkinson/NeuralAmpModelerCore core
-          m="core/example_models/wavenet_a1_standard.nam core/example_models/A2.nam core/example_models/lstm.nam"
-          CXXFLAGS=-DNAM_TEST_BASELINE=1 cmake -S base -B bbase -DCMAKE_BUILD_TYPE=Release -DSKUNK_TESTS_ONLY=ON -DSKUNK_NAM_TEST=ON $arch > /dev/null
-          cmake --build bbase --config Release --target nam_test --parallel 4 > /dev/null
-          cmake -B build -DCMAKE_BUILD_TYPE=Release -DSKUNK_TESTS_ONLY=ON -DSKUNK_NAM_TEST=ON $arch > /dev/null
-          cmake --build build --config Release --target nam_test --parallel 4
-          exe=$(find build -type f \( -name nam_test -o -name nam_test.exe \) | head -1)
-          old=$(find bbase -type f \( -name nam_test -o -name nam_test.exe \) | head -1)
-          mkdir -p out
-          echo "=== BEFORE"; true
-          echo "=== AFTER"; true
-          echo "=== CHECKS"; "$exe"; echo "exit $?"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: "out-${{ matrix.os }}", path: out }
-  host:
+        what: [new, v2.2.2]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
       - name: Host test
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq libasound2-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxext-dev libxi-dev libfreetype-dev libfontconfig1-dev ninja-build xvfb > /dev/null
-          cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DSKUNK_HOST_TEST=ON > /dev/null
-          cmake --build build --target skunk_host_test
+          src=.
+          if [ "${{ matrix.what }}" = v2.2.2 ]; then
+            git worktree add -q base 57c7470; src=base
+            sed 's/dualP\.isNamShared()/false/' tests/plugin_host_test.cpp > base/tests/plugin_host_test.cpp
+          fi
+          cmake -G Ninja -S $src -B build -DCMAKE_BUILD_TYPE=Release -DSKUNK_HOST_TEST=ON > /dev/null
+          cmake --build build --target skunk_host_test > b.txt 2>&1 || { grep -A5 'error' b.txt; exit 1; }
           git clone -q --depth 1 https://github.com/sdatkinson/NeuralAmpModelerCore core
           python3 -c "
-          import struct,math,random
-          random.seed(1);fs=48000;v=[]
+          import struct,math
+          fs=48000;v=[]
           for i in range(fs*4):
               t=(i/fs)%0.5
               v.append(0.25*sum(math.sin(2*math.pi*110*h*t)/h*math.exp(-t*(2+h)) for h in range(1,9)))
           open('in.f32','wb').write(b''.join(struct.pack('f',x) for x in v))"
-          exe=$(find build -type f -name skunk_host_test | head -1); mkdir -p o
-          SKUNK_TEST_NAM=$PWD/core/example_models/wavenet_a1_standard.nam SKUNK_BENCH=1 xvfb-run -a "$exe" in.f32 o/x_ > host.txt; echo "exit $?"; grep -E 'NAM|BENCH|FAIL|Dual|dual' host.txt; tail -3 host.txt
+          exe=$(find build -type f -name skunk_host_test | head -1); mkdir -p o; export HOME=$PWD/o
+          set +e
+          SKUNK_TEST_NAM=$PWD/core/example_models/wavenet_a1_standard.nam SKUNK_BENCH=1 xvfb-run -a "$exe" $PWD/in.f32 o/x_ > host.txt 2> err.txt
+          echo "exit $?"; grep -E 'NAM|BENCH|FAIL|Dual|dual|two takes' host.txt; echo ...; tail -5 host.txt; tail -3 err.txt; true
