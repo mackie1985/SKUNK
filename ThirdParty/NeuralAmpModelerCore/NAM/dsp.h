@@ -95,6 +95,17 @@ public:
   /// \param output Output audio buffers. Same structure as input.
   /// \param num_frames Number of frames to process
   virtual void process(NAM_SAMPLE** input, NAM_SAMPLE** output, const int num_frames);
+
+  /// \brief SKUNK: continue from exactly where another instance of the same model is
+  ///
+  /// Both must have been made from the same file and Reset() with the same buffer size. Real-time safe.
+  /// \return false if this kind of model can't do it, or the two don't match
+  virtual bool CopyStateFrom(const DSP& other)
+  {
+    (void)other;
+    return false;
+  }
+
   /// \brief Get the sample rate at which the model was trained
   ///
   /// This remains unchanged by Reset(). Models that support arbitrary sample rates

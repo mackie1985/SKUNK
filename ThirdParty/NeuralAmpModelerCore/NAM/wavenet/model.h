@@ -72,6 +72,8 @@ public:
 
   int GetPrewarmSamples() override { return mPrewarmSamples; };
 
+  bool CopyStateFrom(const DSP& other) override;
+
 protected:
   // Element-wise arrays:
   Eigen::MatrixXf _condition_input;

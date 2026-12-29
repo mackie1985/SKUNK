@@ -497,6 +497,13 @@ void SlimmableWavenet::process(NAM_SAMPLE** input, NAM_SAMPLE** output, const in
     _active_model->process(input, output, num_frames);
 }
 
+bool SlimmableWavenet::CopyStateFrom(const DSP& other_dsp)
+{
+  const auto* other = dynamic_cast<const SlimmableWavenet*>(&other_dsp);
+  return other != nullptr && _active_model && other->_active_model && _current_channels == other->_current_channels
+         && _active_model->CopyStateFrom(*other->_active_model);
+}
+
 void SlimmableWavenet::prewarm()
 {
   if (_active_model)

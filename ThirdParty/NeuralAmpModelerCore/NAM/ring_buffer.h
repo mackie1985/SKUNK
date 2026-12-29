@@ -58,6 +58,10 @@ public:
   /// \brief Fill the buffer with a constant sample and restore its initial write position
   void FillWithSample(const Eigen::VectorXf& sample);
 
+  /// \brief SKUNK: take over another buffer's history (same sizes). Doesn't allocate.
+  /// \return false if the sizes differ (nothing is changed then)
+  bool CopyStateFrom(const RingBuffer& other);
+
 private:
   // Wrap buffer when approaching end (called automatically if needed)
   void Rewind();

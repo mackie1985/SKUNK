@@ -126,6 +126,9 @@ public:
   /// \brief Cache the most recently written input sample as the steady prewarm state
   void CacheStateAsPrewarmed();
 
+  /// \brief SKUNK: take over another layer's history (same sizes)
+  bool CopyStateFrom(const Conv1D& other) { return _input_buffer.CopyStateFrom(other._input_buffer); }
+
 protected:
   // conv[kernel](cout, cin) - used for non-depthwise convolutions
   std::vector<Eigen::MatrixXf> _weight;

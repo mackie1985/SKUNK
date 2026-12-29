@@ -72,6 +72,14 @@ void nam::wavenet::detail::Head::CacheStateAsPrewarmed()
     conv.CacheStateAsPrewarmed();
 }
 
+bool nam::wavenet::detail::Head::CopyStateFrom(const Head& other)
+{
+  bool ok = _convs.size() == other._convs.size();
+  for (size_t i = 0; ok && i < _convs.size(); i++)
+    ok = _convs[i].CopyStateFrom(other._convs[i]);
+  return ok;
+}
+
 long nam::wavenet::detail::Head::receptive_field() const
 {
   long rf = 1;
@@ -463,6 +471,14 @@ void nam::wavenet::detail::LayerArray::CacheStateAsPrewarmed()
   _head_rechannel.CacheStateAsPrewarmed();
 }
 
+bool nam::wavenet::detail::LayerArray::CopyStateFrom(const LayerArray& other)
+{
+  bool ok = _layers.size() == other._layers.size();
+  for (size_t i = 0; ok && i < _layers.size(); i++)
+    ok = _layers[i].CopyStateFrom(other._layers[i]);
+  return ok && _head_rechannel.CopyStateFrom(other._head_rechannel);
+}
+
 void nam::wavenet::detail::LayerArray::Process(const Eigen::MatrixXf& layer_inputs, const Eigen::MatrixXf& condition,
                                                const int num_frames)
 {
@@ -820,6 +836,19 @@ void nam::wavenet::WaveNet::_set_condition_array(NAM_SAMPLE** input, const int n
       this->_condition_input(ch, j) = input[ch][j];
     }
   }
+}
+
+bool nam::wavenet::WaveNet::CopyStateFrom(const DSP& other_dsp)
+{
+  const auto* other = dynamic_cast<const WaveNet*>(&other_dsp);
+  if (other == nullptr || _layer_arrays.size() != other->_layer_arrays.size()
+      || (_condition_dsp == nullptr) != (other->_condition_dsp == nullptr)
+      || (_post_stack_head == nullptr) != (other->_post_stack_head == nullptr))
+    return false;
+  bool ok = _condition_dsp == nullptr || _condition_dsp->CopyStateFrom(*other->_condition_dsp);
+  for (size_t i = 0; ok && i < _layer_arrays.size(); i++)
+    ok = _layer_arrays[i].CopyStateFrom(other->_layer_arrays[i]);
+  return ok && (_post_stack_head == nullptr || _post_stack_head->CopyStateFrom(*other->_post_stack_head));
 }
 
 void nam::wavenet::WaveNet::process(NAM_SAMPLE** input, NAM_SAMPLE** output, const int num_frames)

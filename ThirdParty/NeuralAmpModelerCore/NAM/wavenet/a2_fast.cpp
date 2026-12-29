@@ -26,6 +26,7 @@
   #include <Eigen/Dense>
 
   #include "../dsp.h"
+  #include "../simd_kernels.h"
 
 namespace nam
 {
@@ -68,6 +69,7 @@ public:
   void process(NAM_SAMPLE** input, NAM_SAMPLE** output, int num_frames) override;
   void prewarm() override;
   int GetPrewarmSamples() override { return _prewarm_samples; }
+  bool CopyStateFrom(const DSP& other) override;
 
 protected:
   void SetMaxBufferSize(int maxBufferSize) override;
@@ -403,6 +405,51 @@ void A2FastModel<Channels>::CacheStateAsPrewarmed()
   _has_cached_prewarm_state = true;
 }
 
+// SKUNK: take over another instance's history. Only the columns in front of the write position
+// (and the mirror of the ring's start) are ever read again.
+template <int Channels>
+bool A2FastModel<Channels>::CopyStateFrom(const DSP& other_dsp)
+{
+  const auto* other = dynamic_cast<const A2FastModel<Channels>*>(&other_dsp);
+  if (other == nullptr || GetMaxBufferSize() != other->GetMaxBufferSize()
+      || _head_history.size() != other->_head_history.size())
+    return false;
+  #if NAM_A2_RING_MODE == 1
+  const int mbs = GetMaxBufferSize();
+  auto copy = [mbs](std::vector<float>& to, const std::vector<float>& from, int write_pos, int lookback, int size) {
+    auto columns = [&](int first, int count) {
+      std::memcpy(to.data() + static_cast<size_t>(first) * Channels, from.data() + static_cast<size_t>(first) * Channels,
+                  static_cast<size_t>(count) * Channels * sizeof(float));
+    };
+    const int start = write_pos - lookback;
+    if (start >= 0)
+      columns(start, lookback);
+    else
+    {
+      columns(0, write_pos);
+      columns(size + start, -start);
+    }
+    columns(size, mbs);
+  };
+  for (int i = 0; i < kNumLayers; i++)
+  {
+    copy(_layers[i].history, other->_layers[i].history, other->_layers[i].write_pos, _layers[i].max_lookback,
+         _layers[i].pow2_size);
+    _layers[i].write_pos = other->_layers[i].write_pos;
+  }
+  copy(_head_history, other->_head_history, other->_head_write_pos, kHeadKernelSize - 1, _head_pow2_size);
+  #else
+  for (int i = 0; i < kNumLayers; i++)
+  {
+    std::copy(other->_layers[i].history.begin(), other->_layers[i].history.end(), _layers[i].history.begin());
+    _layers[i].write_pos = other->_layers[i].write_pos;
+  }
+  std::copy(other->_head_history.begin(), other->_head_history.end(), _head_history.begin());
+  #endif
+  _head_write_pos = other->_head_write_pos;
+  return true;
+}
+
 // -----------------------------------------------------------------------------
 // Ring-write helpers.
 //   Mode 1: pow2 + tail mirror. Constant-time per block (one short memcpy
@@ -426,8 +473,9 @@ void A2FastModel<Channels>::_ring_write(Layer& L, int num_frames)
     std::memcpy(hist, src + static_cast<size_t>(first) * Channels,
                 static_cast<size_t>(num_frames - first) * Channels * sizeof(float));
   }
-  std::memcpy(
-    hist + static_cast<size_t>(L.pow2_size) * Channels, hist, static_cast<size_t>(mbs) * Channels * sizeof(float));
+  if (first < num_frames || wp < mbs) // SKUNK: only when the mirrored columns were written
+    std::memcpy(
+      hist + static_cast<size_t>(L.pow2_size) * Channels, hist, static_cast<size_t>(mbs) * Channels * sizeof(float));
   L.write_pos = (wp + num_frames) & L.pow2_mask;
   #else
   if (L.write_pos + num_frames > L.history_cols)
@@ -458,8 +506,9 @@ void A2FastModel<Channels>::_head_ring_write(int num_frames)
     std::memcpy(hist, src + static_cast<size_t>(first) * Channels,
                 static_cast<size_t>(num_frames - first) * Channels * sizeof(float));
   }
-  std::memcpy(
-    hist + static_cast<size_t>(_head_pow2_size) * Channels, hist, static_cast<size_t>(mbs) * Channels * sizeof(float));
+  if (first < num_frames || wp < mbs) // SKUNK: only when the mirrored columns were written
+    std::memcpy(
+      hist + static_cast<size_t>(_head_pow2_size) * Channels, hist, static_cast<size_t>(mbs) * Channels * sizeof(float));
   _head_write_pos = (wp + num_frames) & _head_pow2_mask;
   #else
   const int keep = kHeadKernelSize - 1;
@@ -659,6 +708,29 @@ void A2FastModel<Channels>::_layer_forward_k(Layer& L, const float* cond, int nu
     Eigen::Map<MatCDyn> hsum_block(_head_sum.data(), Channels, num_frames);
     Eigen::Map<MatCDyn> lin_block(_layer_in.data(), Channels, num_frames);
 
+    // SKUNK: all taps and the bias in one pass where the kernels run, otherwise as before
+    {
+      const float* weights[K];
+      const float* inputs[K];
+      for (int k = 0; k < K; k++)
+      {
+        weights[k] = &L.conv_w[static_cast<size_t>(k) * Channels * Channels];
+        inputs[k] = &L.history[static_cast<size_t>(tap_base_phys(K - 1 - k)) * Channels];
+      }
+      if (kernels::conv(
+            _z.data(), Channels, Channels, K, weights, inputs, Channels, num_frames, L.conv_b.data(), false))
+      {
+        ztile.noalias() += mixin_vec * cond_row;
+        ztile = (ztile.array() < 0.0f).select(ztile.array() * kLeakySlope, ztile.array());
+        hsum_block += ztile;
+        const float* w1 = L.l1x1_w.data();
+        const float* z1 = _z.data();
+        kernels::conv(
+          _layer_in.data(), Channels, Channels, 1, &w1, &z1, Channels, num_frames, L.l1x1_b.data(), true);
+        return;
+      }
+    }
+
     ztile.setZero();
 
     // Conv: one 8x8 × 8xN GEMM per tap.
@@ -710,6 +782,25 @@ void A2FastModel<Channels>::_head_forward(float* output, int num_frames)
   const int base = _head_write_pos - num_frames;
   auto col_of = [&](int f, int k) { return base + f - (kHeadKernelSize - 1 - k); };
   #endif
+
+  if constexpr (NAM_A2_RING_MODE == 1 && Channels % 8 == 0)
+  {
+    // SKUNK: the same sum with the kernels (reads that pass the end of the ring land in its mirror)
+    const float* weights[kHeadKernelSize];
+    const float* inputs[kHeadKernelSize];
+    for (int k = 0; k < kHeadKernelSize; k++)
+    {
+      weights[k] = _head_w[k].data();
+      inputs[k] = &_head_history[static_cast<size_t>(col_of(0, k)) * Channels];
+    }
+    if (kernels::conv(
+          output, 1, Channels, kHeadKernelSize, weights, inputs, Channels, num_frames, &_head_b, false))
+    {
+      for (int f = 0; f < num_frames; f++)
+        output[f] *= _head_scale;
+      return;
+    }
+  }
 
   for (int f = 0; f < num_frames; f++)
   {

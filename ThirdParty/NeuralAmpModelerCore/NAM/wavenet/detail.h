@@ -228,6 +228,9 @@ public:
   void PrewarmFromCache() { _conv.PrewarmFromCache(); }
   void CacheStateAsPrewarmed() { _conv.CacheStateAsPrewarmed(); }
 
+  /// \brief SKUNK: take over another instance's history
+  bool CopyStateFrom(const Layer& other) { return _conv.CopyStateFrom(other._conv); }
+
 private:
   // The dilated convolution at the front of the block
   Conv1D _conv;
@@ -343,6 +346,9 @@ public:
   void PrewarmFromCache();
   void CacheStateAsPrewarmed();
 
+  /// \brief SKUNK: take over another instance's history
+  bool CopyStateFrom(const LayerArray& other);
+
 private:
   // The rechannel before the layers
   Conv1x1 _rechannel;
@@ -387,6 +393,9 @@ public:
   bool HasCachedPrewarmState() const;
   void PrewarmFromCache();
   void CacheStateAsPrewarmed();
+
+  /// \brief SKUNK: take over another instance's history
+  bool CopyStateFrom(const Head& other);
 
 private:
   std::vector<nam::Conv1D> _convs;

@@ -157,7 +157,7 @@ Click the button again to **learn again** (new guitar, different interface setti
 Normally SKUNK sums a stereo input to mono before the amp. Turn on **Dual Mono** (next to **Limiter**) and the left and right channels each run through their own noise gate, pedals, amp and cabinet with the same settings, so two double-tracked takes on one stereo track stay separate and wide.
 
 - It needs a stereo input: use SKUNK on a stereo track in your DAW (the plug-in opens with a stereo input; the button is greyed out on a mono input). In the standalone app, tick two inputs in **Options → Audio/MIDI Settings**.
-- It uses about twice the CPU. With it off, SKUNK works exactly as before.
+- It uses about twice the CPU. A **NAM Capture** only does so while left and right really differ: a mono guitar on a stereo track runs the capture once for both sides. With Dual Mono off, SKUNK works exactly as before.
 - Stereo amps (Crystal 120's chorus) run as mono on each side in Dual Mono.
 
 ## Settings (gear button)
@@ -478,6 +478,12 @@ Once SKUNK is released, only add parameters. Don't rename or remove existing par
 # DSP only (no JUCE)
 cmake -B build-test -DSKUNK_TESTS_ONLY=ON && cmake --build build-test
 ./build-test/amp_render_test in.f32 out.f32 4 mode=2 gain=8   # 4 = Silver 25/55 (menu order)
+
+# NAM Capture player (no JUCE, downloads Eigen): fast kernels against the plain code, Dual Mono
+# sharing one capture. "bench" prints how much of a CPU core it uses.
+cmake -B build-nam -DCMAKE_BUILD_TYPE=Release -DSKUNK_TESTS_ONLY=ON -DSKUNK_NAM_TEST=ON && cmake --build build-nam --target nam_test
+./build-nam/nam_test
+./build-nam/nam_test bench out_ my_capture.nam
 
 # Tuner accuracy (no JUCE)
 g++ -O2 -std=c++17 tests/pitch_test.cpp -o pitch_test && ./pitch_test
