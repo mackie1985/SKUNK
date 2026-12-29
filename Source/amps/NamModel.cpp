@@ -15,8 +15,8 @@ static constexpr int kFifoDelay = 32;   // oversampled samples kept in hand (abs
 // pedal in front of the amp that started at another time can stay a few rounding steps apart
 // forever, so it isn't zero: 100 dB below the signal, or two steps of 24-bit audio (-132 dBFS).
 // The output limits (80 dB below the signal, or -100 dBFS) apply when the right side starts to
-// follow, so that can't be heard; a high-gain capture makes more of the same few rounding steps. Both must hold for a second first, longer than any capture
-// remembers.
+// follow, so that can't be heard (a high-gain capture makes more of the same few rounding steps). Both must
+// hold for a second first, longer than any capture remembers.
 struct SameLimit { float floor, relative; };
 static constexpr SameLimit kSameInput { 2.4e-7f, 1.0e-5f }, kSameOutput { 1.0e-5f, 1.0e-4f };
 static constexpr double kSameSeconds = 1.0;
