@@ -1,5 +1,6 @@
 #include "conv1d.h"
 #include "compiler.h"
+#include "simd_kernels.h"
 #include <cassert>
 #include <cstring>
 #include <stdexcept>
@@ -164,6 +165,27 @@ void Conv1D::Process(const Eigen::MatrixXf& input, const int num_frames)
 {
   // Write input to ring buffer
   _input_buffer.Write(input, num_frames);
+
+  // SKUNK: the usual case in one pass, bias included
+  if (!this->_is_depthwise && !this->_weight.empty() && this->_weight.size() <= (size_t)kernels::kMaxTaps
+      && kernels::available())
+  {
+    const int taps = (int)this->_weight.size();
+    const float* weights[kernels::kMaxTaps];
+    const float* inputs[kernels::kMaxTaps];
+    for (int k = 0; k < taps; k++)
+    {
+      weights[k] = this->_weight[k].data();
+      inputs[k] = _input_buffer.Read(num_frames, (long)this->_dilation * (taps - 1 - k)).data();
+    }
+    const int in_ch = (int)get_in_channels();
+    if (kernels::conv(_output.data(), (int)get_out_channels(), in_ch, taps, weights, inputs, in_ch, num_frames,
+                      this->_bias.size() > 0 ? this->_bias.data() : nullptr, false))
+    {
+      _input_buffer.Advance(num_frames);
+      return;
+    }
+  }
 
   // Note: setZero is deferred - only called for paths that need it (those using +=)
   // Fused kernel paths use direct assignment (=) and skip setZero

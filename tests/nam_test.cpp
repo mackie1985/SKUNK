@@ -1,6 +1,7 @@
 // NAM Capture checks and speed measurement, without JUCE.
 //   nam_test                      checks (exit code 1 on failure)
-//   nam_test bench [model.nam..]  processing time, as a share of one CPU core's real time
+//   nam_test bench <prefix> [model.nam..]   processing time as a share of one CPU core's real time;
+//                                 renders each network to <prefix><model>.f32 for comparisons
 #include "../Source/amps/NamModel.h"
 #include "dsp.h"
 #include "get_dsp.h"
@@ -12,6 +13,7 @@
 #include <random>
 #include <string>
 #include <vector>
+#include <limits>
 
 using nlohmann::json;
 using amp::NamModel;
@@ -92,21 +94,6 @@ static std::vector<float> guitar (double fs, double seconds, double hz = 110.0, 
     return v;
 }
 
-// lets the bench go back to the math library's tanh
-struct Act : nam::activations::Activation
-{
-    void apply (float*, long) override {}
-    static Ptr swapTanh (Ptr p) { std::swap (_activations["Tanh"], p); return p; }
-};
-struct LibTanh : nam::activations::Activation
-{
-    void apply (float* d, long n) override { for (long i = 0; i < n; ++i) d[i] = std::tanh (d[i]); }
-};
-struct EigenTanh : nam::activations::Activation
-{
-    void apply (float* d, long n) override { Eigen::Map<Eigen::ArrayXf> a (d, n); a = a.tanh(); }
-};
-
 static double share (const std::function<void()>& f, double seconds)
 {
     double best = 1e9;
@@ -130,59 +117,244 @@ static std::vector<float> renderNet (nam::DSP& d, const std::vector<float>& in, 
     return out;
 }
 
-static void diffDb (const char* what, const std::vector<float>& a, const std::vector<float>& b)
-{
-    double e = 0, s = 0, pk = 0;
-    for (size_t i = 0; i < a.size(); ++i) { const double d = (double) a[i] - b[i]; e += d * d; s += (double) a[i] * a[i]; pk = std::max (pk, std::abs (d)); }
-    std::printf ("  difference %-22s %7.1f dB relative to the sound, peak %.2e (level %.1f dB)\n", what, 10.0 * std::log10 ((e + 1e-30) / (s + 1e-30)), pk,
-                 10.0 * std::log10 (s / (double) a.size() + 1e-30));
-}
-
+// ---- before / after comparison: with NAM_TEST_BASELINE this file also builds against v2.2.2 ----
 static int bench (int argc, char** argv)
 {
-    std::vector<std::pair<std::string, json>> models { { "A1 standard (random)", a1Standard() }, { "A1 lite (random)", a1Lite() }, { "A1 nano (random)", a1Nano() },
-                                                       { "A2 full (random)", a2Model (8) }, { "LSTM 1x16 (random)", lstmModel (16) } };
-    for (int i = 0; i < argc; ++i)
+    std::vector<std::pair<std::string, json>> models { { "A1-standard-random", a1Standard() }, { "A1-lite-random", a1Lite() }, { "A1-nano-random", a1Nano() },
+                                                       { "A2-random", a2Model (8) }, { "LSTM-1x16-random", lstmModel (16) } };
+    const std::string prefix = argv[0];   // renders go to <prefix><model>.f32
+    for (int i = 1; i < argc; ++i)
     {
         std::ifstream f (argv[i]);
-        models.emplace_back (argv[i], json::parse (f));
+        const std::string path = argv[i], file = path.substr (path.find_last_of ("/\\") + 1);
+        models.emplace_back (file, json::parse (f));
     }
-    const double secs = 2.0;
-    const auto in = guitar (48000.0, secs);
-    auto lib = std::make_shared<LibTanh>(); auto eig = std::make_shared<EigenTanh>();
+    const double secs = 2.0, fs = 192000.0;   // 48 kHz with SKUNK's 4x oversampling
+    const auto dry = guitar (48000.0, secs);
+    const auto l = guitar (fs, secs), other = guitar (fs, secs, 165.0, 0.1);
     for (auto& [name, j] : models)
     {
-        std::printf ("%s\n", name.c_str());
-        std::vector<float> ref;
-        struct V { const char* n; std::shared_ptr<nam::activations::Activation> t; bool fast; };
-        for (const V& v : { V { "library tanh (now)", lib, false }, V { "fast_tanh", nullptr, true }, V { "Eigen tanh", eig, false } })
         {
-            nam::activations::Activation::Ptr old;
-            if (v.fast) nam::activations::Activation::enable_fast_tanh();
-            else old = Act::swapTanh (v.t);
             auto d = load (j);
-            std::printf ("  network, %-20s", v.n);
-            for (int b : { 16, 32, 64, 128, 256 })
-                std::printf (" %4d: %5.2f%%", b, share ([&] { renderNet (*d, in, b); }, secs));
-            std::printf ("\n");
-            auto d2 = load (j);
-            const auto o = renderNet (*d2, in, 64);
-            if (ref.empty()) ref = o; else diffDb (v.n, ref, o);
-            if (v.fast) nam::activations::Activation::disable_fast_tanh(); else Act::swapTanh (old);
+            const auto o = renderNet (*d, dry, 64);
+            std::ofstream (prefix + name + ".f32", std::ios::binary).write ((const char*) o.data(), (std::streamsize) (o.size() * sizeof (float)));
         }
-        // the whole amp slot: resampling, EQ
-        const auto os = guitar (192000.0, secs);
-        NamModel m; m.prepare (192000.0, 2048); m.setModel (load (j), -18.0);
-        std::printf ("  amp slot at 4x oversampling   ");
-        for (int b : { 16, 32, 64, 128, 256 })
-            std::printf (" %4d: %5.2f%%", b, share ([&] { auto x = os; for (size_t i = 0; i + (size_t) b * 4 <= x.size(); i += (size_t) b * 4) m.process (x.data() + i, b * 4); }, secs));
-        std::printf ("\n");
+        NamModel a, b;
+        for (auto* m : { &a, &b }) m->prepare (fs, 2048);
+       #if NAM_TEST_BASELINE
+        a.setModel (load (j), -18.0); b.setModel (load (j), -18.0);
+        auto pair = [&] (float* x, float* y, int n) { a.process (x, n); b.process (y, n); };
+       #else
+        NamModel::setModelPair (a, b, load (j), load (j), -18.0);
+        auto pair = [&] (float* x, float* y, int n) { NamModel::processPair (a, b, x, y, n); };
+       #endif
+        auto run = [&] (int block, const std::vector<float>* right)
+        {
+            auto x = l, y = right != nullptr ? *right : l;
+            const int n = block * 4;
+            for (size_t i = 0; i + (size_t) n <= x.size(); i += (size_t) n)
+                if (right != nullptr) pair (x.data() + i, y.data() + i, n); else a.process (x.data() + i, n);
+        };
+        struct Case { const char* what; const std::vector<float>* right; };
+        for (const Case& c : { Case { "mono", nullptr }, Case { "dual, same on both sides", &l }, Case { "dual, true stereo", &other } })
+        {
+            std::printf ("%-28s %-26s", name.c_str(), c.what);
+            for (int block : { 16, 32, 64, 128, 256 })
+            {
+                run (block, c.right);   // settle
+                std::printf ("  %4d: %6.2f%%", block, share ([&] { run (block, c.right); }, secs));
+            }
+            std::printf ("\n");
+        }
     }
     return 0;
 }
+
+#if ! NAM_TEST_BASELINE
+#include "simd_kernels.h"
+
+static int failures = 0;
+static void check (bool ok, const std::string& what)
+{
+    std::printf ("  [%s] %s\n", ok ? "ok" : "FAIL", what.c_str());
+    if (! ok) ++failures;
+}
+
+static double maxDiff (const std::vector<float>& a, const std::vector<float>& b, size_t from = 0, size_t to = (size_t) -1)
+{
+    double d = 0.0;
+    for (size_t i = from; i < std::min (to, a.size()); ++i) d = std::max (d, std::abs ((double) a[i] - b[i]));
+    return d;
+}
+static double relativeDb (const std::vector<float>& a, const std::vector<float>& b)
+{
+    double e = 0.0, s = 0.0;
+    for (size_t i = 0; i < a.size(); ++i) { const double d = (double) a[i] - b[i]; e += d * d; s += (double) a[i] * a[i]; }
+    return 10.0 * std::log10 ((e + 1e-30) / (s + 1e-30));
+}
+
+// first-generation ConvNet: a kind of model that can't hand its state over
+static json convNetModel()
+{
+    json j { { "architecture", "ConvNet" }, { "config", { { "channels", 8 }, { "dilations", { 1, 2, 4, 8 } }, { "batchnorm", false }, { "activation", "Tanh" } } } };
+    return withRandomWeights (j, (size_t) ((2 * 8 + 8) + 3 * (2 * 64 + 8) + 9), 0.4f, 0.0f);
+}
+
+static const std::vector<std::pair<std::string, json>>& testModels()
+{
+    static const std::vector<std::pair<std::string, json>> m { { "A1 standard", a1Standard() }, { "A1 lite", a1Lite() }, { "A1 nano", a1Nano() },
+                                                               { "A2", a2Model (8) }, { "A2 lite", a2Model (3) }, { "LSTM", lstmModel (16) }, { "ConvNet", convNetModel() } };
+    return m;
+}
+
+// The fast kernels (where this processor has them) sound like the plain code, at any block size.
+static void checkKernels()
+{
+    std::printf ("kernels: %s\n", nam::kernels::available() ? "in use" : "not on this processor");
+    const auto in = guitar (48000.0, 1.0);
+    for (auto& [name, j] : testModels())
+    {
+        nam::kernels::set_enabled (false);
+        const auto plain = renderNet (*load (j), in, 64);
+        nam::kernels::set_enabled (true);
+        double worst = -400.0;
+        for (int block : { 1, 7, 16, 64, 250, 256 }) worst = std::max (worst, relativeDb (plain, renderNet (*load (j), in, block)));
+        bool finite = true; double peak = 0.0;
+        for (float v : plain) { finite &= std::isfinite (v); peak = std::max (peak, (double) std::abs (v)); }
+        std::printf ("%-12s largest difference %.1f dB relative to the sound (peak %.3f)\n", name.c_str(), worst, peak);
+        check (finite && peak > 1e-4 && worst < -90.0, name + ": same sound with and without the fast kernels, at every block size");
+    }
+}
+
+// Dual Mono against two captures that never share anything.
+static void checkDualMono()
+{
+    const double fs = 192000.0;
+    const auto a = guitar (fs, 7.0), b = guitar (fs, 7.0, 165.0, 0.07);
+    auto at = [&] (double s) { return (size_t) (s * fs) + 5; };   // + 5: never on a block boundary
+    for (auto& [name, j] : testModels())
+    {
+        const bool canShare = name != "ConvNet";
+        NamModel l, r, refL, refR;
+        for (auto* m : { &l, &r, &refL, &refR })
+        {
+            m->prepare (fs, 2048);
+            m->setParam (NamModel::InputP, 3.0f); m->setParam (NamModel::TrebleP, 7.0f);
+        }
+        NamModel::setModelPair (l, r, load (j), load (j), -18.0);
+        refL.setModel (load (j), -18.0); refR.setModel (load (j), -18.0);
+
+        // 0-2 s the same on both sides, 2-3 s different, 3-5.5 s the same again, then different
+        std::vector<float> x = a, y = a;
+        for (size_t i = at (2.0); i < at (3.0); ++i) y[i] = b[i];
+        for (size_t i = at (5.5); i < y.size(); ++i) y[i] = b[i];
+        auto rx = x, ry = y;
+        std::mt19937 rng (3);
+        bool shared1 = false, apart = false, shared2 = false, apart2 = false;
+        for (size_t i = 0; i < x.size();)
+        {
+            const int n = (int) std::min<size_t> (x.size() - i, 4 * (1 + rng() % 500));   // any block size
+            NamModel::processPair (l, r, x.data() + i, y.data() + i, n);
+            refL.process (rx.data() + i, n); refR.process (ry.data() + i, n);
+            i += (size_t) n;
+            const double t = (double) i / fs;
+            if (t > 1.5 && t < 1.9) shared1 = r.isFollowing();
+            if (t > 2.1 && t < 2.9) apart = ! r.isFollowing();
+            if (t > 5.0 && t < 5.4) shared2 = r.isFollowing();
+            if (t > 5.6) apart2 = ! r.isFollowing();
+        }
+        const double left = maxDiff (rx, x), first = maxDiff (ry, y, 0, at (4.0)), all = maxDiff (ry, y);
+        std::printf ("%-12s left %.1e, right up to the second sharing %.1e, right in all %.1e\n", name.c_str(), left, first, all);
+        check (shared1 == canShare && shared2 == canShare && apart && apart2, name + ": shares one capture exactly while the sides are the same");
+        check (left == 0.0 && first == 0.0, name + ": when the sides part, the right side goes on bit for bit as if it had always run");
+        check (all < 2.0e-5, name + ": sharing again changes nothing audible");
+
+        // Dual Mono switched on while playing: the left side has history, the right side starts fresh
+        for (auto* m : { &r, &refR }) m->reset();
+        x = a; y = a; rx = x; ry = y;
+        for (size_t i = at (4.0); i < y.size(); ++i) y[i] = ry[i] = b[i];
+        bool shared = false, early = false;
+        for (size_t i = 0; i + 512 <= x.size(); i += 512)
+        {
+            NamModel::processPair (l, r, x.data() + i, y.data() + i, 512);
+            refL.process (rx.data() + i, 512); refR.process (ry.data() + i, 512);
+            if ((double) i / fs < 0.9) early |= r.isFollowing();
+            if ((double) i / fs > 3.0 && (double) i / fs < 3.9) shared = r.isFollowing();
+        }
+        std::printf ("%-12s switched on while playing: right %.1e\n", name.c_str(), maxDiff (ry, y));
+        check (! early && shared == canShare && maxDiff (ry, y) < 2.0e-5 && maxDiff (rx, x) == 0.0, name + ": switching Dual Mono on while playing");
+    }
+
+    {   // silence, then a stereo recording starts: nothing of the left side may leak to the right
+        NamModel l, r, refR;
+        for (auto* m : { &l, &r, &refR }) m->prepare (fs, 2048);
+        NamModel::setModelPair (l, r, load (a1Standard()), load (a1Standard()), -18.0);
+        refR.setModel (load (a1Standard()), -18.0);
+        auto x = guitar (fs, 4.0, 110.0, 2.0), y = guitar (fs, 4.0, 165.0, 2.0), ry = y;
+        bool shared = false;
+        for (size_t i = 0; i + 1024 <= x.size(); i += 1024)
+        {
+            NamModel::processPair (l, r, x.data() + i, y.data() + i, 1024);
+            refR.process (ry.data() + i, 1024);
+            if ((double) i / fs < 1.9) shared = r.isFollowing();
+        }
+        check (shared && ! r.isFollowing() && maxDiff (ry, y) == 0.0, "a stereo take after silence: the right side is right from its first sample");
+
+        // another capture is loaded while one serves both sides
+        x = guitar (fs, 6.0); y = x;
+        double apart = 0.0; bool followed = false;
+        const auto other = guitar (fs, 6.0, 165.0);
+        for (size_t i = (size_t) (fs * 4.0); i < y.size(); ++i) y[i] = other[i];
+        refR.reset();
+        for (size_t i = 0; i + 1024 <= x.size(); i += 1024)
+        {
+            if (i == 1024 * 375)
+            {
+                followed = r.isFollowing();
+                NamModel::setModelPair (l, r, load (a2Model (8)), load (a2Model (8)), -18.0);
+            }
+            NamModel::processPair (l, r, x.data() + i, y.data() + i, 1024);
+            for (int k = 0; k < 1024; ++k)
+            {
+                if (! std::isfinite (y[i + (size_t) k])) apart = 1.0;
+                if ((double) i / fs < 3.9) apart = std::max (apart, (double) std::abs (x[i + (size_t) k] - y[i + (size_t) k]));
+            }
+        }
+        check (followed && apart < 2.0e-5 && ! r.isFollowing(), "loading another capture while sharing");
+    }
+}
+
+static void timeHandover()
+{
+    for (auto& [name, j] : testModels())
+    {
+        auto x = load (j), y = load (j);
+        double worst = 0.0, sum = 0.0; int n = 0; bool ok = true;
+        std::vector<float> buf (64, 0.1f);
+        for (int i = 0; i < 400; ++i)
+        {
+            float* ip = buf.data(); std::vector<float> out (64); float* op = out.data();
+            x->process (&ip, &op, 64);
+            const auto t0 = std::chrono::steady_clock::now();
+            ok &= y->CopyStateFrom (*x);
+            const double us = std::chrono::duration<double, std::micro> (std::chrono::steady_clock::now() - t0).count();
+            if (i >= 100) { sum += us; ++n; worst = std::max (worst, us); }
+        }
+        std::printf ("%-12s handing the state over: %s, %.0f us (longest %.0f us)\n", name.c_str(), ok ? "yes" : "not supported", sum / n, worst);
+    }
+}
+#endif
 
 int main (int argc, char** argv)
 {
-    if (argc > 1 && std::string (argv[1]) == "bench") return bench (argc - 2, argv + 2);
+    if (argc > 2 && std::string (argv[1]) == "bench") return bench (argc - 2, argv + 2);
+   #if ! NAM_TEST_BASELINE
+    checkKernels();
+    checkDualMono();
+    timeHandover();
+    std::printf (failures == 0 ? "all checks passed\n" : "%d checks FAILED\n", failures);
+    return failures == 0 ? 0 : 1;
+   #else
     return 0;
+   #endif
 }

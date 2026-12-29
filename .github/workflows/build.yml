@@ -9,22 +9,28 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-latest, macos-15-intel, macos-15, ubuntu-latest]
-        flags: [plain, avx2]
-        exclude:
-          - { os: macos-15, flags: avx2 }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
       - name: Bench
         shell: bash
         run: |
-          x=""
-          if [ "${{ matrix.flags }}" = avx2 ]; then
-            if [ "$RUNNER_OS" = Windows ]; then x="/arch:AVX2 /EHsc"; else x="-mavx2 -mfma"; fi
-          fi
           arch=""; [ "$RUNNER_OS" = macOS ] && arch="-DCMAKE_OSX_ARCHITECTURES=$(uname -m)"
-          cmake -B build -DCMAKE_BUILD_TYPE=Release -DSKUNK_TESTS_ONLY=ON -DSKUNK_NAM_TEST=ON $arch ${x:+"-DCMAKE_CXX_FLAGS=$x"}
-          cmake --build build --config Release --target nam_test --parallel 4
+          git worktree add -q base 57c7470
+          cp CMakeLists.txt base/; cp tests/nam_test.cpp base/tests/
           git clone -q --depth 1 https://github.com/sdatkinson/NeuralAmpModelerCore core
+          m="core/example_models/wavenet_a1_standard.nam core/example_models/A2.nam core/example_models/lstm.nam"
+          CXXFLAGS=-DNAM_TEST_BASELINE=1 cmake -S base -B bbase -DCMAKE_BUILD_TYPE=Release -DSKUNK_TESTS_ONLY=ON -DSKUNK_NAM_TEST=ON $arch > /dev/null
+          cmake --build bbase --config Release --target nam_test --parallel 4 > /dev/null
+          cmake -B build -DCMAKE_BUILD_TYPE=Release -DSKUNK_TESTS_ONLY=ON -DSKUNK_NAM_TEST=ON $arch > /dev/null
+          cmake --build build --config Release --target nam_test --parallel 4
           exe=$(find build -type f \( -name nam_test -o -name nam_test.exe \) | head -1)
-          "$exe" bench core/example_models/wavenet_a1_standard.nam core/example_models/A2.nam core/example_models/lstm.nam
+          old=$(find bbase -type f \( -name nam_test -o -name nam_test.exe \) | head -1)
+          mkdir -p out
+          echo "=== BEFORE"; "$old" bench out/before- $m
+          echo "=== AFTER"; "$exe" bench out/after- $m
+          echo "=== CHECKS"; "$exe"; echo "exit $?"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "out-${{ matrix.os }}", path: out }

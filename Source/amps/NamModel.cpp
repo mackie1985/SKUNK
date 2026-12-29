@@ -11,6 +11,14 @@ namespace amp {
 static constexpr double kTargetLoudnessDb = -7.0;
 static constexpr int kFifoDelay = 32;   // oversampled samples kept in hand (absorbs block-size jitter)
 
+// Dual Mono: the sides count as the same signal below these differences. The input limit is two
+// steps of 24-bit audio (-132 dBFS): filters in front of the amp that started at different times
+// can keep the last bits apart. The output limit (-100 dBFS) applies when the right side starts to
+// follow, so the change can't be heard. Both must hold for a second first, longer than any
+// capture remembers.
+static constexpr float kSameInput = 2.4e-7f, kSameOutput = 1.0e-5f;
+static constexpr double kSameSeconds = 1.0;
+
 NamModel::NamModel() = default;
 
 NamModel::~NamModel()
@@ -80,6 +88,7 @@ void NamModel::reset()
     down.reset(); up.reset();
     std::fill (fifo.begin(), fifo.end(), 0.0f);
     fifoRead = 0; fifoWrite = kFifoDelay;              // start with a little latency in the FIFO
+    following = false; alikeFor = 0;
     dirty = true;
     updateTargets();
     for (auto* s : { &inGain, &outGain, &bassDb, &midDb, &trebDb }) s->advance (1 << 30);
@@ -103,12 +112,85 @@ void NamModel::updateTargets()
     trebDb.setTarget ((p[TrebleP] - 5.0f) * 2.0f);
 }
 
-void NamModel::setModel (std::unique_ptr<nam::DSP> model, double loudnessDb)
+void NamModel::install (Loaded* loaded, double loudnessDb)
 {
     normGain.store (std::isfinite (loudnessDb) ? (float) dbToGain ((float) (kTargetLoudnessDb - loudnessDb)) : 1.0f);
-    nam::DSP* old = active.exchange (model.release());
+    Loaded* old = active.exchange (loaded);
     while (inUse.load()) std::this_thread::yield();   // the audio thread finishes its block
     delete old;
+}
+
+void NamModel::setModel (std::unique_ptr<nam::DSP> model, double loudnessDb)
+{
+    install (model != nullptr ? new Loaded { std::move (model), 0 } : nullptr, loudnessDb);
+}
+
+void NamModel::setModelPair (NamModel& left, NamModel& right, std::unique_ptr<nam::DSP> leftModel,
+                             std::unique_ptr<nam::DSP> rightModel, double loudnessDb)
+{
+    static std::atomic<unsigned> counter { 0 };
+    unsigned pair = ++counter;
+    if (pair == 0) pair = ++counter;
+    right.install (new Loaded { std::move (rightModel), pair }, loudnessDb);
+    left.install (new Loaded { std::move (leftModel), pair }, loudnessDb);
+}
+
+bool NamModel::copyStateFrom (NamModel& other) noexcept
+{
+    if (fifo.size() != other.fifo.size() || fs != other.fs) return false;
+    inUse.store (true);
+    other.inUse.store (true);
+    Loaded* mine = active.load();
+    Loaded* theirs = other.active.load();
+    const bool ok = mine != nullptr && theirs != nullptr && mine->pair != 0 && mine->pair == theirs->pair
+                    && mine->dsp->CopyStateFrom (*theirs->dsp);
+    other.inUse.store (false);
+    inUse.store (false);
+    if (! ok) return false;
+
+    namRate = other.namRate;
+    std::copy (std::begin (other.p), std::end (other.p), std::begin (p));
+    dirty = other.dirty;
+    aaLp1 = other.aaLp1; aaLp2 = other.aaLp2; imLp1 = other.imLp1; imLp2 = other.imLp2;
+    bass = other.bass; mid = other.mid; treble = other.treble; dcBlock = other.dcBlock;
+    down = other.down; up = other.up;
+    std::copy (other.fifo.begin(), other.fifo.end(), fifo.begin());
+    fifoRead = other.fifoRead; fifoWrite = other.fifoWrite;
+    inGain = other.inGain; outGain = other.outGain; bassDb = other.bassDb; midDb = other.midDb; trebDb = other.trebDb;
+    return true;
+}
+
+static bool alike (const float* a, const float* b, int n, float limit) noexcept
+{
+    float d = 0.0f;
+    for (int i = 0; i < n; ++i) d = std::max (d, std::abs (a[i] - b[i]));
+    return d <= limit;
+}
+
+void NamModel::processPair (NamModel& left, NamModel& right, float* l, float* r, int n) noexcept
+{
+    const bool same = alike (l, r, n, kSameInput);
+    if (right.following)
+    {
+        if (same)
+        {
+            left.process (l, n);
+            std::copy (l, l + n, r);
+            return;
+        }
+        right.following = false;
+        right.alikeFor = 0;
+        right.copyStateFrom (left);   // as of the end of the last block, before the left side moves on
+    }
+    left.process (l, n);
+    right.process (r, n);
+    if (! same || ! alike (l, r, n, kSameOutput)) { right.alikeFor = 0; return; }
+    right.alikeFor += n;
+    if (right.alikeFor >= (int) (kSameSeconds * right.fs))
+    {
+        right.alikeFor = 0;
+        right.following = right.copyStateFrom (left);   // stays false for the few model types that can't copy
+    }
 }
 
 void NamModel::process (float* s, int n) noexcept
@@ -116,13 +198,14 @@ void NamModel::process (float* s, int n) noexcept
     updateTargets();
     if (paused.load()) { std::fill (s, s + n, 0.0f); return; }
     inUse.store (true);
-    nam::DSP* dsp = active.load();
-    if (dsp == nullptr)
+    Loaded* loaded = active.load();
+    if (loaded == nullptr)
     {
         inUse.store (false);
         std::fill (s, s + n, 0.0f);
         return;
     }
+    nam::DSP* dsp = loaded->dsp.get();
     {   // follow the model's own sample rate (48 kHz for almost all captures)
         const double r = dsp->GetExpectedSampleRate();
         const double want = (r >= 8000.0 && r <= 96000.0) ? r : 48000.0;
